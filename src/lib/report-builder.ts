@@ -7,7 +7,7 @@ export type ReportMetric = "sales" | "orders" | "avgOrderValue" | "items" | "vis
 export type ReportDimension = "day" | "visitor" | "customer" | "territory" | "productCategory" | "brand" | "orderStatus" | "paymentMethod" | "priceTier";
 
 export const REPORT_METRIC_LABELS: Record<ReportMetric, string> = {
-  sales: "فروش (ریال)", orders: "تعداد سفارش", avgOrderValue: "میانگین مبلغ سفارش",
+  sales: "فروش (تومان)", orders: "تعداد سفارش", avgOrderValue: "میانگین مبلغ سفارش",
   items: "تعداد قلم", visits: "تعداد ویزیت", visitCompletionRate: "نرخ تکمیل ویزیت (٪)",
 };
 export const REPORT_DIMENSION_LABELS: Record<ReportDimension, string> = {
