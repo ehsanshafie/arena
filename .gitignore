@@ -6,3 +6,5 @@ data/demo-store.json
 *.tsbuildinfo
 next-env.d.ts
 coverage/
+data/demo-store.json.corrupt-*
+data/*.tmp-*
