@@ -7,7 +7,8 @@ import {
   ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound,
   Wallet, Receipt, CalendarClock, Save, Building2, Pencil,
 } from "lucide-react";
-import { api } from "@/infrastructure/api/client";
+import { api, ApiError } from "@/infrastructure/api/client";
+import { outbox } from "@/lib/offline-outbox";
 import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea } from "@/components/ui";
 import { cn, formatToman, formatJalali, toFaDigits } from "@/lib/format";
 import {
@@ -48,7 +49,25 @@ export default function CustomerProfilePage() {
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.patch(`/customers/${id}`, body),
     onSuccess: () => { toast("ذخیره شد", "success"); setEditCoords(false); setNote(""); qc.invalidateQueries({ queryKey: ["customer", id] }); },
-    onError: () => toast("خطا در ذخیره تغییرات", "error"),
+    onError: (e, vars) => {
+      // Network blip + addNote → durable queue instead of losing the note
+      const isNetwork = (e instanceof ApiError && e.status === 0)
+        || (!(e instanceof ApiError) && (e instanceof TypeError || (e instanceof Error && /fetch|network|failed/i.test(e.message))));
+      if (isNetwork && typeof vars.addNote === "string" && vars.addNote.trim()) {
+        const noteText = vars.addNote.trim();
+        void (async () => {
+          try {
+            await outbox.add({ kind: "customer.note", clientRequestId: `note-${id}-${Date.now()}`, payload: { customerId: id, note: noteText } });
+            toast("اتصال برقرار نیست؛ یادداشت در صف همگام‌سازی قرار گرفت", "info");
+            setNote("");
+          } catch (storageErr) {
+            toast(`ذخیره‌سازی محلی هم ناموفق بود (${storageErr instanceof Error ? storageErr.message : "خطای ناشناخته"})؛ یادداشت ثبت نشد`, "error");
+          }
+        })();
+        return;
+      }
+      toast("خطا در ذخیره تغییرات", "error");
+    },
   });
 
   const createTask = useMutation({

@@ -140,16 +140,18 @@ function NewOrderInner() {
       const isNetwork = (e instanceof ApiError && e.status === 0)
         || (!(e instanceof ApiError) && (e instanceof TypeError || (e instanceof Error && /fetch|network|failed/i.test(e.message))));
       if (isNetwork) {
-        try {
-          outbox.add({ kind: "order.create", clientRequestId: clientRequestId.current, payload: buildPayload(asDraft) as unknown as Record<string, unknown> });
-        } catch (storageErr) {
+        void (async () => {
+          try {
+            await outbox.add({ kind: "order.create", clientRequestId: clientRequestId.current, payload: buildPayload(asDraft) as unknown as Record<string, unknown> });
+          } catch (storageErr) {
           // storage itself failed — do NOT claim the order was saved; keep the form so the user can retry
-          toast(`ذخیره‌سازی محلی هم ناموفق بود (${storageErr instanceof Error ? storageErr.message : "خطای ناشناخته"})؛ سفارش ثبت نشد — لطفاً پس از برقراری اتصال دوباره تلاش کنید`, "error");
-          return;
-        }
-        toast("اتصال برقرار نیست؛ سفارش به‌صورت محلی ذخیره شد و پس از وصل‌شدن ارسال می‌شود (بالای صفحه، چیپ همگام‌سازی)", "info");
-        resetForNext();
-        router.push("/orders");
+            toast(`ذخیره‌سازی محلی هم ناموفق بود (${storageErr instanceof Error ? storageErr.message : "خطای ناشناخته"})؛ سفارش ثبت نشد — لطفاً پس از برقراری اتصال دوباره تلاش کنید`, "error");
+            return;
+          }
+          toast("اتصال برقرار نیست؛ سفارش به‌صورت محلی ذخیره شد و پس از وصل‌شدن ارسال می‌شود (بالای صفحه، چیپ همگام‌سازی)", "info");
+          resetForNext();
+          router.push("/orders");
+        })();
         return;
       }
       toast(e instanceof Error ? e.message : "خطا در ثبت سفارش", "error");

@@ -60,7 +60,7 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 - بازپخش در تب «پخش مسیر GPS» (`PlaybackPanel`): پخش/مکث/سرعت ۱–۳۰x، نوار زمان جلالی، نشانگر حرکت روی نقشه، توقف‌های تطبیق‌شده با نزدیک‌ترین مشتری (≤۱۵۰ متر) — همراه با برچسب «توقف الزاماً ویزیت نیست».
 
 ### 5.8) حالت آفلاین — الگوی Outbox
-- `src/lib/offline-outbox.ts`: صف محلی (localStorage) با وضعیت‌های صریح `pending|syncing|failed` + `clientRequestId` برای ایدمپوتنسی؛ `flushOutbox()` با رویداد `window.online` و دکمهٔ «تلاش مجدد» در چیپ بالای صفحه (`SyncChip`) اجرا می‌شود.
+- `src/lib/offline-outbox.ts`: صف محلی با وضعیت‌های صریح `pending|syncing|failed` + `clientRequestId` برای ایدمپوتنسی. ذخیره‌سازی **IndexedDB اول با fallback محلی localStorage** و مهاجرت یک‌بارهٔ تأییدشدهٔ دادهٔ قدیمی (کلید قدیمی rename می‌شود، حذف نمی‌شود). Kind های پشتیبانی‌شده: `order.create`، `visit.complete`، `customer.note` (در فلوهای سفارش/ویزیت/مشتری هنگام قطعی شبکه وارد صف می‌شوند). `flushOutbox()` با رویداد `window.online`، در چیپ بالای صفحه و در «مرکز همگام‌سازی» (تنظیمات › مرکز همگام‌سازی) از طریق `SyncChip`/`SyncCenter` اجرا می‌شود.
 - سفارش بدون اتصال هرگز به‌عنوان «ثبت‌شده» نمایش داده نمی‌شود: توست زرد صریح + چیپ همگام‌سازی + حذف از فرم برای ادامهٔ کار.
 
 ### 5.9) مرز امنیت و قابلیت اطمینان (از ممیزی v3)

@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { CloudUpload, CloudOff, RefreshCw, Loader2 } from "lucide-react";
 import { outbox, flushOutbox, OUTBOX_STATUS_LABELS } from "@/lib/offline-outbox";
-import { api } from "@/infrastructure/api/client";
 import { useToast } from "@/components/ui";
 import { cn } from "@/lib/format";
 
@@ -14,8 +13,8 @@ export function SyncChip() {
   const [failed, setFailed] = useState(0);
   const [flushing, setFlushing] = useState(false);
 
-  const refresh = useCallback(() => {
-    const items = outbox.list();
+  const refresh = useCallback(async () => {
+    const items = await outbox.list();
     setPending(items.filter(i => i.status === "pending" || i.status === "syncing").length);
     setFailed(items.filter(i => i.status === "failed").length);
   }, []);
@@ -24,10 +23,7 @@ export function SyncChip() {
     if (flushing || !navigator.onLine) return;
     setFlushing(true);
     try {
-      const { synced, failed, skipped, deferred } = await flushOutbox(async (item) => {
-        const res = await api.post<{ id: string }>("/orders", { ...(item.payload as Record<string, unknown>), clientRequestId: item.clientRequestId });
-        return { id: res.data.id };
-      }, { force });
+      const { synced, failed, skipped, deferred } = await flushOutbox(undefined, { force });
       if (synced > 0) toast(`${synced} سفارش در انتظار با سرور همگام شد`, "success");
       if (failed > 0) toast(`${failed} سفارش هنوز ارسال‌نشده — دلیل خطا را در لیست ببینید`, "error");
       if (skipped) toast("تب دیگری در حال همگام‌سازی است — لحظه‌ای دیگر دوباره تلاش کنید", "info");

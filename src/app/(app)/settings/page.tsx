@@ -4,11 +4,12 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database,
-  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList,
+  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload,
 } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
 import { RulesManager } from "@/components/settings/RulesManager";
 import { VisitFormBuilder } from "@/components/settings/VisitFormBuilder";
+import { SyncCenter } from "@/components/settings/SyncCenter";
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, CardHeader, Badge, Input, Label, Select, useToast, DemoBadge } from "@/components/ui";
 import { cn, formatJalali, toFaDigits } from "@/lib/format";
@@ -28,6 +29,7 @@ const SECTIONS = [
   { key: "visits", label: "تنظیمات بازدید و GPS", icon: MapPin },
   { key: "notifications", label: "ترجیحات اعلان‌ها", icon: BellRing },
   { key: "map", label: "تنظیمات نقشه", icon: Globe },
+  { key: "sync", label: "مرکز همگام‌سازی", icon: CloudUpload },
   { key: "demo", label: "حالت نمایشی و داده‌ها", icon: Database },
   { key: "api", label: "اتصال API و Laravel", icon: Plug2 },
 ] as const;
@@ -281,6 +283,8 @@ export default function SettingsPage() {
               <Button onClick={() => toast("تنظیمات نقشه ذخیره شد (محلی)", "success")}><Save size={14} />ذخیره تنظیمات نقشه</Button>
             </Card>
           )}
+
+          {section === "sync" && <SyncCenter />}
 
           {section === "demo" && (
             <Card className="p-5">

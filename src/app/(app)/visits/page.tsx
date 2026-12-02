@@ -8,6 +8,7 @@ import {
   ClipboardCheck, Search, CalendarDays, Table2, Plus, PlayCircle, CheckCircle2, XCircle, MapPin, FileText,
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
+import { outbox } from "@/lib/offline-outbox";
 import { VisitFormFillModal, type FillVisitRef } from "@/components/visits/VisitFormFillModal";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, Input, Modal, Label, DemoBadge, useToast } from "@/components/ui";
@@ -60,7 +61,23 @@ function VisitsPageInner() {
   const patchMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/visits/${id}`, { status }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["visits-all"] }); toast("وضعیت ویزیت بروزرسانی شد", "success"); },
-    onError: () => toast("خطا در بروزرسانی", "error"),
+    onError: (e, vars) => {
+      // Network blip + «تکمیل» → durable queue instead of losing the completion
+      const isNetwork = (e instanceof ApiError && e.status === 0)
+        || (!(e instanceof ApiError) && (e instanceof TypeError || (e instanceof Error && /fetch|network|failed/i.test(e.message))));
+      if (isNetwork && vars.status === "completed") {
+        void (async () => {
+          try {
+            await outbox.add({ kind: "visit.complete", clientRequestId: `visit-${vars.id}-${Date.now()}`, payload: { visitId: vars.id } });
+            toast("اتصال برقرار نیست؛ تکمیل ویزیت در صف همگام‌سازی قرار گرفت", "info");
+          } catch (storageErr) {
+            toast(`ذخیره‌سازی محلی هم ناموفق بود (${storageErr instanceof Error ? storageErr.message : "خطای ناشناخته"})؛ تکمیل ویزیت ثبت نشد`, "error");
+          }
+        })();
+        return;
+      }
+      toast("خطا در بروزرسانی", "error");
+    },
   });
 
   const columns: ColumnDef<Visit>[] = useMemo(() => [

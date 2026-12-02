@@ -50,7 +50,7 @@
 | GPS intelligence (stops, quality, replay) | 🟡 Correct & explainable now; still demo telemetry | Playback tab + `geo-intel.ts` (session split, factors) — 8 tests |
 | Geofence multi-observation engine | ⬜ | Still not implemented. Arrival = visit check-in only |
 | Stop reclassification workflow (manager review of stops) | ⬜ | Not implemented; UI explicitly labels stops as "not visits" |
-| Offline outbox | 🟡 Reliable for `order.create` only | lease recovery/backoff/classification/lock — `outbox-core.test.ts` (8 tests). **IndexedDB, visit events/notes/attachments, conflict UI, sync center: ⬜** |
+| Offline outbox | ✅ (demo scope) | lease recovery/backoff/classification/lock — async IndexedDB-first backend with verified one-time localStorage→IDB migration (legacy key renamed, never dropped) and localStorage fallback; kinds: `order.create`, `visit.complete`, `customer.note` (wired into orders/visits/customers flows on network failure); **sync center UI** in Settings (queued/failed items, failure class, retry/discard — human decides conflicts) — `offline-outbox.test.ts` (5 tests) + `outbox-core.test.ts` (8 tests). Attachments/file payloads: ⬜ |
 | Demo store reliability | ✅ (demo scope) | Atomic writes, corruption quarantine, throw-on-failure; multi-instance sharing ⬜ (by design — single owner; docs say external store required) |
 | Provider abstraction (mock↔Laravel switch) | 🟠 Partial | `DATA_PROVIDER` config + timeout + auth header + correlation id + GET-only retry in client; **no repository interfaces yet; `LaravelApiProvider` remains an inert skeleton** (correct: no fake connection) |
 | Server authorization matrix | ✅ on mutating routes (this pass) | Every mutating route gated; GET routes remain readable in demo (documented; Laravel policies are the real boundary) |
@@ -62,8 +62,8 @@
 | Visit form builder | ✅ (demo-scale) | `src/lib/visit-forms.ts` + `/api/v1/visit-forms[/{id}]` + `/api/v1/visit-form-responses` + Settings → «فرم گزارش ویزیت» + «فرم گزارش» on visits rows; version-pinned answers (`formVersion`); 7 engine tests |
 | Visitor dedicated mobile mode | ⬜ | Layout responsive; no dedicated mode |
 | Realtime (Reverb/Echo boundary) | 📄 | docs/REALTIME.md is a contract; no simulated event is shown as live |
-| Map tiles | 🟠 | Public OSM tiles used; **not a commercial production tile service** (documented in LARAVEL.md/README) |
-| Routing engine | 🟡 Geometric demo heuristic, labelled | Never described as traffic-aware routing |
+| Map tiles | 🟠 documented | Public OSM tiles (demo); production path documented in **docs/MAPS.md** (self-host OpenMapTiles / commercial tile SLA) — not yet contracted or configured |
+| Routing engine | 🟡 Geometric demo heuristic, labelled | `RoutingProvider` abstraction exists; geometric provider is labelled non-traffic-aware; production providers (OSRM/Valhalla/Mapbox…) documented in **docs/MAPS.md** — not wired |
 | CI | 🟡 Commands documented; workflow file not added | `typecheck && lint && test && build` |
 
 ## 3) Security weaknesses (status after fix)
@@ -86,7 +86,8 @@
 - Stop → confirmed-visit classification workflow with reviewer history — ⬜
 - ~~Customer-specific price lists~~ → ✅ implemented: PriceTier retail/wholesale/key_account; server re-prices from tier (`resolveUnitPrice`); orders/new preview synced; `/customers` POST accepts priceTier; seed v3
 - Advanced custom-field capabilities: conditional visibility/required, regex/min-max/length validation, field versioning, historical values, repeating groups — ⬜
-- IndexedDB outbox kinds (visits, notes, attachments), sync center UI, conflict resolution UI — ⬜
+- ~~IndexedDB outbox + sync center~~ → ✅ implemented (see table above). Attachments/file outbox payloads: ⬜
+- Automatic conflict resolution (CRDT/merge) — ⬜ **by design**: conflicts are surfaced to the user; no silent merge
 - Playwright E2E (none) — ⬜
 - Next.js 16 upgrade — 🟠 **not performed** (see §7)
 - Multi-instance demo persistence (shared store) — 📄 documented as not supported by design
@@ -124,7 +125,7 @@ Risks: route-handler caching semantics changed in 16; `next lint` removed (we al
 
 - `npm run typecheck` → **0 errors**
 - `npm run lint` → **0 errors**, 48 warnings (unused vars etc., non-blocking, listed) — was previously unconfigured/bypassed
-- `npx vitest run` → **10 files, 62/62 pass** (order-math, outbox-core, promotions +13, geo-intel +5, field-defs, dataset, routing, permissions, format, stats)
+- `npx vitest run` → **15 files, 100/100 pass** (order-math, outbox-core, offline-outbox, promotions, geo-intel, field-defs, dataset, routing, permissions, format, stats, report-builder, visit-forms, rules, …)
 - `npm run build` → **✓ Compiled successfully**, 43/43 pages generated, lint enforced
 - HTTP smoke (production server, `next start`): see §1 smoke column; forged token 401; login 200; order-create with hostile price → server repriced; 50% discount (visitor cap 10 / supervisor 30) → 403; ineligible gift → 422; manual gift approvedById recorded; stock 8200→8197; logout → token dead; `/demo/reset` 401 anon / 403 supervisor / 200 GM; `/promotions` create 403 supervisor / 201 GM / delete unused 200
 - Test residue cleaned via `POST /demo/reset` (GM) after smoke — deterministic seed restored
@@ -150,4 +151,4 @@ Config/tooling: `eslint.config.mjs` (new), `package.json` (`lint` script), `next
 
 ## 11) Honest bottom line
 
-This is now a **safer, more truthful demo** — not a production system. Critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Completed in the second pass: customer price lists (tier-aware server pricing), promotion campaign usage limits & customer/territory/visitor scope, a configurable automation rule engine (lazy evaluation, cooldown), the full P8 field-rule engine (conditional visibility/required, min/max, regex, definition versioning, value history, repeating table groups), the P9 visit form builder (versioned, signature/GPS/photo), the two known outbox defects (double `attempts` increment on flush; circular `OutboxStatus` import), the geofence engine (hysteresis) with a manager-reviewed stop classification workflow, and the report builder (metric × dimension × window, saved templates). Remaining unimplemented areas are marked ⬜ (IndexedDB outbox, non-order outbox kinds, sync center/conflict UI, Playwright, Next 16, visitor mobile shell, repository interfaces). No documentation was allowed to claim otherwise.
+This is now a **safer, more truthful demo** — not a production system. Critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Completed in the second pass: customer price lists (tier-aware server pricing), promotion campaign usage limits & customer/territory/visitor scope, a configurable automation rule engine (lazy evaluation, cooldown), the full P8 field-rule engine (conditional visibility/required, min/max, regex, definition versioning, value history, repeating table groups), the P9 visit form builder (versioned, signature/GPS/photo), the two known outbox defects (double `attempts` increment on flush; circular `OutboxStatus` import), the geofence engine (hysteresis) with a manager-reviewed stop classification workflow, and the report builder (metric × dimension × window, saved templates), and the IndexedDB outbox with a settings «مرکز همگام‌سازی» (sync center: queue visibility, failure classes, per-item retry/discard, backend indicator, IDB migration with verification) plus `visit.complete`/`customer.note` kinds wired end-to-end. Remaining unimplemented areas are marked ⬜ (Playwright, Next 16, visitor mobile shell, repository interfaces, attachments outbox, automatic conflict merge). No documentation was allowed to claim otherwise.

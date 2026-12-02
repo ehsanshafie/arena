@@ -5,12 +5,14 @@
 //  - failure classification (network / 5xx / 4xx / unknown) and retryability
 //  - due-check for scheduled retries
 export type OutboxStatus = "pending" | "syncing" | "failed";
+/** kinds the outbox can carry — only order.create / visit.complete / customer.note are wired end-to-end today */
+export type OutboxKind = "order.create" | "visit.complete" | "customer.note";
 
 export type OutboxFailureClass = "network" | "server_5xx" | "server_4xx" | "validation" | "unknown";
 
 export interface OutboxCoreItem {
   id: string;
-  kind: "order.create";
+  kind: OutboxKind;
   clientRequestId: string;
   status: OutboxStatus;
   attempts: number;
