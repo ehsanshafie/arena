@@ -1,0 +1,364 @@
+// Deterministic demo dataset generator — Isfahan, Iran.
+// Same seed ⇒ same baseline dataset. Persisted mutations are layered on top (see store.ts).
+import { mulberry32 } from "@/lib/format";
+import type {
+  DemoDataset, User, Territory, Customer, Product, Visit, Order, SalesRoute, Task,
+  Attendance, AppNotification, ActivityEvent, LocationRecord, VisitStatus, OrderStatus, TaskPriority,
+} from "@/lib/types";
+import {
+  ISFAHAN_DISTRICTS, TERRITORY_DEFS, FIRST_NAMES, LAST_NAMES, SHOP_PREFIXES, SHOP_SUFFIXES,
+  CUSTOMER_CATEGORIES, PRODUCT_DEFS, VISIT_PURPOSES, VISIT_RESULTS, TASK_TITLES, NOTIF_DEFS, HQ,
+} from "./reference-data";
+
+const SEED = 20261202;
+const pick = <T,>(rnd: () => number, arr: T[]): T => arr[Math.floor(rnd() * arr.length)];
+const pad = (n: number, len = 2) => String(n).padStart(len, "0");
+const iso = (d: Date) => d.toISOString();
+const daysAgo = (now: Date, days: number, hour = 9, minute = 0) => {
+  const d = new Date(now); d.setDate(d.getDate() - days); d.setHours(hour, minute, 0, 0); return d;
+};
+const districtTerritory: Record<string, string> = {
+  "ملک‌شهر": "terr-01", "مارنان": "terr-01", "کاوه": "terr-01",
+  "مرداویج": "terr-02", "آبشار": "terr-02", "تختی": "terr-02",
+  "میدان امام علی": "terr-03", "نقش‌جهان": "terr-03", "عبدالرزاق": "terr-03",
+  "سپاهان‌شهر": "terr-04", "کوی امیر": "terr-04",
+  "جلفا": "terr-05", "زاینده‌رود": "terr-05",
+  "جی (خیابان جی)": "terr-06", "خواجو": "terr-06",
+  "حسن‌آباد": "terr-07",
+  "شهرک صنعتی دولت‌آباد": "terr-08", "شهرک صنعتی محمودآباد": "terr-08",
+};
+
+const AVATAR_COLORS = ["#276e54","#1d6fb8","#c97f10","#7c3aed","#be123d","#0e7490","#4d7c0f","#b45309","#0369a1","#a21caf","#166534","#9f1239"];
+
+const octagon = (cx: number, cy: number, rLng: number, rLat: number, rnd: () => number): [number, number][] => {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = (Math.PI * 2 * i) / 8 + 0.2;
+    const j = 0.75 + rnd() * 0.5;
+    pts.push([
+      +(cx + Math.cos(angle) * rLng * j).toFixed(6),
+      +(cy + Math.sin(angle) * rLat * j).toFixed(6),
+    ]);
+  }
+  return pts;
+};
+
+export function generateDataset(now: Date = new Date()): DemoDataset {
+  const rnd = mulberry32(SEED);
+
+  // ─── Territories ───
+  const territories: Territory[] = TERRITORY_DEFS.map((t) => ({
+    id: t.id, name: t.name, description: t.description,
+    polygon: octagon(t.center[0], t.center[1], t.id === "terr-08" ? 0.075 : 0.032, t.id === "terr-08" ? 0.035 : 0.026, rnd),
+    color: t.color, priority: t.priority, status: "active",
+    supervisorId: `user-sup-0${t.supervisorIdx + 1}`,
+  }));
+
+  // ─── Users: GM, Ops Manager, 3 supervisors, 12 visitors ───
+  const users: User[] = [];
+  const mkUser = (id: string, role: User["role"], name: string, phone: string, title: string,
+    supervisorId: string | null, territoryIds: string[], idx: number, status: User["status"]): User => {
+    const parts = name.split(" ");
+    return {
+      id, role, name, phone, title, supervisorId, territoryIds, status,
+      email: `${id.replace(/[^a-z]/g, "") || "user"}@cheraghestan.ir`,
+      dailyTarget: role === "visitor" ? 8 + (idx % 5) : 0,
+      hireDate: iso(daysAgo(now, 300 + idx * 97, 8, 0)),
+      avatarColor: AVATAR_COLORS[idx % AVATAR_COLORS.length],
+      initials: (parts[0]?.[0] ?? "چ") + (parts[1]?.[0] ?? ""),
+    };
+  };
+  users.push(mkUser("user-gm-01", "general_manager", "کاظم نادری", "09131110001", "مدیر عامل", null, territories.map(t => t.id), 0, "online"));
+  users.push(mkUser("user-ops-01", "operations_manager", "بهرام فتاحی", "09131110002", "مدیر عملیات", "user-gm-01", territories.map(t => t.id), 1, "online"));
+  const supNames = ["امیرحسین کریمی", "سعید مرادی", "یاشار سلطانی"];
+  supNames.forEach((n, i) =>
+    users.push(mkUser(`user-sup-0${i + 1}`, "sales_supervisor", n, `0913111001${i + 1}`, "سرپرست فروش", "user-gm-01", territories.filter(t => TERRITORY_DEFS[Number(t.id.split("-")[1]) - 1]?.supervisorIdx === i).map(t => t.id) as string[], i + 2, "online")));
+
+  const visitorNames = [
+    "رضا احمدی", "علی محمدی", "حسین رضایی", "محمد جعفری", "امیر حسینی", "مهدی صادقی",
+    "جواد طاهری", "حمید باقری", "بهنام نجفی", "کاوه کاظمی", "پویا موسوی", "شایان عباسی",
+  ];
+  // Visitor → territory assignment (spread across 8 territories, 1-2 each)
+  const visitorTerritory: Record<string, string[]> = {
+    "user-vis-01": ["terr-01"], "user-vis-02": ["terr-01", "terr-08"],
+    "user-vis-03": ["terr-02"], "user-vis-04": ["terr-02"],
+    "user-vis-05": ["terr-03"], "user-vis-06": ["terr-03", "terr-05"],
+    "user-vis-07": ["terr-04"], "user-vis-08": ["terr-04"],
+    "user-vis-09": ["terr-05"], "user-vis-10": ["terr-06"],
+    "user-vis-11": ["terr-06", "terr-07"], "user-vis-12": ["terr-07", "terr-08"],
+  };
+  const visitorStatus: User["status"][] = ["moving", "moving", "at_customer", "moving", "at_customer", "moving", "moving", "on_break", "offline", "not_started", "shift_completed", "offline"];
+  visitorNames.forEach((n, i) => {
+    const id = `user-vis-${pad(i + 1)}`;
+    const supIdx = Math.floor(i / 4);
+    users.push(mkUser(id, "visitor", n, `091322200${pad(i + 1)}`, "ویزیتور فروش", `user-sup-0${supIdx + 1}`, visitorTerritory[id], i + 3, visitorStatus[i]));
+  });
+
+  const visitors = users.filter(u => u.role === "visitor");
+
+  // ─── Customers (150) ───
+  const customers: Customer[] = [];
+  const usedPhones = new Set<string>();
+  for (let i = 0; i < 150; i++) {
+    const district = ISFAHAN_DISTRICTS[Math.floor(rnd() * ISFAHAN_DISTRICTS.length)];
+    const territoryId = districtTerritory[district.name] ?? "terr-03";
+    const tVisitors = visitors.filter(v => v.territoryIds.includes(territoryId));
+    const visitor = tVisitors.length ? tVisitors[Math.floor(rnd() * tVisitors.length)] : visitors[i % visitors.length];
+    let phone = `09${Math.floor(100000000 + rnd() * 899999999)}`;
+    while (usedPhones.has(phone)) phone = `09${Math.floor(100000000 + rnd() * 899999999)}`;
+    usedPhones.add(phone);
+    const isCompany = rnd() < 0.22;
+    const name = isCompany
+      ? `شرکت ${pick(rnd, ["ساختمانی", "توسعه", "مهندسین مشاور", "پیمانکاری", "انبوه‌سازی"])} ${pick(rnd, LAST_NAMES)}`
+      : `${pick(rnd, SHOP_PREFIXES)} ${pick(rnd, SHOP_SUFFIXES)}`;
+    const createdDaysAgo = Math.floor(rnd() * 720) + 30;
+    const id = `cust-${pad(i + 1, 4)}`;
+    const hasCoords = rnd() > 0.06; // ~6% without a known location
+    customers.push({
+      id, name,
+      category: district.kind === "industrial" ? pick(rnd, ["پروژه و ساختمانی", "عمده‌فروشی الکتریکی", "تأسیسات و برق‌کشی"]) : pick(rnd, CUSTOMER_CATEGORIES),
+      contactPerson: `${pick(rnd, FIRST_NAMES)} ${pick(rnd, LAST_NAMES)}`,
+      phones: [phone, ...(rnd() < 0.4 ? [`031${Math.floor(30000000 + rnd() * 69999999)}`] : [])],
+      address: `اصفهان، ${district.name}، خیابان ${pick(rnd, ["شهید بهشتی", "آیت‌الله کاشانی", "خاقانی", "شریعتی", "توحید", "گلدشت", "امام خمینی", "سعدی"])}، پلاک ${Math.floor(rnd() * 280) + 1}`,
+      lat: hasCoords ? +(district.lat + (rnd() - 0.5) * 0.018).toFixed(6) : null,
+      lng: hasCoords ? +(district.lng + (rnd() - 0.5) * 0.024).toFixed(6) : null,
+      territoryId,
+      assignedVisitorId: visitor.id,
+      tags: rnd() < 0.35 ? [pick(rnd, ["خوش‌حساب", "پروژه‌ای", "عمده", "جدید", "وفادار", "نیازمند پیگیری"])] : [],
+      status: rnd() < 0.08 ? "prospect" : rnd() < 0.06 ? "inactive" : "active",
+      outstandingBalance: rnd() < 0.28 ? Math.floor(rnd() * 900) * 100000 : 0,
+      createdAt: iso(daysAgo(now, createdDaysAgo, 9 + Math.floor(rnd() * 8), Math.floor(rnd() * 60))),
+      createdBy: visitor.id,
+      notes: rnd() < 0.3 ? ["مشتری علاقه‌مند به محصولات سیماران است."] : [],
+      totalPurchases: 0, // filled after orders
+      lastVisitAt: null,
+      nextVisitAt: null,
+    });
+  }
+
+  // ─── Products ───
+  const products: Product[] = PRODUCT_DEFS.map((p, i) => ({
+    id: `prod-${pad(i + 1)}`,
+    sku: `CH-${pad(Math.floor(i / 6) + 1)}${pad((i % 6) + 1)}-${100 + i}`,
+    ...p,
+  }));
+
+  // ─── Visits ───
+  const visits: Visit[] = [];
+  let visitSeq = 0;
+  const mkVisit = (visitorId: string, customerId: string, date: Date, status: VisitStatus, purpose: string): Visit => {
+    visitSeq += 1;
+    const c = customers.find(c => c.id === customerId)!;
+    const done = status === "completed";
+    const started = done || status === "in_progress" ? new Date(date) : null;
+    const completedAt = done ? new Date(date.getTime() + (25 + Math.floor(rnd() * 35)) * 60000) : null;
+    return {
+      id: `visit-${pad(visitSeq, 4)}`, visitorId, customerId,
+      plannedAt: iso(date), startedAt: started ? iso(started) : null, completedAt: completedAt ? iso(completedAt) : null,
+      status, purpose,
+      result: done ? pick(rnd, VISIT_RESULTS) : null,
+      notes: done ? "ویزیت طبق برنامه انجام شد." : "",
+      checkIn: started && c.lat != null ? { lat: c.lat + 0.0004, lng: (c.lng ?? 0) + 0.0003 } : null,
+      checkOut: completedAt && c.lat != null ? { lat: c.lat - 0.0002, lng: (c.lng ?? 0) - 0.0002 } : null,
+      orderId: null, followUpRequired: done && rnd() < 0.3,
+    };
+  };
+  // Workdays backwards from today
+  for (const v of visitors) {
+    const myCustomers = customers.filter(c => c.assignedVisitorId === v.id);
+    if (!myCustomers.length) continue;
+    for (let d = 13; d >= 0; d--) {
+      if (d === 0) {
+        // Today: 2 visits — one done/in-progress, one upcoming planned
+        const c1 = myCustomers[Math.floor(rnd() * myCustomers.length)];
+        const c2 = myCustomers[Math.floor(rnd() * myCustomers.length)];
+        const morning = new Date(now); morning.setHours(9, 30 + Math.floor(rnd() * 60), 0, 0);
+        visits.push(mkVisit(v.id, c1.id, morning, rnd() < 0.5 ? "completed" : "in_progress", pick(rnd, VISIT_PURPOSES)));
+        const afternoon = new Date(now); afternoon.setHours(13 + Math.floor(rnd() * 3), Math.floor(rnd() * 60), 0, 0);
+        visits.push(mkVisit(v.id, c2.id, afternoon, "planned", pick(rnd, VISIT_PURPOSES)));
+        continue;
+      }
+      const count = rnd() < 0.72 ? 1 : 2;
+      for (let k = 0; k < count; k++) {
+        const c = myCustomers[Math.floor(rnd() * myCustomers.length)];
+        const r = rnd();
+        const status: VisitStatus = r < 0.74 ? "completed" : r < 0.86 ? "missed" : r < 0.93 ? "cancelled" : "completed";
+        visits.push(mkVisit(v.id, c.id, daysAgo(now, d, 9 + Math.floor(rnd() * 7), Math.floor(rnd() * 60)), status, pick(rnd, VISIT_PURPOSES)));
+      }
+    }
+  }
+  // Upcoming planned visits (next 3 days)
+  for (const v of visitors) {
+    const myCustomers = customers.filter(c => c.assignedVisitorId === v.id);
+    for (let d = 1; d <= 3; d++) {
+      const dtm = new Date(now); dtm.setDate(dtm.getDate() + d); dtm.setHours(9 + Math.floor(rnd() * 6), Math.floor(rnd() * 60), 0, 0);
+      for (let k = 0; k < 2; k++) {
+        const c = myCustomers[Math.floor(rnd() * myCustomers.length)];
+        if (c) visits.push(mkVisit(v.id, c.id, new Date(dtm), "assigned", pick(rnd, VISIT_PURPOSES)));
+      }
+    }
+  }
+
+  // ─── Orders (target ~40 recent + today's) ───
+  const completedVisits = visits.filter(v => v.status === "completed");
+  const orders: Order[] = [];
+  let orderSeq = 0;
+  const mkOrder = (visitorId: string, customerId: string, visitId: string | null, daysBack: number, hour: number, status?: OrderStatus): Order => {
+    orderSeq += 1;
+    const itemCount = 2 + Math.floor(rnd() * 4);
+    const items = Array.from({ length: itemCount }, () => {
+      const p = products[Math.floor(rnd() * products.length)];
+      const qty = 1 + Math.floor(rnd() * 40);
+      const discountPct = rnd() < 0.3 ? (rnd() < 0.5 ? 2.5 : 5) : 0;
+      return { productId: p.id, qty, unitPrice: p.price, discountPct };
+    });
+    const total = items.reduce((s, it) => s + it.qty * it.unitPrice * (1 - it.discountPct / 100), 0);
+    const created = daysAgo(now, daysBack, hour, Math.floor(rnd() * 60));
+    let st: OrderStatus = status ?? (daysBack === 0 ? "pending_approval" : "completed");
+    if (!status && daysBack > 0 && rnd() < 0.25) st = "approved";
+    return {
+      id: `order-${pad(orderSeq, 4)}`, code: `CH-${pad(10000 + orderSeq, 5)}`,
+      customerId, visitorId, visitId, items, total: Math.round(total), status: st,
+      notes: "", createdAt: iso(created),
+      approvedAt: st === "approved" || st === "completed" ? iso(new Date(created.getTime() + 3600_000)) : null,
+      rejectedReason: null,
+    };
+  };
+  // ~36 orders linked to visits spread over last 30 days + 6 today
+  const shuffled = [...completedVisits].sort(() => rnd() - 0.5);
+  for (const v of shuffled.slice(0, 37)) {
+    const d = Math.floor((now.getTime() - new Date(v.completedAt ?? v.plannedAt).getTime()) / 86400000);
+    orders.push(mkOrder(v.visitorId, v.customerId, v.id, d, 11 + Math.floor(rnd() * 6)));
+    v.orderId = orders[orders.length - 1].id;
+  }
+  for (let i = 0; i < 5; i++) {
+    const v = visitors[i * 2];
+    const myCustomers = customers.filter(c => c.assignedVisitorId === v.id);
+    const c = myCustomers[Math.floor(rnd() * myCustomers.length)] ?? customers[0];
+    orders.push(mkOrder(v.id, c.id, null, 0, 9 + Math.floor(rnd() * 8), i < 3 ? "pending_approval" : i === 3 ? "submitted" : "approved"));
+  }
+  // A couple of rejected/cancelled for realism
+  if (orders.length > 6) {
+    orders[2].status = "rejected"; orders[2].rejectedReason = "موجودی انبار کافی نیست";
+    orders[5].status = "cancelled";
+  }
+
+  // Back-fill customer derived stats from orders
+  const totals = new Map<string, number>();
+  for (const o of orders) if (o.status !== "cancelled" && o.status !== "rejected") totals.set(o.customerId, (totals.get(o.customerId) ?? 0) + o.total);
+  for (const c of customers) c.totalPurchases = totals.get(c.id) ?? 0;
+  for (const v of visits) {
+    const c = customers.find(c => c.id === v.customerId)!;
+    if (v.status === "completed") c.lastVisitAt = v.completedAt ?? v.plannedAt;
+    if ((v.status === "planned" || v.status === "assigned") && new Date(v.plannedAt) >= now) {
+      if (!c.nextVisitAt || new Date(v.plannedAt) < new Date(c.nextVisitAt)) c.nextVisitAt = v.plannedAt;
+    }
+  }
+
+  // ─── Routes (12 — one per visitor, today) ───
+  const routes: SalesRoute[] = visitors.map((v, i) => {
+    const myCustomers = customers.filter(c => c.assignedVisitorId === v.id && c.lat != null);
+    const stops = myCustomers.slice(0, 6).map((c, j) => ({ customerId: c.id, sequence: j + 1, etaMinutes: (j + 1) * 45 }));
+    let dist = 0;
+    let prev = { lat: HQ.lat, lng: HQ.lng };
+    for (const s of stops) {
+      const c = customers.find(c => c.id === s.customerId)!;
+      dist += Math.hypot(((c.lng ?? 0) - prev.lng) * 92, ((c.lat ?? 0) - prev.lat) * 111);
+      prev = { lat: c.lat ?? 0, lng: c.lng ?? 0 };
+    }
+    return {
+      id: `route-${pad(i + 1)}`, name: `مسیر ${pad(i + 1)} — ${v.name.split(" ")[0]}`,
+      visitorId: v.id, date: iso(now).slice(0, 10),
+      startPoint: HQ.name, endPoint: "انبار مرکزی چراغستان",
+      stops, status: v.status === "shift_completed" ? "completed" : v.status === "not_started" ? "assigned" : "in_progress",
+      distanceKm: Math.round(dist * 10) / 10, durationMin: Math.round(stops.length * 48 + dist * 2.2),
+      simulated: true, createdAt: iso(daysAgo(now, 1, 17, 30)),
+    };
+  });
+
+  // ─── Tasks (20) ───
+  const tasks: Task[] = [];
+  for (let i = 0; i < 20; i++) {
+    const v = visitors[Math.floor(rnd() * visitors.length)];
+    const c = customers[Math.floor(rnd() * customers.length)];
+    const overdue = i < 4;
+    const done = i >= 14;
+    const due = overdue ? daysAgo(now, 1 + Math.floor(rnd() * 3), 12, 0) : new Date(now.getTime() + (Math.floor(rnd() * 5) + (done ? -2 : 0)) * 86400000);
+    tasks.push({
+      id: `task-${pad(i + 1, 4)}`,
+      title: `${pick(rnd, TASK_TITLES)} «${c.name}»`,
+      description: "طبق برنامه عملیات فروش پیگیری شود.",
+      visitorId: v.id, customerId: c.id,
+      priority: (["low", "medium", "high", "urgent"] as TaskPriority[])[Math.floor(rnd() * 4)],
+      dueDate: iso(due), status: done ? "done" : overdue ? "overdue" : rnd() < 0.3 ? "in_progress" : "open",
+      createdAt: iso(daysAgo(now, 6, 10, 0)), completedAt: done ? iso(daysAgo(now, 1, 15, 0)) : null,
+    });
+  }
+
+  // ─── Attendance (12 visitors × last 5 workdays) ───
+  const attendance: Attendance[] = [];
+  let attSeq = 0;
+  for (const v of visitors) {
+    for (let d = 4; d >= 0; d--) {
+      attSeq += 1;
+      const late = rnd() < 0.18;
+      const checkIn = daysAgo(now, d, late ? 9 : 8, late ? 25 + Math.floor(rnd() * 20) : Math.floor(rnd() * 30));
+      const checkOut = d === 0 ? null : new Date(checkIn.getTime() + (8 * 60 + Math.floor(rnd() * 90)) * 60000);
+      attendance.push({
+        id: `att-${pad(attSeq, 4)}`, visitorId: v.id, date: iso(checkIn).slice(0, 10),
+        checkIn: iso(checkIn), checkOut: checkOut ? iso(checkOut) : null,
+        breakMinutes: 30 + Math.floor(rnd() * 30),
+        status: late ? "late" : "present", gpsVerified: rnd() < 0.85,
+        checkInLocation: { lat: HQ.lat + (rnd() - 0.5) * 0.004, lng: HQ.lng + (rnd() - 0.5) * 0.004 },
+        checkOutLocation: checkOut ? { lat: HQ.lat + (rnd() - 0.5) * 0.004, lng: HQ.lng + (rnd() - 0.5) * 0.004 } : null,
+        simulated: true,
+      });
+    }
+  }
+
+  // ─── Notifications (15) ───
+  const notifications: AppNotification[] = [];
+  for (let i = 0; i < 15; i++) {
+    const def = NOTIF_DEFS[i % NOTIF_DEFS.length];
+    notifications.push({
+      id: `notif-${pad(i + 1, 4)}`, category: def.category as AppNotification["category"],
+      title: def.title, body: def.body, priority: def.priority,
+      createdAt: iso(new Date(now.getTime() - (i * 37 + 12) * 60000)),
+      read: i >= 6, demo: true,
+      entityType: def.category.includes("order") ? "order" : def.category.includes("visitor") ? "visitor" : def.category.includes("customer") ? "customer" : undefined,
+    });
+  }
+
+  // ─── Activity feed (seeded recent events) ───
+  const activities: ActivityEvent[] = [];
+  const recentDone = completedVisits.slice(-6);
+  recentDone.forEach((v, i) => {
+    activities.push({ id: `act-${pad(i + 1, 4)}`, type: "visit.completed", message: `ویزیت مشتری توسط ویزیتور تکمیل شد`, visitorId: v.visitorId, customerId: v.customerId, createdAt: v.completedAt ?? v.plannedAt, demo: true });
+  });
+  orders.slice(-4).forEach((o, i) => {
+    activities.push({ id: `act-o${pad(i + 1, 3)}`, type: "order.created", message: `سفارش ${o.code} ثبت شد`, visitorId: o.visitorId, customerId: o.customerId, createdAt: o.createdAt, demo: true });
+  });
+  activities.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  // ─── Historical location records (~150) ───
+  const locations: LocationRecord[] = [];
+  for (const v of visitors) {
+    const lat0 = HQ.lat + (rnd() - 0.5) * 0.01, lng0 = HQ.lng + (rnd() - 0.5) * 0.01;
+    for (let k = 0; k < 12; k++) {
+      const angle = (k / 12) * Math.PI * 1.7 - 0.4;
+      locations.push({
+        visitorId: v.id,
+        ts: iso(new Date(now.getTime() - (4 * 3600 + k * 420) * 1000)),
+        lat: +(lat0 + Math.sin(angle) * 0.028 + (rnd() - 0.5) * 0.006).toFixed(6),
+        lng: +(lng0 + Math.cos(angle) * 0.038 + (rnd() - 0.5) * 0.006).toFixed(6),
+        speed: Math.round(rnd() * 42), heading: Math.round(rnd() * 359),
+      });
+    }
+  }
+
+  return {
+    users, territories, customers, products, visits, orders, routes, tasks,
+    attendance, notifications, activities, locations,
+    seedVersion: 1, generatedAt: iso(now),
+  };
+}

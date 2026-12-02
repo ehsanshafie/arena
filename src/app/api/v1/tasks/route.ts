@@ -1,0 +1,49 @@
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
+import { demoStore } from "@/infrastructure/mock/store";
+
+export const GET = withErrors(async (req: NextRequest) => {
+  const ds = demoStore.data;
+  // Auto-flag overdue tasks
+  const nowIso = new Date().toISOString();
+  demoStore.mutate(d2 => {
+    d2.tasks.forEach(t => { if (t.status !== "done" && t.dueDate < nowIso) t.status = "overdue"; });
+  });
+  const l = listQuery(ds.tasks as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+    filter: (t, sp) => {
+      const st = sp.get("status"); if (st && t.status !== st) return false;
+      const v = sp.get("visitor_id"); if (v && t.visitorId !== v) return false;
+      const p = sp.get("priority"); if (p && t.priority !== p) return false;
+      return true;
+    },
+    searchFields: ["title", "description"],
+    sortDefault: "dueDate", perPageDefault: 30,
+  });
+  return ok(l.items, apiMeta(l));
+});
+
+const createSchema = z.object({
+  title: z.string().min(3),
+  description: z.string().default(""),
+  visitorId: z.string(),
+  customerId: z.string().nullable().optional(),
+  priority: z.enum(["low","medium","high","urgent"]).default("medium"),
+  dueDate: z.string().min(8),
+});
+export const POST = withErrors(async (req: NextRequest) => {
+  const parsed = await parseBody(req, createSchema);
+  if ("response" in parsed) return parsed.response;
+  const d = parsed.data;
+  const task = demoStore.mutate(ds => {
+    const t = {
+      id: `task-${Date.now().toString(36)}`, title: d.title, description: d.description,
+      visitorId: d.visitorId, customerId: d.customerId ?? null, priority: d.priority,
+      dueDate: new Date(d.dueDate).toISOString(), status: "open" as const,
+      createdAt: new Date().toISOString(), completedAt: null,
+    };
+    ds.tasks.push(t);
+    return t;
+  });
+  return created(task);
+});

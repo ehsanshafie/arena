@@ -1,0 +1,251 @@
+"use client";
+import { useParams, useRouter } from "next/navigation";
+import { useState } from "react";
+import Link from "next/link";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound,
+  Wallet, Receipt, CalendarClock, Save, Building2, Pencil,
+} from "lucide-react";
+import { api } from "@/infrastructure/api/client";
+import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea } from "@/components/ui";
+import { cn, formatToman, formatJalali, toFaDigits } from "@/lib/format";
+import {
+  VISIT_STATUS_LABELS, ORDER_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS,
+  type Customer, type Visit, type Order, type Task, type Territory, type User,
+} from "@/lib/types";
+
+interface CustomerDetail extends Customer {
+  assignedVisitor: User | null;
+  territory: Territory | null;
+  visits: Visit[];
+  orders: Order[];
+  tasks: Task[];
+}
+
+const STATUS_LABEL: Record<string, { label: string; tone: "green" | "amber" | "slate" }> = {
+  active: { label: "فعال", tone: "green" }, prospect: { label: "بالقوه", tone: "amber" }, inactive: { label: "غیرفعال", tone: "slate" },
+};
+
+export default function CustomerProfilePage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [tab, setTab] = useState("overview");
+  const [note, setNote] = useState("");
+  const [editCoords, setEditCoords] = useState(false);
+  const [lat, setLat] = useState(""); const [lng, setLng] = useState("");
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskPriority, setTaskPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
+  const [taskDue, setTaskDue] = useState(() => new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+
+  const { data: c, isLoading, isError } = useQuery({ queryKey: ["customer", id], queryFn: () => api.get<CustomerDetail>(`/customers/${id}`).then(r => r.data) });
+  const { data: territories = [] } = useQuery({ queryKey: ["territories"], queryFn: () => api.get<Territory[]>("/territories").then(r => r.data) });
+  const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
+
+  const patch = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.patch(`/customers/${id}`, body),
+    onSuccess: () => { toast("ذخیره شد", "success"); setEditCoords(false); setNote(""); qc.invalidateQueries({ queryKey: ["customer", id] }); },
+    onError: () => toast("خطا در ذخیره تغییرات", "error"),
+  });
+
+  const createTask = useMutation({
+    mutationFn: () => api.post("/tasks", { title: taskTitle, visitorId: c?.assignedVisitorId ?? visitors[0]?.id, customerId: id, priority: taskPriority, dueDate: taskDue }),
+    onSuccess: () => { toast("وظیفه ثبت شد", "success"); setTaskTitle(""); qc.invalidateQueries({ queryKey: ["customer", id] }); },
+    onError: () => toast("خطا در ثبت وظیفه", "error"),
+  });
+
+  if (isLoading) return <Spinner label="در حال بارگذاری پرونده مشتری…" />;
+  if (isError || !c) return <Card className="p-8 text-center text-slate-500">مشتری یافت نشد.</Card>;
+
+  const status = STATUS_LABEL[c.status];
+  const orderCount = c.orders.length;
+  const avgOrder = orderCount ? c.orders.reduce((s, o) => s + o.total, 0) / orderCount : 0;
+
+  const tabs = [
+    { key: "overview", label: "نمای کلی" },
+    { key: "visits", label: "ویزیت‌ها", count: c.visits.length },
+    { key: "orders", label: "سفارشات", count: c.orders.length },
+    { key: "tasks", label: "وظایف", count: c.tasks.length },
+    { key: "notes", label: "یادداشت‌ها", count: c.notes.length },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <button onClick={() => router.push("/customers")} className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-brand-700"><ArrowRight size={14} />بازگشت به مشتریان</button>
+        <DemoBadge />
+      </div>
+
+      {/* Header */}
+      <Card className="p-4">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-sky-50 text-2xl font-extrabold text-sky-700">{c.name.slice(0, 1)}</div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-extrabold text-slate-800">{c.name}</h1>
+              <Badge tone={status.tone}>{status.label}</Badge>
+              {c.tags.map(t => <Badge key={t} tone="violet">{t}</Badge>)}
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-500">{c.category} · شخص رابط: <b>{c.contactPerson}</b></p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[10px] text-slate-500">
+              {c.phones.map(p => <a key={p} href={`tel:${p}`} className="flex items-center gap-1 hover:text-brand-700 font-num" dir="ltr"><Phone size={11} />{p}</a>)}
+              <span className="flex items-center gap-1"><MapPin size={11} />{c.lat != null ? <span className="font-num" dir="ltr">{c.lat.toFixed(4)}, {c.lng?.toFixed(4)}</span> : "بدون موقعیت ثبت‌شده"}</span>
+            </div>
+            <p className="mt-1.5 max-w-2xl text-[10px] leading-5 text-slate-400">{c.address}</p>
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-2 text-center">
+              <div className="text-[9px] text-slate-400">مانده‌حساب (نمایشی)</div>
+              <div className={cn("text-base font-extrabold font-num", c.outstandingBalance > 0 ? "text-orange-700" : "text-emerald-600")}>{c.outstandingBalance > 0 ? formatToman(c.outstandingBalance, true) : "تسویه"}</div>
+            </div>
+            <div className="flex gap-1.5">
+              <Link href={`/orders/new?customer=${c.id}`}><Button size="sm" className="bg-amber-500 text-[#12312a] hover:bg-amber-400"><ShoppingCart size={13} />ثبت سفارش</Button></Link>
+              <Link href={`/visits?new=${c.id}`}><Button size="sm" variant="secondary"><ClipboardCheck size={13} />برنامه ویزیت</Button></Link>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Assignment + location editing */}
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card className="p-4">
+          <div className="flex items-center justify-between"><h3 className="text-[12px] font-extrabold text-slate-700">تخصیص ویزیتور و قلمرو</h3><UserRound size={15} className="text-slate-400" /></div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <div><Label>ویزیتور اختصاصی</Label>
+              <Select value={c.assignedVisitorId ?? ""} onChange={e => patch.mutate({ assignedVisitorId: e.target.value || null })}>
+                <option value="">بدون ویزیتور</option>
+                {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </Select>
+            </div>
+            <div><Label>قلمرو</Label>
+              <Select value={c.territoryId ?? ""} onChange={e => patch.mutate({ territoryId: e.target.value || null })}>
+                <option value="">بدون قلمرو</option>
+                {territories.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </Select>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[12px] font-extrabold text-slate-700">موقعیت جغرافیایی مشتری</h3>
+            {editCoords
+              ? <div className="flex gap-1.5"><Button size="sm" onClick={() => patch.mutate({ lat: Number(lat), lng: Number(lng) })}><Save size={12} />ذخیره</Button><Button size="sm" variant="ghost" onClick={() => setEditCoords(false)}>لغو</Button></div>
+              : <Button size="sm" variant="secondary" onClick={() => { setLat(String(c.lat ?? "")); setLng(String(c.lng ?? "")); setEditCoords(true); }}><Pencil size={12} />ویرایش مختصات</Button>}
+          </div>
+          {editCoords ? (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Input dir="ltr" inputMode="decimal" placeholder="lat 32.65" value={lat} onChange={e => setLat(e.target.value)} className="text-left font-num" />
+              <Input dir="ltr" inputMode="decimal" placeholder="lng 51.67" value={lng} onChange={e => setLng(e.target.value)} className="text-left font-num" />
+            </div>
+          ) : (
+            <p className="mt-2 text-[11px] text-slate-500">{c.lat != null ? <>مختصات ثبت‌شده: <span dir="ltr" className="font-num font-bold text-slate-700">{c.lat.toFixed(5)}, {c.lng?.toFixed(5)}</span></> : "موقعیتی ثبت نشده است. ویزیتور می‌تواند در مراجعه حضوری موقعیت را ثبت کند."}</p>
+          )}
+        </Card>
+      </div>
+
+      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+
+      {tab === "overview" && (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { label: "مجموع خرید", value: formatToman(c.totalPurchases, true), icon: Wallet, tone: "text-emerald-700 bg-emerald-50" },
+              { label: "تعداد سفارشات", value: toFaDigits(orderCount), icon: Receipt, tone: "text-violet-700 bg-violet-50" },
+              { label: "میانگین هر سفارش", value: formatToman(avgOrder, true), icon: ShoppingCart, tone: "text-sky-700 bg-sky-50" },
+              { label: "تعداد ویزیت‌ها", value: toFaDigits(c.visits.length), icon: ClipboardCheck, tone: "text-amber-700 bg-amber-50" },
+            ].map(x => (
+              <Card key={x.label} className="p-3.5">
+                <div className={cn("grid h-9 w-9 place-items-center rounded-lg", x.tone)}><x.icon size={17} /></div>
+                <div className="mt-2 text-[13px] font-extrabold text-slate-800 font-num">{x.value}</div>
+                <div className="text-[10px] font-semibold text-slate-500">{x.label}</div>
+              </Card>
+            ))}
+          </div>
+          <Card className="p-4">
+            <div className="flex items-center gap-2 text-[12px] font-extrabold text-slate-700"><CalendarClock size={15} />برنامه و آخرین تعامل</div>
+            <div className="mt-2 grid gap-2 text-[11px] text-slate-600 sm:grid-cols-2">
+              <p>آخرین ویزیت: <b className="font-num">{c.lastVisitAt ? formatJalali(c.lastVisitAt, true) : "—"}</b></p>
+              <p>ویزیت بعدی: <b className="font-num">{c.nextVisitAt ? formatJalali(c.nextVisitAt, true) : "برنامه‌ریزی نشده"}</b></p>
+              <p>تاریخ ثبت مشتری: <b className="font-num">{formatJalali(c.createdAt)}</b></p>
+              <p>ثبت‌کننده: <b>{c.createdBy.startsWith("user") ? "ویزیتور میدانی" : c.createdBy}</b></p>
+            </div>
+          </Card>
+        </>
+      )}
+
+      {tab === "visits" && (
+        <Card>
+          <CardHeader title="تاریخچه ویزیت‌ها" icon={ClipboardCheck} action={<Link href={`/visits?new=${c.id}`}><Button size="sm" variant="secondary">ویزیت جدید</Button></Link>} />
+          <div className="overflow-x-auto"><table className="w-full text-right text-[11px]">
+            <thead><tr className="border-b border-slate-100 text-[10px] text-slate-400"><th className="px-3 py-2">تاریخ</th><th className="px-3 py-2">هدف</th><th className="px-3 py-2">وضعیت</th><th className="px-3 py-2">نتیجه</th></tr></thead>
+            <tbody>{c.visits.map(v => (
+              <tr key={v.id} className="border-b border-slate-50"><td className="px-3 py-2 font-num text-slate-500">{formatJalali(v.plannedAt, true)}</td><td className="px-3 py-2 text-slate-600">{v.purpose}</td><td className="px-3 py-2"><Badge tone={v.status === "completed" ? "green" : v.status === "missed" ? "rose" : "amber"}>{VISIT_STATUS_LABELS[v.status]}</Badge></td><td className="px-3 py-2 text-slate-500">{v.result ?? "—"}</td></tr>
+            ))}</tbody>
+          </table></div>
+        </Card>
+      )}
+
+      {tab === "orders" && (
+        <Card>
+          <CardHeader title="سفارشات" icon={ShoppingCart} action={<Link href={`/orders/new?customer=${c.id}`}><Button size="sm" variant="secondary">سفارش جدید</Button></Link>} />
+          <div className="overflow-x-auto"><table className="w-full text-right text-[11px]">
+            <thead><tr className="border-b border-slate-100 text-[10px] text-slate-400"><th className="px-3 py-2">کد</th><th className="px-3 py-2">تاریخ</th><th className="px-3 py-2">مبلغ</th><th className="px-3 py-2">وضعیت</th></tr></thead>
+            <tbody>{c.orders.map(o => (
+              <tr key={o.id} className="border-b border-slate-50"><td className="px-3 py-2"><Link href={`/orders/${o.id}`} className="font-bold text-brand-800 hover:underline font-num">{o.code}</Link></td><td className="px-3 py-2 font-num text-slate-500">{formatJalali(o.createdAt)}</td><td className="px-3 py-2 font-bold font-num text-slate-700">{formatToman(o.total, true)}</td><td className="px-3 py-2"><Badge tone={o.status === "pending_approval" ? "amber" : o.status === "rejected" ? "rose" : "green"}>{ORDER_STATUS_LABELS[o.status]}</Badge></td></tr>
+            ))}</tbody>
+          </table></div>
+        </Card>
+      )}
+
+      {tab === "tasks" && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader title="وظایف مرتبط" icon={ListTodo} />
+            <div className="divide-y divide-slate-50">
+              {c.tasks.map(t => (
+                <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <div className="min-w-0"><p className="truncate text-[11px] font-semibold text-slate-700">{t.title}</p><p className="text-[9px] text-slate-400 font-num">سررسید: {formatJalali(t.dueDate)} · اولویت: {TASK_PRIORITY_LABELS[t.priority]}</p></div>
+                  <Badge tone={t.status === "done" ? "green" : t.status === "overdue" ? "rose" : "amber"}>{TASK_STATUS_LABELS[t.status]}</Badge>
+                </div>
+              ))}
+              {!c.tasks.length && <p className="p-6 text-center text-[11px] text-slate-400">وظیفه‌ای ثبت نشده است.</p>}
+            </div>
+          </Card>
+          <Card className="p-4">
+            <h3 className="text-[12px] font-extrabold text-slate-700">ثبت وظیفه جدید</h3>
+            <div className="mt-2 space-y-2">
+              <Textarea value={taskTitle} onChange={e => setTaskTitle(e.target.value)} placeholder="شرح وظیفه…" rows={2} />
+              <div className="grid grid-cols-2 gap-2">
+                <Select value={taskPriority} onChange={e => setTaskPriority(e.target.value as typeof taskPriority)} aria-label="اولویت">
+                  {Object.entries(TASK_PRIORITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </Select>
+                <Input type="date" dir="ltr" value={taskDue} onChange={e => setTaskDue(e.target.value)} className="text-left font-num" aria-label="سررسید" />
+              </div>
+              <Button size="sm" className="w-full" disabled={taskTitle.trim().length < 3 || createTask.isPending} onClick={() => createTask.mutate()}>ثبت وظیفه</Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {tab === "notes" && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader title="یادداشت‌ها و تعاملات" icon={StickyNote} />
+            <div className="divide-y divide-slate-50 p-2">
+              {c.notes.map((n, i) => <p key={i} className="rounded-lg px-3 py-2.5 text-[11px] leading-6 text-slate-600 hover:bg-slate-50">{n}</p>)}
+              {!c.notes.length && <p className="p-6 text-center text-[11px] text-slate-400">یادداشتی ثبت نشده است.</p>}
+            </div>
+          </Card>
+          <Card className="p-4">
+            <h3 className="text-[12px] font-extrabold text-slate-700">افزودن یادداشت</h3>
+            <Textarea value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder="نتیجه تماس، نیاز مشتری، توافقات…" className="mt-2" />
+            <Button size="sm" className="mt-2 w-full" disabled={note.trim().length < 3 || patch.isPending} onClick={() => patch.mutate({ addNote: note.trim() })}>ثبت یادداشت</Button>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
