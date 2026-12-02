@@ -2,7 +2,7 @@
 
 Audit of the existing codebase (Next.js 15 / React 19 / TS strict / TanStack Query / Zustand / MapLibre / Tailwind) and the phased delivery plan for the enterprise upgrade. **Status legend:** ✅ done · 🟡 delivered as production-usable **demo** (labelled, backend authority pending) · ⬜ planned (not started — no fake buttons shipped).
 
-Last updated: 2026-12-02 (v3 deep-audit pass) · branch `arena/2dc8cb23-arena` · seed v2
+Last updated: 2026-12-02 (v4 reliability/integration pass) · branch `arena/2dc8cb23-arena` · seed v8
 
 > **v3 deep-audit pass — see [CODE_AUDIT.md](CODE_AUDIT.md) for the authoritative audit.** 16 critical defects found & fixed (server-authoritative orders, atomic demo store, GPS evidence-gap honesty, build-enforced lint); promotion tiers/stacking shipped; 62 tests green. Since then shipped: visit form builder (P9), automation rule engine, report builder (P10/P11), geofence hysteresis engine + stop-review workflow (P5), IndexedDB outbox + sync center. Still ⬜: Playwright, Next 16, repository interfaces, attachments outbox.
 
@@ -13,32 +13,32 @@ Last updated: 2026-12-02 (v3 deep-audit pass) · branch `arena/2dc8cb23-arena` �
 | §2 Iran specifics | Jalali display, FA digits, RTL, ریال/تومان labels, ISO timestamps | ✅ kept & enforced everywhere new; Rial amounts stay ریال internally, units labelled |
 | §3 UI/UX | Premium-ish shell: sidebar groups + collapse, topbar (⌘K search, notif bell, Jalali date, breadcrumbs, demo badge) | + Sync/offline indicator, progressive-disclosure patterns, new components below |
 | §4 Visitors | Rich profile (stats, tabs, live tab, targets) | + GPS playback tab (§5) — profile otherwise kept |
-| §5 GPS intelligence | Live sim + route history list; no replay, no stop detection, no quality scoring | ✅/🟡 **Shipped:** Playback tab (play/pause/1–30x/Jalali timeline/stop seek), road-following movement + dwell stops in seed v2, stop detection + trust scoring (pure, unit-tested), nearest-customer hints, explicit "stop ≠ visit" labelling. **Pending:** geofence multi-observation arrival engine, manual stop reclassification |
+| §5 GPS intelligence | Live sim + route history list; no replay, no stop detection, no quality scoring | ✅/🟡 **Shipped:** Playback tab (play/pause/1–30x/Jalali timeline/stop seek), road-following movement + dwell stops in seed v2, stop detection + trust scoring (pure, unit-tested), nearest-customer hints, explicit "stop ≠ visit" labelling. ~~geofence multi-observation arrival engine, manual stop reclassification~~ **Shipped:** geofence hysteresis engine + stop-review workflow with reviewer history (P5) |
 | §6 Dynamic fields | Hardcoded customer columns only | ✅ **Shipped end-to-end:** data-driven definitions (2 groups, 12 seeded electrical-shop fields), visual builder in Settings (create/edit/reorder/activate), runtime card on customer profile (grouped, progressive disclosure, filled-count), shared client/server validation, `409 FIELD_IN_USE` delete protection, 22 field types |
-| §7 Visits | Planned/completed lifecycle + timeline via activities | Kept; unplanned visit flow exists; form-builder for visits = ⬜ |
-| §8 Orders / §9 commercial | Cart + % discount + draft/submit/approve + approval workflow | ✅/🟡 **Shipped:** promotions & free-goods engine (buy-X-get-Y, value-threshold, brand gift, priority/conflict rules, expiry, "N units left" hints) **8 unit tests**, gifts separated from paid totals everywhere (list/detail/submit), server-recomputed gift valuation, **idempotency keys verified end-to-end** (201 → 200 replay), 6 payment methods, live credit-limit panel + over-limit warning, manual gift only for supervisor/GM + mandatory reason. **Pending:** promotions admin UI, stock reservation for gifts |
+| §7 Visits | Planned/completed lifecycle + timeline via activities | Kept; unplanned visit flow exists; form-builder for visits = ✅ (P9: versioned definitions, signature/GPS/photo, repeating tables) |
+| §8 Orders / §9 commercial | Cart + % discount + draft/submit/approve + approval workflow | ✅/🟡 **Shipped:** promotions & free-goods engine (buy-X-get-Y, value-threshold, brand gift, priority/conflict rules, expiry, "N units left" hints) **8 unit tests**, gifts separated from paid totals everywhere (list/detail/submit), server-recomputed gift valuation, **idempotency keys verified end-to-end** (201 → 200 replay), 6 payment methods, live credit-limit panel + over-limit warning, manual gift only for supervisor/GM + mandatory reason. **Pending:** promotions admin UI (writes), stock reservation for gifts — promotions served read-only at `/promotions` |
 | §10 Routes | OSRM-ready adapter, optimization demo, territories | Kept; consistent with spec's "replaceable engine" |
 | §11 Attendance | Present/late/break + GPS verified flag | Kept; schedule config = ⬜ |
 | §12 Tasks / messaging | Kanban + customers | Messaging **provider boundary documented, not faked** (no "sent" claims without provider) |
-| §13 Dashboards/reports | Role-based dashboard, 3 report tabs, CSV export | Drill-down from charts = ⬜; report builder = ⬜ (current: preset reports) |
-| §14 Alerts/automation | 11 categories + priority + mark-read; rules hardcoded in detection points | Configurable rules engine = ⬜; current center kept & extended via notifications API |
+| §13 Dashboards/reports | Role-based dashboard, 3 report tabs, CSV export | Drill-down from charts = ⬜; report builder = ✅ (metric × dimension × window + saved templates; drill-down to filtered lists still ⬜) |
+| §14 Alerts/automation | 11 categories + priority + mark-read; rules hardcoded in detection points | Configurable rules engine = ✅ (lazy evaluation, cooldown, Settings «قواعد و هشدارها»); notifications API kept |
 | §15 Permissions/audit | Client-side RBAC matrix (3 roles), approval workflow | 🟡 Gift/discount permission gates; server authority = Laravel Policy (docs/LARAVEL.md); audit activities feed exists |
 | §16 Stack | Tailwind, lucide, RHF, Zod, TanStack Query/Table, Zustand, Recharts, MapLibre, Vitest | Kept — **no AG Grid** (TanStack Table sufficient); **no new deps required** except none |
 | §17 API-first/Laravel | `/api/v1` envelope, `LaravelApiProvider` skeleton, DATA_PROVIDER switch, docs | Kept; new endpoints follow same contract; outbox dedupes server-side via clientRequestId |
-| §18 Offline | None | 🟡 **Shipped:** Outbox (localStorage) with explicit states, auto-flush on `online` events, topbar SyncChip with retry, idempotent replay via server dedupe, explicit "saved locally" toast — never fakes success. **Pending:** IndexedDB for attachments, conflict detection UI, service-worker read-through cache |
-| §19 Demo data | 150 customers / 12 visitors, deterministic seed | seedVersion→2: product **brands**, customer **credit limits**, **custom-field values**, **3 promotions** (+1 expired for testing), **road-following GPS + dwell stops** |
-| §20 Edge cases | — | Handled now: double submit (idempotency), expired/conflicted promotions, field deleted-while-in-use (blocked → deactivate), no-GPS customers (already supported), price/promo drift → gift prices recomputed server-side at POST time |
+| §18 Offline | None | 🟡 **Shipped:** Outbox (localStorage) with explicit states, auto-flush on `online` events, topbar SyncChip with retry, idempotent replay via server dedupe, explicit "saved locally" toast — never fakes success. **Shipped:** IndexedDB-first outbox + settings «مرکز همگام‌سازی» (retry/discard, failure classes). **Pending:** attachments payloads, automatic conflict merge (by design: user decides), service-worker read-through cache |
+| §19 Demo data | 150 customers / 12 visitors, deterministic seed | seedVersion→v8 (bump in `seed-version.ts` + migration/gate via `isSaneDataset`): product **brands**, customer **credit limits**, **custom-field values**, **3 promotions** (+1 expired for testing), **road-following GPS + dwell stops** |
+| §20 Edge cases (updated) | — | Handled now: double submit (idempotency), expired/conflicted promotions, field deleted-while-in-use (blocked → deactivate), no-GPS customers (already supported), price/promo drift → gift prices recomputed server-side at POST time |
 | §21 Visitor workspace | Manager density everywhere; `/orders/new` usable on desktop | 🟡 Order workspace pending-sync states + gifts/discounts obvious; dedicated mobile shell = ⬜ (layout already responsive; full visitor mode ⬜) |
-| §22 Tests | 18 Vitest passing | + promotions, geo-intel (stops/quality), field-defs validation (target ~30+) |
+| §22 Tests | was 18 Vitest | Now **107 Vitest / 16 files** (promotions, geo-intel, field-defs, outbox-core, offline-outbox, report-builder, visit-forms, rules, repositories, routing, permissions, …) |
 | §23 Phased delivery | — | This document; each phase builds & stays green |
 
-## Phase delivery map
+## Phase delivery map (current)
 
 - **Phase 1 Foundation** — ✅ visual system + topbar **SyncChip** (offline/pending/failed states), applied this pass.
-- **Phase 2 Customer & visitor intelligence** — ✅ custom fields end-to-end (builder in Settings, runtime card, validation) · ✅ GPS playback + stops + trust score (this pass). Visit form-builder ⬜.
+- **Phase 2 Customer & visitor intelligence** — ✅ custom fields end-to-end (builder in Settings, runtime card, validation) · ✅ GPS playback + stops + trust score (this pass). Visit form-builder ✅ (P9).
 - **Phase 3 Orders & commercial** — ✅ free-goods engine + gifts in API/UI (list/detail/submit), payment methods, credit warnings, idempotency (this pass). Promotions admin UI ⬜ (seeded via `PROMOTIONS`, served read-only at `/promotions`).
-- **Phase 4 GPS & maps** — ✅ playback + stops + trust scoring + plausible road movement (this pass). Geofence arrival engine (multi-observation) ⬜.
-- **Phase 5 Management intelligence** — ⬜ rule engine, report builder, chart drill-down (current reports kept).
+- **Phase 4 GPS & maps** — ✅ playback + stops + trust scoring + plausible road movement (this pass). Geofence arrival engine ✅ (hysteresis + review workflow).
+- **Phase 5 Management intelligence** — ✅ rule engine + report builder shipped. Chart drill-down ⬜ (values are aggregates; not yet clickable to filtered lists).
 - **Phase 6 Reliability & integration** — ✅ outbox hardened (backoff/classification/lease/cross-tab lock) + **IndexedDB persistence with verified legacy migration** + `visit.complete`/`customer.note` kinds + settings «مرکز همگام‌سازی» (per-item retry/discard) + server dedupe (clientRequestId) + honest sync labelling. Playwright E2E, repository interfaces, attachments payloads, PWA ⬜.
 
 ## Explicit decisions
