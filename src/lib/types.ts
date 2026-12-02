@@ -32,15 +32,24 @@ export interface Customer {
   territoryId: string | null; assignedVisitorId: string | null;
   tags: string[]; status: CustomerStatus; outstandingBalance: number;
   creditLimit: number;
+  /** which price list this customer buys from (server re-prices orders against it) */
+  priceTier: PriceTier;
   createdAt: string; createdBy: string; notes: string[]; totalPurchases: number;
   lastVisitAt: string | null; nextVisitAt: string | null;
   /** Admin-defined custom field values keyed by definition key (never columns) */
   customValues?: Record<string, CustomFieldValue>;
 }
 
+export type PriceTier = "retail" | "wholesale" | "key_account";
+export const PRICE_TIER_LABELS: Record<PriceTier, string> = {
+  retail: "خرده‌فروشی", wholesale: "عمده‌فروشی", key_account: "مشتری کلیدی",
+};
 export interface Product {
   id: string; sku: string; name: string; category: string;
   unit: string; price: number; stock: number; brand: string;
+  /** optional tier prices in integer Rials — fall back down the chain when absent */
+  wholesalePrice?: number;
+  keyAccountPrice?: number;
 }
 
 export interface OrderItem { productId: string; qty: number; unitPrice: number; discountPct: number; }

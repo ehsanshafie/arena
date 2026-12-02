@@ -16,7 +16,7 @@ import type { DemoDataset } from "@/lib/types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "demo-store.json");
-const SEED_VERSION = 2; // bump + add a migration entry when the seed shape changes
+const SEED_VERSION = 3; // bump + add a migration entry when the seed shape changes
 
 const persistenceEnabled = () =>
   (process.env.DEMO_STORE_PERSIST ?? "1") !== "0" && (process.env.DATA_PROVIDER ?? "mock").toLowerCase() === "mock";

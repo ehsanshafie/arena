@@ -132,6 +132,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       status: rnd() < 0.08 ? "prospect" : rnd() < 0.06 ? "inactive" : "active",
       outstandingBalance: rnd() < 0.28 ? Math.floor(rnd() * 900) * 100000 : 0,
       creditLimit: Math.floor(rnd() * 46 + 8) * 100_000_000,
+      priceTier: (rnd() < 0.2 ? "key_account" : rnd() < 0.55 ? "wholesale" : "retail") as Customer["priceTier"],
       createdAt: iso(daysAgo(now, createdDaysAgo, 9 + Math.floor(rnd() * 8), Math.floor(rnd() * 60))),
       createdBy: visitor.id,
       notes: rnd() < 0.3 ? ["مشتری علاقه‌مند به محصولات سیماران است."] : [],
@@ -163,6 +164,8 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     id: `prod-${pad(i + 1)}`,
     sku: `CH-${pad(Math.floor(i / 6) + 1)}${pad((i % 6) + 1)}-${100 + i}`,
     brand: brandFor(p.category, i),
+    wholesalePrice: Math.round(p.price * 0.92),
+    keyAccountPrice: Math.round(p.price * 0.85),
     ...p,
   }));
 

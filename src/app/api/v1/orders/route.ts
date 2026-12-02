@@ -10,7 +10,8 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { requirePermission, isManager } from "@/lib/server-auth";
 import { computeOrderTotals, checkDiscountPermission } from "@/lib/order-math";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
-import type { Product } from "@/lib/types";
+import { resolveUnitPrice } from "@/lib/pricing";
+import type { Product, PriceTier } from "@/lib/types";
 
 export const GET = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
@@ -81,10 +82,11 @@ export const POST = withErrors(async (req: NextRequest) => {
   // ── Resolve products from the authoritative catalog — client prices are discarded ──
   const productById = new Map(ds.products.map(p => [p.id, p] as const));
   const pricedItems: { productId: string; qty: number; unitPrice: number; discountPct: number; product: Product }[] = [];
+  const priceTier: PriceTier = customer.priceTier ?? "retail";
   for (const it of d.items) {
     const p = productById.get(it.productId);
     if (!p) return fail(422, "PRODUCT_NOT_FOUND", `کالا یافت نشد: ${it.productId}`, { productId: it.productId });
-    pricedItems.push({ productId: p.id, qty: it.qty, unitPrice: p.price, discountPct: it.discountPct, product: p });
+    pricedItems.push({ productId: p.id, qty: it.qty, unitPrice: resolveUnitPrice(p, priceTier), discountPct: it.discountPct, product: p });
   }
 
   // ── Discount permission limits (server-enforced) ──

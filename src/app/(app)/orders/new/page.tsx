@@ -10,6 +10,7 @@ import { api, ApiError } from "@/infrastructure/api/client";
 import { Button, Card, Badge, Input, Select, Textarea, DemoBadge, useToast, EmptyState } from "@/components/ui";
 import { cn, formatToman, toFaDigits } from "@/lib/format";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
+import { resolveUnitPrice, PRICE_TIER_SHORT } from "@/lib/pricing";
 import { outbox } from "@/lib/offline-outbox";
 import { useAuth } from "@/lib/store/auth";
 import {
@@ -58,6 +59,12 @@ function NewOrderInner() {
   });
   const { data: promotions = [] } = useQuery({ queryKey: ["promotions"], queryFn: () => api.get<PromotionRow[]>("/promotions").then(r => r.data), staleTime: 60_000 });
 
+  // customer price tier resolution — preview only; server re-resolves authoritatively
+  const priceTier = useMemo(() => {
+    const c = customers.find(c => c.id === customerId);
+    return (c?.priceTier ?? "retail") as import("@/lib/types").PriceTier;
+  }, [customers, customerId]);
+  const effPrice = (p: Product) => resolveUnitPrice(p, priceTier);
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   const categories = useMemo(() => [...new Set(products.map(p => p.category))], [products]);
   const filteredProducts = useMemo(() => products.filter(p => {
@@ -77,14 +84,14 @@ function NewOrderInner() {
 
   // ── Totals (preview; server recomputes authoritative values at submit) ──
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
-  const subtotal = cart.reduce((s, l) => s + l.qty * l.product.price, 0);
-  const total = cart.reduce((s, l) => s + l.qty * l.product.price * (1 - l.discountPct / 100), 0);
+  const subtotal = cart.reduce((s, l) => s + l.qty * effPrice(l.product), 0);
+  const total = cart.reduce((s, l) => s + l.qty * effPrice(l.product) * (1 - l.discountPct / 100), 0);
   const discountSum = subtotal - total;
 
   // ── Free-goods engine (preview) ──
   const promoLines: PromoCartLine[] = useMemo(() => cart.map(l => ({
     productId: l.product.id, category: l.product.category, brand: l.product.brand,
-    qty: l.qty, unitPrice: l.product.price * (1 - l.discountPct / 100),
+    qty: l.qty, unitPrice: effPrice(l.product) * (1 - l.discountPct / 100),
   })), [cart]);
   const promoEval = useMemo(() => evaluatePromotions(promoLines, promotions, productById, new Date()), [promoLines, promotions, productById]);
   const appliedPromoGifts = promoEval.applied.map(a => ({ productId: a.giftProductId, qty: a.giftQty, reason: "promotion" as const, promotionId: a.promotion.id, promotionName: a.promotion.name, unitPrice: productById.get(a.giftProductId)?.price ?? 0 }));
@@ -112,7 +119,7 @@ function NewOrderInner() {
   const buildPayload = (asDraft: boolean) => ({
     customerId, visitorId, visitId: visitId || null, notes, asDraft,
     paymentMethod, clientRequestId: clientRequestId.current,
-    items: cart.map(l => ({ productId: l.product.id, qty: l.qty, unitPrice: l.product.price, discountPct: l.discountPct })),
+    items: cart.map(l => ({ productId: l.product.id, qty: l.qty, unitPrice: effPrice(l.product), discountPct: l.discountPct })),
     gifts: allGifts.map(g => ({ ...g, promotionId: g.promotionId ?? null, promotionName: g.promotionName ?? null, manualReason: "manualReason" in g ? g.manualReason : null })),
   });
 
@@ -183,7 +190,7 @@ function NewOrderInner() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[10.5px] font-bold leading-5 text-slate-700" title={p.name}>{p.name}</span>
                   <span className="block text-[8.5px] text-slate-400 font-num">{p.sku} · {p.brand} · موجودی: {toFaDigits(p.stock)}</span>
-                  <span className="mt-0.5 block text-[11px] font-extrabold text-brand-800 font-num">{formatToman(p.price)}</span>
+                  <span className="mt-0.5 block text-[11px] font-extrabold text-brand-800 font-num">{formatToman(effPrice(p))}</span>
                 </span>
                 <Plus size={16} className="shrink-0 text-slate-300 transition-colors group-hover:text-brand-600" />
               </button>
@@ -205,7 +212,7 @@ function NewOrderInner() {
                 </Select>
                 {selectedCustomer && (
                   <div className="mt-1.5 rounded-lg border border-slate-100 bg-slate-50/60 p-2 text-[9px] leading-5 text-slate-500">
-                    <p className="flex items-center justify-between"><span className="flex items-center gap-1"><Building2 size={9} />{selectedCustomer.category}</span><span className="font-num">حد اعتبار: {formatToman(selectedCustomer.creditLimit, true)}</span></p>
+                    <p className="flex items-center justify-between"><span className="flex items-center gap-1"><Building2 size={9} />{selectedCustomer.category}</span><span className="flex items-center gap-2"><span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[8px] font-extrabold text-sky-700">لیست قیمت: {PRICE_TIER_SHORT[selectedCustomer.priceTier ?? "retail"]}</span><span className="font-num">حد اعتبار: {formatToman(selectedCustomer.creditLimit, true)}</span></span></p>
                     <p className="flex items-center justify-between"><span>مانده بدهی</span><span className="font-num font-bold text-slate-700">{selectedCustomer.outstandingBalance > 0 ? formatToman(selectedCustomer.outstandingBalance, true) : "تسویه"}</span></p>
                     <p className="flex items-center justify-between"><span>اعتبار قابل‌استفاده</span><span className={cn("font-num font-extrabold", (creditAvailable ?? 0) < 0 ? "text-rose-600" : "text-emerald-700")}>{formatToman(Math.max(0, creditAvailable ?? 0), true)}</span></p>
                   </div>
@@ -256,7 +263,7 @@ function NewOrderInner() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[10.5px] font-bold leading-5 text-slate-700">{l.product.name}</p>
-                        <p className="text-[9px] text-slate-400 font-num">{formatToman(l.product.price)} / {l.product.unit}</p>
+                        <p className="text-[9px] text-slate-400 font-num">{formatToman(effPrice(l.product))} / {l.product.unit}{priceTier !== "retail" && <span className="mr-1 text-sky-600">({PRICE_TIER_SHORT[priceTier]})</span>}</p>
                       </div>
                       <button onClick={() => removeLine(l.product.id)} className="rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500" aria-label="حذف ردیف"><Trash2 size={14} /></button>
                     </div>
@@ -270,7 +277,7 @@ function NewOrderInner() {
                       <label className="flex items-center gap-1 text-[9px] text-slate-400">تخفیف٪
                         <input type="number" min={0} max={50} value={l.discountPct} onChange={e => setDiscount(l.product.id, Number(e.target.value))} className="h-6 w-12 rounded-md border border-slate-200 text-center text-[10px] font-num" />
                       </label>
-                      <span className="text-[10.5px] font-extrabold text-slate-700 font-num">{formatToman(l.qty * l.product.price * (1 - l.discountPct / 100), true)}</span>
+                      <span className="text-[10.5px] font-extrabold text-slate-700 font-num">{formatToman(l.qty * effPrice(l.product) * (1 - l.discountPct / 100), true)}</span>
                     </div>
                   </li>
                 ))}

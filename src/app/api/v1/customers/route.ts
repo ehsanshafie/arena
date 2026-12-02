@@ -34,6 +34,7 @@ const createSchema = z.object({
   assignedVisitorId: z.string().nullable().optional(),
   tags: z.array(z.string()).default([]),
   status: z.enum(["active","inactive","prospect"]).default("active"),
+  priceTier: z.enum(["retail", "wholesale", "key_account"]).optional().default("retail"),
   bypassDuplicateCheck: z.boolean().optional(),
 });
 export const POST = withErrors(async (req: NextRequest) => {
@@ -56,6 +57,7 @@ export const POST = withErrors(async (req: NextRequest) => {
       territoryId: d.territoryId ?? null, assignedVisitorId: d.assignedVisitorId ?? null,
       tags: d.tags, status: d.status, outstandingBalance: 0,
       creditLimit: 500_000_000, // سقف پیش‌فرض برای مشتری جدید — قابل تنظیم توسط مالی
+      priceTier: d.priceTier,
       customValues: {},
       createdAt: new Date().toISOString(), createdBy: d.assignedVisitorId ?? "user-gm-01",
       notes: [], totalPurchases: 0, lastVisitAt: null, nextVisitAt: null,
