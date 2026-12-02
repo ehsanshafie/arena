@@ -174,12 +174,48 @@ export interface Attendance {
 
 export type NotificationCategory =
   | "visitor_offline" | "gps_unavailable" | "route_deviation" | "late_arrival" | "missed_visit"
-  | "new_order" | "order_approval" | "new_customer" | "task_overdue" | "attendance_issue" | "territory_violation";
+  | "new_order" | "order_approval" | "new_customer" | "task_overdue" | "attendance_issue" | "territory_violation"
+  | "long_stop" | "customer_inactive" | "credit_exceeded";
+
+// ─── Automation rules (rule engine) ───
+export type RuleTrigger =
+  | "stale_gps"                 // tracked visitor has no fresh location
+  | "long_stop"                 // stop longer than threshold (via geo-intel)
+  | "missed_visit"              // planned visit start time passed with no check-in
+  | "pending_approval_hours"    // order awaiting approval longer than threshold
+  | "customer_inactive_days"    // active customer with no order in N days
+  | "credit_exceeded"           // customer outstandingBalance > creditLimit
+  | "overdue_followup_days";    // open task past dueDate by N days
+export type RuleSeverity = "low" | "medium" | "high";
+export interface RuleQuietHours { from: string; to: string } // "HH:mm" local 24h, overnight supported
+export interface AutomationRule {
+  id: string; name: string; trigger: RuleTrigger; enabled: boolean;
+  /** threshold in the trigger's unit: minutes (stale_gps/long_stop), hours (pending_approval_hours), days (customer_inactive_days/overdue_followup_days), none (credit_exceeded) */
+  threshold: number;
+  severity: RuleSeverity;
+  /** roles that should see the resulting notification (e.g. supervisors only) */
+  targetRoles: Role[];
+  quietHours: RuleQuietHours | null;
+  /** per (rule, entity) suppression window in minutes */
+  cooldownMin: number;
+  createdAt: string; updatedAt: string; demo: true;
+}
+export const RULE_TRIGGER_LABELS: Record<RuleTrigger, string> = {
+  stale_gps: "GPS بی‌داده / قدیمی",
+  long_stop: "توقف طولانی غیرمنتظره",
+  missed_visit: "ویزیت از دست رفته",
+  pending_approval_hours: "سفارش در انتظار تأیید",
+  customer_inactive_days: "مشتری بدون خرید",
+  credit_exceeded: "عبور از سقف اعتبار",
+  overdue_followup_days: "پیگیری سررسید گذشته",
+};
 
 export interface AppNotification {
   id: string; category: NotificationCategory; title: string; body: string;
   priority: "low" | "medium" | "high"; createdAt: string; read: boolean;
   entityType?: string; entityId?: string; demo: true;
+  /** set when created by the automation rule engine (suppresses duplicates by rule+entity+cooldown) */
+  ruleId?: string | null;
 }
 
 export type ActivityType =
@@ -209,6 +245,7 @@ export interface DemoDataset {
   customerFieldGroups: CustomFieldGroup[];
   customerFieldDefinitions: CustomFieldDefinition[];
   promotions: Promotion[];
+  automationRules: AutomationRule[];
   seedVersion: number; generatedAt: string;
 }
 

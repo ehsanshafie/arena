@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database,
-  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers,
+  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren,
 } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
+import { RulesManager } from "@/components/settings/RulesManager";
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, CardHeader, Badge, Input, Label, Select, useToast, DemoBadge } from "@/components/ui";
 import { cn, formatJalali, toFaDigits } from "@/lib/format";
@@ -20,6 +21,7 @@ const SECTIONS = [
   { key: "profile", label: "پروفایل کاربری", icon: UserRound },
   { key: "users", label: "کاربران و دسترسی‌ها", icon: Users },
   { key: "custom-fields", label: "فیلدهای سفارشی مشتری", icon: Layers },
+  { key: "rules", label: "قواعد و هشدارها", icon: Siren },
   { key: "schedule", label: "برنامه کاری ویزیتورها", icon: CalendarClock },
   { key: "visits", label: "تنظیمات بازدید و GPS", icon: MapPin },
   { key: "notifications", label: "ترجیحات اعلان‌ها", icon: BellRing },
@@ -200,6 +202,13 @@ export default function SettingsPage() {
             <Card className="p-5">
               <CardHeader title="فیلدهای سفارشی مشتری" subtitle="تعریف نامحدود فیلد بدون تغییر کد یا دیتابیس — مدیریت دسته‌بندی‌ها، برندها و تقاضای فروشگاه‌ها" icon={Layers} />
               <div className="mt-2"><FieldBuilder /></div>
+            </Card>
+          )}
+
+          {section === "rules" && (
+            <Card className="p-5">
+              <CardHeader title="قواعد و هشدارهای خودکار" subtitle="قانون‌گذاری بدون تغییر کد: GPS بی‌داده، توقف طولانی، ویزیت از دست‌رفته، تأیید معوق سفارش، مشتری غیرفعال و عبور از اعتبار — خروجی فقط اعلان است" icon={Siren} />
+              <div className="mt-2"><RulesManager /></div>
             </Card>
           )}
 

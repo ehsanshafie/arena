@@ -187,3 +187,12 @@ export const PROMOTIONS: Array<Promotion & { id: string }> = [
     giftProductId: "prod-17", giftQty: 1,
   },
 ];
+
+// ─── Built-in automation rules (editable in Settings) ───
+export const DEFAULT_AUTOMATION_RULES = [
+  { name: "GPS بی‌داده بیش از ۱۵ دقیقه", trigger: "stale_gps", threshold: 15, severity: "high", targetRoles: ["general_manager", "sales_supervisor", "operations_manager"], cooldownMin: 30 },
+  { name: "توقف طولانی بیش از ۶۰ دقیقه", trigger: "long_stop", threshold: 60, severity: "medium", targetRoles: ["general_manager", "sales_supervisor", "operations_manager"], cooldownMin: 60 },
+  { name: "ویزیت از دست رفته", trigger: "missed_visit", threshold: 30, severity: "medium", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 120 },
+  { name: "سفارش منتظر تأیید بیش از ۴ ساعت", trigger: "pending_approval_hours", threshold: 4, severity: "high", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 240 },
+  { name: "مشتری بدون خرید ۴۵ روز", trigger: "customer_inactive_days", threshold: 45, severity: "low", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 10080 },
+] as const;

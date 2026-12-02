@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bell, CheckCheck, Radio, UserX, MapPinOff, Route as RouteIcon, Clock3, CalendarX2, ShoppingCart,
-  UserPlus, ListTodo, CalendarClock, ShieldAlert, PackageCheck, type LucideIcon,
+  UserPlus, ListTodo, CalendarClock, ShieldAlert, PackageCheck, Hourglass, UserRoundX, TriangleAlert, type LucideIcon,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Card, CardHeader, Badge, Button, DemoBadge, useToast, Spinner, EmptyState } from "@/components/ui";
@@ -17,12 +17,15 @@ const CATEGORY_META: Record<NotificationCategory, { label: string; icon: LucideI
   route_deviation: { label: "انحراف از مسیر", icon: RouteIcon, tone: "bg-amber-50 text-amber-600" },
   late_arrival: { label: "تأخیر ورود", icon: Clock3, tone: "bg-amber-50 text-amber-600" },
   missed_visit: { label: "ویزیت از دست رفته", icon: CalendarX2, tone: "bg-amber-50 text-amber-600" },
+  credit_exceeded: { label: "عبور از سقف اعتبار", icon: TriangleAlert, tone: "bg-rose-50 text-rose-600" },
   new_order: { label: "سفارش جدید", icon: ShoppingCart, tone: "bg-emerald-50 text-emerald-600" },
   order_approval: { label: "نیازمند تأیید", icon: PackageCheck, tone: "bg-violet-50 text-violet-600" },
   new_customer: { label: "مشتری جدید", icon: UserPlus, tone: "bg-sky-50 text-sky-600" },
   task_overdue: { label: "وظیفه معوق", icon: ListTodo, tone: "bg-orange-50 text-orange-600" },
   attendance_issue: { label: "حضور و غیاب", icon: CalendarClock, tone: "bg-slate-100 text-slate-500" },
   territory_violation: { label: "تخطی از قلمرو", icon: ShieldAlert, tone: "bg-rose-50 text-rose-600" },
+  long_stop: { label: "توقف طولانی", icon: Hourglass, tone: "bg-amber-50 text-amber-600" },
+  customer_inactive: { label: "مشتری بدون خرید", icon: UserRoundX, tone: "bg-orange-50 text-orange-600" },
 };
 
 const PRIORITY_BADGE = { high: { label: "بحرانی", tone: "rose" as const }, medium: { label: "متوسط", tone: "amber" as const }, low: { label: "عادی", tone: "sky" as const } };

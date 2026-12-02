@@ -12,11 +12,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { generateDataset } from "./generator";
+import { DEMO_SEED_VERSION } from "./seed-version";
 import type { DemoDataset } from "@/lib/types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "demo-store.json");
-const SEED_VERSION = 3; // bump + add a migration entry when the seed shape changes
+const SEED_VERSION = DEMO_SEED_VERSION; // shared constant — bump in seed-version.ts + add a migration entry
 
 const persistenceEnabled = () =>
   (process.env.DEMO_STORE_PERSIST ?? "1") !== "0" && (process.env.DATA_PROVIDER ?? "mock").toLowerCase() === "mock";
@@ -28,7 +29,7 @@ function isSaneDataset(v: unknown): v is DemoDataset {
   const arrays: (keyof DemoDataset)[] = [
     "users", "territories", "customers", "products", "visits", "orders", "routes", "tasks",
     "attendance", "notifications", "activities", "locations", "customerFieldGroups",
-    "customerFieldDefinitions", "promotions",
+    "customerFieldDefinitions", "promotions", "automationRules",
   ];
   return arrays.every(k => Array.isArray(d[k])) && d.seedVersion === SEED_VERSION;
 }

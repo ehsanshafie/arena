@@ -4,13 +4,14 @@ import { mulberry32 } from "@/lib/format";
 import type {
   DemoDataset, User, Territory, Customer, Product, Visit, Order, SalesRoute, Task,
   Attendance, AppNotification, ActivityEvent, LocationRecord, VisitStatus, OrderStatus, TaskPriority,
-  CustomFieldValue,
+  CustomFieldValue, AutomationRule,
 } from "@/lib/types";
+import { DEMO_SEED_VERSION } from "./seed-version";
 import { haversineM } from "@/infrastructure/maps/geo";
 import {
   ISFAHAN_DISTRICTS, TERRITORY_DEFS, FIRST_NAMES, LAST_NAMES, SHOP_PREFIXES, SHOP_SUFFIXES,
   CUSTOMER_CATEGORIES, PRODUCT_DEFS, VISIT_PURPOSES, VISIT_RESULTS, TASK_TITLES, NOTIF_DEFS, HQ,
-  brandFor, CUSTOMER_FIELD_GROUPS, CUSTOMER_FIELD_DEFINITIONS, PROMOTIONS, BRAND_POOL,
+  brandFor, CUSTOMER_FIELD_GROUPS, CUSTOMER_FIELD_DEFINITIONS, PROMOTIONS, BRAND_POOL, DEFAULT_AUTOMATION_RULES,
 } from "./reference-data";
 const BRAND_POOL_SAFE = BRAND_POOL;
 
@@ -433,12 +434,21 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     }
   }
 
+  const automationRules: AutomationRule[] = DEFAULT_AUTOMATION_RULES.map((r, i) => ({
+    id: `rule-${pad(i + 1, 2)}`, name: r.name, trigger: r.trigger as AutomationRule["trigger"], enabled: true,
+    threshold: r.threshold, severity: r.severity as AutomationRule["severity"],
+    targetRoles: [...r.targetRoles] as AutomationRule["targetRoles"],
+    quietHours: null, cooldownMin: r.cooldownMin,
+    createdAt: iso(now), updatedAt: iso(now), demo: true,
+  }));
+
   return {
     users, territories, customers, products, visits, orders, routes, tasks,
     attendance, notifications, activities, locations,
     customerFieldGroups: CUSTOMER_FIELD_GROUPS,
     customerFieldDefinitions: CUSTOMER_FIELD_DEFINITIONS,
     promotions: PROMOTIONS,
-    seedVersion: 2, generatedAt: iso(now),
+    automationRules,
+    seedVersion: DEMO_SEED_VERSION, generatedAt: iso(now),
   };
 }
