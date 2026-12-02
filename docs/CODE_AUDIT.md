@@ -52,7 +52,7 @@
 | Stop reclassification workflow (manager review of stops) | ⬜ | Not implemented; UI explicitly labels stops as "not visits" |
 | Offline outbox | ✅ (demo scope) | lease recovery/backoff/classification/lock — async IndexedDB-first backend with verified one-time localStorage→IDB migration (legacy key renamed, never dropped) and localStorage fallback; kinds: `order.create`, `visit.complete`, `customer.note` (wired into orders/visits/customers flows on network failure); **sync center UI** in Settings (queued/failed items, failure class, retry/discard — human decides conflicts) — `offline-outbox.test.ts` (5 tests) + `outbox-core.test.ts` (8 tests). Attachments/file payloads: ⬜ |
 | Demo store reliability | ✅ (demo scope) | Atomic writes, corruption quarantine, throw-on-failure; multi-instance sharing ⬜ (by design — single owner; docs say external store required) |
-| Provider abstraction (mock↔Laravel switch) | 🟠 Partial | `DATA_PROVIDER` config + timeout + auth header + correlation id + GET-only retry in client; **no repository interfaces yet; `LaravelApiProvider` remains an inert skeleton** (correct: no fake connection) |
+| Provider abstraction (mock↔Laravel switch) | 🟠 Partial | `DATA_PROVIDER` config + timeout + auth header + correlation id + GET-only retry in client; **repository seam defined for the orders slice only** (`infrastructure/repositories/` — interfaces, proven mock impl against the real demo store, inert Laravel impl that throws `LaravelNotConfiguredError` until `LARAVEL_API_BASE_URL` is set, fail-closed factory; 7 tests). **API routes not migrated yet** — they still read `demoStore` directly; no interfaces for other domains (correct: no fake decoupling claim) |
 | Server authorization matrix | ✅ on mutating routes (this pass) | Every mutating route gated; GET routes remain readable in demo (documented; Laravel policies are the real boundary) |
 | Reports (3 presets + CSV) + builder | ✅ | Presets + CSV; **builder implemented**: «ساخت گزارش سفارشی» tab — metric × dimension × window computed live (`src/lib/report-builder.ts`, 5 tests) + saved templates (`/api/v1/reports/custom`, `/api/v1/report-templates`, demo persistence, owner/GM delete) |
 | Customer price lists | ✅ | Tier-aware pricing end-to-end (server authority) — `/orders/new` preview, `/api/v1/orders` re-pricing, `/customers` create with tier; seed v3 |
@@ -89,6 +89,7 @@
 - ~~IndexedDB outbox + sync center~~ → ✅ implemented (see table above). Attachments/file outbox payloads: ⬜
 - Automatic conflict resolution (CRDT/merge) — ⬜ **by design**: conflicts are surfaced to the user; no silent merge
 - Playwright E2E (none) — ⬜
+- Repository seam for remaining domains (customers/visits/products/…) and full route migration — ⬜ orders slice only, see above
 - Next.js 16 upgrade — 🟠 **not performed** (see §7)
 - Multi-instance demo persistence (shared store) — 📄 documented as not supported by design
 
@@ -125,7 +126,7 @@ Risks: route-handler caching semantics changed in 16; `next lint` removed (we al
 
 - `npm run typecheck` → **0 errors**
 - `npm run lint` → **0 errors**, 48 warnings (unused vars etc., non-blocking, listed) — was previously unconfigured/bypassed
-- `npx vitest run` → **15 files, 100/100 pass** (order-math, outbox-core, offline-outbox, promotions, geo-intel, field-defs, dataset, routing, permissions, format, stats, report-builder, visit-forms, rules, …)
+- `npx vitest run` → **16 files, 107/107 pass** (order-math, outbox-core, offline-outbox, promotions, geo-intel, field-defs, dataset, routing, permissions, format, stats, report-builder, visit-forms, rules, repositories, …)
 - `npm run build` → **✓ Compiled successfully**, 43/43 pages generated, lint enforced
 - HTTP smoke (production server, `next start`): see §1 smoke column; forged token 401; login 200; order-create with hostile price → server repriced; 50% discount (visitor cap 10 / supervisor 30) → 403; ineligible gift → 422; manual gift approvedById recorded; stock 8200→8197; logout → token dead; `/demo/reset` 401 anon / 403 supervisor / 200 GM; `/promotions` create 403 supervisor / 201 GM / delete unused 200
 - Test residue cleaned via `POST /demo/reset` (GM) after smoke — deterministic seed restored

@@ -106,3 +106,9 @@ LARAVEL_AUTH_STRATEGY=bearer
 - [ ] `DATA_PROVIDER=laravel` در محیط production فرانت
 
 > **از ممیزی v3 (۲۰۲۶-۱۲-۰۲):** دمو اکنون «معنای دقیق» رفتار مورد انتظار را در `src/app/api/v1/orders` پیاده کرده است — قیمت از مأخذ، سقف تخفیف نقش، کسر/آزادسازی موجودی، سقف اعتبار با override ثبت‌شده برای مدیر، بازاجرای موتور پروموشن برای هدایا، ایدمپوتنسی `clientRequestId`. هنگام پیاده‌سازی ماژول Order در Laravel، همین معنا را با تراکنش و Policy واقعی پیاده کنید. همچنین خواندن‌ها در دمو آزادند؛ در تولید، Policy به‌ازای تیم/قلمرو/خود-ویزیتور الزامی است. جزئیات: docs/CODE_AUDIT.md §1 و §10.
+
+## لایهٔ Seam (Repository) — وضعیت فعلی
+
+فقط برشِ **سفارشات (orders)** پشت اینترفیس `OrderRepository` (`src/infrastructure/repositories/`) قرار گرفته است: `list / findById / findByClientRequestId / insert`. پیاده‌سازی mock روی `demoStore` سوار است و با تست (`tests/repositories.test.ts`) اثبات شده؛ پیاده‌سازی Laravel از `LaravelApiProvider` استفاده می‌کند و تا تنظیم نبودن `LARAVEL_API_BASE_URL` با خطای شفاف `LaravelNotConfiguredError` شکست می‌خورد (هرگز «اتصال نمایشی» جعل نمی‌کند). `getOrderRepository()` با `DATA_PROVIDER=mock|laravel` انتخاب می‌کند و provider ناشناخته fail-closed رد می‌شود.
+
+**مسیرهای API فعلی هنوز مستقیماً از `demoStore` می‌خوانند** (به‌ویژه جریان ثبت سفارش که به `demoStore.mutate` اتمی متکی است) — مهاجرت کاملِ مسیرها پشت seam در یک پاس اختصاصی با رگرسیون کامل انجام می‌شود. هیچ اینترفیس سرتاسری برای بقیهٔ دامنه‌ها (مشتری/ویزیت/محصول/…) تعریف نشده و نباید چنین ادعایی شود.
