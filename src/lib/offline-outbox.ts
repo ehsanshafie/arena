@@ -9,9 +9,11 @@
 //    explicit error and must NOT claim the order was saved.
 //  - Dependencies (attachments, visit events, notes…) can reuse the same core; only order.create is wired today.
 import {
-  type OutboxFailureClass, SYNC_LEASE_MS, MAX_ATTEMPTS,
+  type OutboxFailureClass, type OutboxStatus, SYNC_LEASE_MS, MAX_ATTEMPTS,
   classifyFailure, recoverStuck, isDue, applyFailure,
 } from "./outbox-core";
+
+export type { OutboxStatus };
 
 const KEY = "cheraghestan:outbox:v1";
 const LOCK_KEY = "cheraghestan:outbox:lock:v1";
@@ -20,7 +22,6 @@ const LOCK_TTL_MS = 45_000;
 
 const TAB_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-export type OutboxStatus = "pending" | "syncing" | "failed";
 export interface OutboxItem {
   id: string; kind: "order.create"; clientRequestId: string;
   payload: Record<string, unknown>;
@@ -141,7 +142,7 @@ export async function flushOutbox(
       if (!opts.force && !isDue(item, nowMs())) { deferred++; continue; }
       if (item.status === "syncing") continue; // lease still fresh (shouldn't happen post-recovery, defensive)
       try {
-        outbox.mark(item.id, { status: "syncing", syncStartedAt: new Date().toISOString(), attempts: item.attempts + 1 });
+        outbox.mark(item.id, { status: "syncing", syncStartedAt: new Date().toISOString() }); // attempts NOT bumped here — applyFailure increments on failure (single source of truth)
       } catch {
         return { synced, failed, skipped: false, deferred: deferred + 1 }; // storage failing — do not pretend progress
       }

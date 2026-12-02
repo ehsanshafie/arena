@@ -153,6 +153,19 @@
 | GET | `/reports/visitors` | عملکرد هر ویزیتور: `visits, completed, missed, conversionRate, orders, sales, avgOrderValue, distanceKm, workingHours` |
 | GET | `/reports/territories` | عملکرد هر قلمرو: `customers, coveragePct, orders, sales, visits, visitCompletionRate` |
 
+## ۱۴-مکرر) فرم گزارش ویزیت — `/visit-forms` + `/visit-form-responses`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| GET | `/visit-forms` | فهرست فرم‌ها (`?active=1` فقط فعال‌ها) — نیازمند احراز هویت |
+| POST | `/visit-forms` | ایجاد — فقط مدیرعامل. بدنه: `{ name, description?, fields: [{ key, label, section?, type, required?, placeholder?, options?[{value,label}], maxRows?, displayOrder }] }`. اعتبارسنجی ساختاری سمت سرور (کلید یکتا/الگو، فرمت، گزینه‌ها برای select/table) ⇒ `422 FORM_INVALID` |
+| PATCH | `/visit-forms/{id}` | ویرایش/فعال/غیرفعال — فقط مدیرعامل؛ با هر ویرایش **version +۱** (`updatedAt` به‌روز می‌شود) |
+| DELETE | `/visit-forms/{id}` | حذف فقط اگر هیچ پاسخی ثبت نشده باشد؛ در غیر این صورت `409 FORM_IN_USE` (غیرفعالش کنید) |
+| GET | `/visit-form-responses` | فهرست پاسخ‌ها؛ فیلترها: `visitId`, `customerId`, `formId` |
+| POST | `/visit-form-responses` | ثبت پاسخ — نیازمند احراز هویت. بدنه: `{ visitId?, formId, customerId?, answers{ [key]: value } }`؛ سرور پاسخ را sanitize و طبق تعریف (همان نسخه) اعتبارسنجی می‌کند ⇒ `422 FORM_VALIDATION`؛ فرم غیرفعال ⇒ `409 FORM_INACTIVE`. پاسخ با `formVersion` ثبت می‌شود. مقادیر امضا/تصویر: data URL تصویری (سقف حجم)؛ GPS: رشتهٔ `"lat,lng"` با اعتبارسنجی برد؛ جدول: فقط ستون‌های تعریف‌شده و سقف ردیف |
+
+انواع فیلد: `text | textarea | number | rating | select | boolean | gps | signature | photo | table` — گروه‌بندی در UI بر اساس `section`.
+
 ## ۱۴) فیلدهای سفارشی مشتری و پروموشن‌ها
 
 ### فیلدها — `/custom-fields`

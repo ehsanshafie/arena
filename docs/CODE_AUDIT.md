@@ -58,7 +58,7 @@
 | Customer price lists | ✅ | Tier-aware pricing end-to-end (server authority) — `/orders/new` preview, `/api/v1/orders` re-pricing, `/customers` create with tier; seed v3 |
 | Rule engine (configurable automation) | ✅ (demo-scale) | `src/lib/rules.ts` (pure, tested: 7 tests) + `/api/v1/rules` CRUD (GM-only writes) + Settings → «قواعد و هشدارها»; lazy evaluation on the notifications feed with cooldown dedup from persisted notifications; quiet hours; target roles. **No background scheduler — production needs a worker/Laravel cron** |
 | Performance scoring | 🟡 Simple KPI aggregates; configurable weights ⬜ | `src/infrastructure/mock/stats.ts` |
-| Visit form builder | ⬜ | Not implemented |
+| Visit form builder | ✅ (demo-scale) | `src/lib/visit-forms.ts` + `/api/v1/visit-forms[/{id}]` + `/api/v1/visit-form-responses` + Settings → «فرم گزارش ویزیت» + «فرم گزارش» on visits rows; version-pinned answers (`formVersion`); 7 engine tests |
 | Visitor dedicated mobile mode | ⬜ | Layout responsive; no dedicated mode |
 | Realtime (Reverb/Echo boundary) | 📄 | docs/REALTIME.md is a contract; no simulated event is shown as live |
 | Map tiles | 🟠 | Public OSM tiles used; **not a commercial production tile service** (documented in LARAVEL.md/README) |
@@ -78,7 +78,7 @@
 
 ## 4) Missing functionality (not implemented — do not claim)
 
-- Visit form builder (+ repeating product/competitor sections, signatures, GPS capture questions) — ⬜
+- ~~Visit form builder~~ → ✅ implemented: versioned definitions (§4 P9), repeating product/competitor tables, signature capture, GPS questions (real capture + labelled simulated fallback), photo capture, draft answers persisted only on submit
 - ~~Automation rule engine~~ → ✅ implemented (see §2). Escalation chains (notify manager when unread) — ⬜ still
 - Report builder (metrics × dimensions, saved templates, drill-down) — ⬜
 - Geofence arrival/departure engine with hysteresis — ⬜
@@ -149,4 +149,4 @@ Config/tooling: `eslint.config.mjs` (new), `package.json` (`lint` script), `next
 
 ## 11) Honest bottom line
 
-This is now a **safer, more truthful demo** — not a production system. Critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Completed in the second pass: customer price lists (tier-aware server pricing), promotion campaign usage limits & customer/territory/visitor scope, and a configurable automation rule engine (pure engine + CRUD + lazy evaluation with cooldown). Whole product areas remain unimplemented and are marked ⬜ (visit forms, report builder, geofence engine, IndexedDB outbox, Playwright, Next 16, visitor mobile shell, advanced field builder). No documentation was allowed to claim otherwise.
+This is now a **safer, more truthful demo** — not a production system. Critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Completed in the second pass: customer price lists (tier-aware server pricing), promotion campaign usage limits & customer/territory/visitor scope, a configurable automation rule engine (lazy evaluation, cooldown), the full P8 field-rule engine (conditional visibility/required, min/max, regex, definition versioning, value history, repeating table groups), the P9 visit form builder (versioned, signature/GPS/photo), and the two known outbox defects (double `attempts` increment on flush; circular `OutboxStatus` import). Remaining unimplemented areas are marked ⬜ (report builder, geofence engine, stop classification workflow, IndexedDB outbox, sync center/conflict UI, Playwright, Next 16, visitor mobile shell, repository interfaces). No documentation was allowed to claim otherwise.

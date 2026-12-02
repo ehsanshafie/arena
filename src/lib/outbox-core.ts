@@ -4,7 +4,7 @@
 //  - exponential backoff with cap
 //  - failure classification (network / 5xx / 4xx / unknown) and retryability
 //  - due-check for scheduled retries
-import type { OutboxStatus } from "./offline-outbox";
+export type OutboxStatus = "pending" | "syncing" | "failed";
 
 export type OutboxFailureClass = "network" | "server_5xx" | "server_4xx" | "validation" | "unknown";
 
