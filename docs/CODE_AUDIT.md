@@ -43,7 +43,7 @@
 | Order API (server authority) | ✅ Verified this pass | Smoke: client `unitPrice:1` ignored → catalog 890000; 50% discount → 403; promotional gift w/o eligibility → 422 `GIFT_NOT_ELIGIBLE`; manual gift → 403/422/approvedById; replay same `clientRequestId` → 200 same order; stock 8200→8197 after order |
 | Order math (integer Rials) | ✅ | `src/lib/order-math.ts` + `tests/order-math.test.ts` |
 | Promotions & free goods engine | 🟡 Deterministic engine works & is tested; per-order evaluation only | Priority/conflict/expiry/tiers/stackable — `src/lib/promotions.ts`, 13 tests incl. multi-tier, stacking block, explanations |
-| Promotions **campaign usage limits / per-customer limits** | ⬜ | Not implemented — engine is per-cart; no usage ledger exists. Documented, not faked |
+| Promotions **campaign usage limits / per-customer limits / scoped campaigns** | ✅ | Engine `PromoContext` (usageLimitTotal / usageLimitPerCustomer / customerIds/territoryIds/visitorIds) — real grants counted from `ds.orders[].gifts[].promotionId`; skip reasons `usage_limit`/`customer_limit`/`out_of_scope` with Persian explanations; admin UI caps+scope selectors; 3 new engine tests |
 | Promotions admin UI | ✅ (new) | `/promotions` — list/create/edit/duplicate/activate/deactivate/delete(in-use⇒deactivate) + live sample-cart rule preview; GM-only writes (`settings.manage`) |
 | Order detail gifts section, list badges | ✅ | `src/app/(app)/orders/[id]/page.tsx`, `orders/page.tsx` |
 | Custom fields (definitions as data, builder, runtime card, validation) | 🟡 Engine+UI+validation verified; advanced rules partial | `src/lib/field-defs.ts` + builder + `CustomFieldsCard`; delete-in-use → 409; **conditional visibility/required, min/max, regex, versioning: ⬜** (see §4) |
@@ -55,7 +55,8 @@
 | Provider abstraction (mock↔Laravel switch) | 🟠 Partial | `DATA_PROVIDER` config + timeout + auth header + correlation id + GET-only retry in client; **no repository interfaces yet; `LaravelApiProvider` remains an inert skeleton** (correct: no fake connection) |
 | Server authorization matrix | ✅ on mutating routes (this pass) | Every mutating route gated; GET routes remain readable in demo (documented; Laravel policies are the real boundary) |
 | Reports (3 presets + CSV) | ✅/📄 | Presets exist; **report builder ⬜** |
-| Rule engine (configurable automation) | ⬜ | Hardcoded alerts only |
+| Customer price lists | ✅ | Tier-aware pricing end-to-end (server authority) — `/orders/new` preview, `/api/v1/orders` re-pricing, `/customers` create with tier; seed v3 |
+| Rule engine (configurable automation) | ✅ (demo-scale) | `src/lib/rules.ts` (pure, tested: 7 tests) + `/api/v1/rules` CRUD (GM-only writes) + Settings → «قواعد و هشدارها»; lazy evaluation on the notifications feed with cooldown dedup from persisted notifications; quiet hours; target roles. **No background scheduler — production needs a worker/Laravel cron** |
 | Performance scoring | 🟡 Simple KPI aggregates; configurable weights ⬜ | `src/infrastructure/mock/stats.ts` |
 | Visit form builder | ⬜ | Not implemented |
 | Visitor dedicated mobile mode | ⬜ | Layout responsive; no dedicated mode |
@@ -78,12 +79,11 @@
 ## 4) Missing functionality (not implemented — do not claim)
 
 - Visit form builder (+ repeating product/competitor sections, signatures, GPS capture questions) — ⬜
-- Automation rule engine (triggers/conditions/quiet hours/escalation/dup-suppression) — ⬜
+- ~~Automation rule engine~~ → ✅ implemented (see §2). Escalation chains (notify manager when unread) — ⬜ still
 - Report builder (metrics × dimensions, saved templates, drill-down) — ⬜
 - Geofence arrival/departure engine with hysteresis — ⬜
 - Stop → confirmed-visit classification workflow with reviewer history — ⬜
-- Campaign **usage limits**, per-customer limits, customer/territory-scoped campaigns — ⬜
-- Customer-specific price lists (single catalog price in demo) — ⬜
+- ~~Customer-specific price lists~~ → ✅ implemented: PriceTier retail/wholesale/key_account; server re-prices from tier (`resolveUnitPrice`); orders/new preview synced; `/customers` POST accepts priceTier; seed v3
 - Advanced custom-field capabilities: conditional visibility/required, regex/min-max/length validation, field versioning, historical values, repeating groups — ⬜
 - IndexedDB outbox kinds (visits, notes, attachments), sync center UI, conflict resolution UI — ⬜
 - Playwright E2E (none) — ⬜
@@ -149,4 +149,4 @@ Config/tooling: `eslint.config.mjs` (new), `package.json` (`lint` script), `next
 
 ## 11) Honest bottom line
 
-This is now a **safer, more truthful demo** — not a production system. The critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Whole product areas from the mission brief remain unimplemented and are marked ⬜ throughout (visit forms, rule engine, report builder, geofence engine, IndexedDB outbox, Playwright, Next 16, visitor mobile shell, advanced field builder). No documentation was allowed to claim otherwise.
+This is now a **safer, more truthful demo** — not a production system. Critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Completed in the second pass: customer price lists (tier-aware server pricing), promotion campaign usage limits & customer/territory/visitor scope, and a configurable automation rule engine (pure engine + CRUD + lazy evaluation with cooldown). Whole product areas remain unimplemented and are marked ⬜ (visit forms, report builder, geofence engine, IndexedDB outbox, Playwright, Next 16, visitor mobile shell, advanced field builder). No documentation was allowed to claim otherwise.

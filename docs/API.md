@@ -143,6 +143,8 @@
 | PATCH | `/notifications/{id}` | `{ read: boolean }` |
 | GET | `/events` | تایم‌لاین فعالیت‌ها (ActivityFeed) — همان منبع صفحه گزارش‌ها نیست |
 
+**لیست قیمت مشتری‌محور:** روی `products` فیلدهای اختیاری `wholesalePrice`/`keyAccountPrice` (ریال صحیح؛ در فقدان، زنجیرهٔ fallback کلیدی→عمده→کاتالوگ اعمال می‌شود). `customers.priceTier` ∈ `retail|wholesale|key_account` (پیش‌فرض `retail`، قابل تنظیم در `POST /customers`). سرور در `POST /orders` قیمت واحد را از روی ردهٔ مشتری بازمحاسبه می‌کند (فرانت فقط پیش‌نمایش است) و `GET /orders/new`-معادل آن در UI از همان تابع `resolveUnitPrice` استفاده می‌کند.
+
 ## ۱۳) گزارش‌ها (`/reports`)
 
 | متد | مسیر | توضیح |
@@ -176,13 +178,26 @@
 
 همچنین ردهٔ‌بندی (`tiers: [{minQty?, minValue?, giftQty}]`) و `stackable: false` پشتیبانی می‌شود؛ ردهٔ عمیق‌تر برنده است.
 
+کمپین‌های محدود و دامنه‌دار (همگی اختیاری): `usageLimitTotal` (سقف کل اعطا)، `usageLimitPerCustomer` (سقف هر مشتری)، `customerIds[]` / `territoryIds[]` / `visitorIds[]` (دامنهٔ کمپین). سرور در ثبت سفارش، اعطاهای قبلی را از روی `orders[].gifts[].promotionId` می‌شمارد و در صورت عبور از سقف/خروج از دامنه با دلیل صریح رد می‌کند (`usage_limit` / `customer_limit` / `out_of_scope`).
+
 موتور اعمال (فرانت برای پیش‌نمایش؛ سرور مبالغ را دوباره محاسبه می‌کند): اولویت بالاتر اول اعمال می‌شود؛ هر پروموشن تعداد/مبلغ محرک را مصرف می‌کند؛ هر کالای هدیه فقط یک‌بار در سفارش اعطا می‌شود (`conflict_gift`)؛ پروموشن منقضی/غیرفعال با دلیل صریح رد می‌شود. پروموشن هرگز از مبلغ پرداختی کم نمی‌کند — اقلام هدیه جداگانه و با `reason` گزارش می‌شوند.
+
+### قواعد و هشدارهای خودکار — `/rules`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| GET | `/rules` | فهرست قاعده‌ها (`{ id, name, trigger, enabled, threshold, severity, targetRoles[], quietHours{from,to}|null, cooldownMin, triggerLabel }`) |
+| POST | `/rules` | ایجاد — فقط مدیرعامل (`settings.manage`؛ در غیر این صورت `403`). `trigger` ∈ `stale_gps|long_stop|missed_visit|pending_approval_hours|customer_inactive_days|credit_exceeded|overdue_followup_days`؛ آستانه واحدش به نوع تریگر بستگی دارد (دقیقه/ساعت/روز)؛ `quietHours` فرمت `HH:mm` (پنجرهٔ شبانه پشتیبانی می‌شود)؛ `cooldownMin` ۱ تا ۱۰۰۸۰ |
+| PATCH | `/rules/{id}` | ویرایش/فعال/غیرفعال — فقط مدیرعامل |
+| DELETE | `/rules/{id}` | حذف — فقط مدیرعامل |
+
+موتور (`src/lib/rules.ts`) خالص و تست‌پذیری است؛ ارزیابی به‌صورت تنبل روی `GET /notifications` انجام می‌شود و اعلان‌های ساخته‌شده با `ruleId`+`entityId` ثبت می‌شوند تا کولداون از روی همان‌ها اعمال شود. قاعده‌ها فقط اعلان می‌سازند و دادهٔ کسب‌وکار را تغییر نمی‌دهند. **در production این ارزیابی باید در worker/زمان‌بند Laravel اجرا شود** (همین endpointها می‌توانند توسط یک صف لاراول مصرف شوند).
 
 ## ۱۵) مدیریت دمو
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| POST | `/demo/reset` | بازتولید قطعی (deterministic seed، v2) — همهٔ تغییرات کاربر و شبیه‌سازی پاک می‌شود |
+| POST | `/demo/reset` | بازتولید قطعی (deterministic seed، نسخهٔ فعلی SEED_VERSION = 4) — همهٔ تغییرات کاربر و شبیه‌سازی پاک می‌شود |
 
 ---
 
