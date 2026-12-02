@@ -82,10 +82,10 @@
 - ~~Visit form builder~~ → ✅ implemented: versioned definitions (§4 P9), repeating product/competitor tables, signature capture, GPS questions (real capture + labelled simulated fallback), photo capture, draft answers persisted only on submit
 - ~~Automation rule engine~~ → ✅ implemented (see §2). Escalation chains (notify manager when unread) — ⬜ still
 - ~~Report builder~~ → ✅ implemented (drill-down to the underlying list remains ⬜: values are aggregates, not clickable to filtered records)
-- Geofence arrival/departure engine with hysteresis — ⬜
-- Stop → confirmed-visit classification workflow with reviewer history — ⬜
+- ~~Geofence arrival/departure engine with hysteresis~~ → ✅ implemented (`src/lib/geo-intel.ts` hysteresis engine; `GET /api/v1/geofence`; map UI + per-stop review; unit-tested — geo-intel.test.ts)
+- ~~Stop → confirmed-visit classification workflow~~ → ✅ implemented with reviewer history (`/api/v1/stop-reviews`; PlaybackPanel review UI; manager decision recorded, never auto-promoted to a confirmed visit)
 - ~~Customer-specific price lists~~ → ✅ implemented: PriceTier retail/wholesale/key_account; server re-prices from tier (`resolveUnitPrice`); orders/new preview synced; `/customers` POST accepts priceTier; seed v3
-- Advanced custom-field capabilities: conditional visibility/required, regex/min-max/length validation, field versioning, historical values, repeating groups — ⬜
+- ~~Advanced custom-field capabilities~~ → ✅ implemented (P8: conditional visibility/required, min/max/regex/length, definition versioning, value history, repeating table groups — `field-defs.ts` + tests)
 - ~~IndexedDB outbox + sync center~~ → ✅ implemented (see table above). Attachments/file outbox payloads: ⬜
 - Automatic conflict resolution (CRDT/merge) — ⬜ **by design**: conflicts are surfaced to the user; no silent merge
 - Playwright E2E (none) — ⬜

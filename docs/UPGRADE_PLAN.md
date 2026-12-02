@@ -4,7 +4,7 @@ Audit of the existing codebase (Next.js 15 / React 19 / TS strict / TanStack Que
 
 Last updated: 2026-12-02 (v3 deep-audit pass) · branch `arena/2dc8cb23-arena` · seed v2
 
-> **v3 deep-audit pass — see [CODE_AUDIT.md](CODE_AUDIT.md) for the authoritative audit.** 16 critical defects found & fixed (server-authoritative orders, atomic demo store, GPS evidence-gap honesty, build-enforced lint); promotion tiers/stacking shipped; 62 tests green. Whole feature families remain unimplemented and marked ⬜ (visit form builder, rule engine, report builder, geofence engine, IndexedDB, Playwright, Next 16).
+> **v3 deep-audit pass — see [CODE_AUDIT.md](CODE_AUDIT.md) for the authoritative audit.** 16 critical defects found & fixed (server-authoritative orders, atomic demo store, GPS evidence-gap honesty, build-enforced lint); promotion tiers/stacking shipped; 62 tests green. Since then shipped: visit form builder (P9), automation rule engine, report builder (P10/P11), geofence hysteresis engine + stop-review workflow (P5), IndexedDB outbox + sync center. Still ⬜: Playwright, Next 16, repository interfaces, attachments outbox.
 
 ## Gap analysis (before this upgrade)
 
@@ -39,7 +39,7 @@ Last updated: 2026-12-02 (v3 deep-audit pass) · branch `arena/2dc8cb23-arena` �
 - **Phase 3 Orders & commercial** — ✅ free-goods engine + gifts in API/UI (list/detail/submit), payment methods, credit warnings, idempotency (this pass). Promotions admin UI ⬜ (seeded via `PROMOTIONS`, served read-only at `/promotions`).
 - **Phase 4 GPS & maps** — ✅ playback + stops + trust scoring + plausible road movement (this pass). Geofence arrival engine (multi-observation) ⬜.
 - **Phase 5 Management intelligence** — ⬜ rule engine, report builder, chart drill-down (current reports kept).
-- **Phase 6 Reliability & integration** — 🟡 outbox + server dedupe + honest sync labelling (this pass). Playwright E2E, IndexedDB, PWA ⬜.
+- **Phase 6 Reliability & integration** — ✅ outbox hardened (backoff/classification/lease/cross-tab lock) + **IndexedDB persistence with verified legacy migration** + `visit.complete`/`customer.note` kinds + settings «مرکز همگام‌سازی» (per-item retry/discard) + server dedupe (clientRequestId) + honest sync labelling. Playwright E2E, repository interfaces, attachments payloads, PWA ⬜.
 
 ## Explicit decisions
 
