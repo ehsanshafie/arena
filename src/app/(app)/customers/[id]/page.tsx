@@ -165,7 +165,7 @@ export default function CustomerProfilePage() {
               </Card>
             ))}
           </div>
-          <CustomFieldsCard customerId={c.id} initialValues={c.customValues ?? {}} />
+          <CustomFieldsCard customerId={c.id} initialValues={c.customValues ?? {}} history={c.customValuesHistory ?? []} />
                     <Card className="p-4">
             <div className="flex items-center gap-2 text-[12px] font-extrabold text-slate-700"><CalendarClock size={15} />برنامه و آخرین تعامل</div>
             <div className="mt-2 grid gap-2 text-[11px] text-slate-600 sm:grid-cols-2">

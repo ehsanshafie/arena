@@ -16,13 +16,13 @@ const ds = (over: Partial<DemoDataset>): DemoDataset => ({
   users: [], territories: [], customers: [], products: [], visits: [], orders: [],
   routes: [], tasks: [], attendance: [], notifications: [], activities: [], locations: [],
   customerFieldGroups: [], customerFieldDefinitions: [], promotions: [], automationRules: [],
-  seedVersion: 4, generatedAt: NOW.toISOString(),
+  seedVersion: 5, generatedAt: NOW.toISOString(),
   ...over,
 }) as DemoDataset;
 
 const notif = (over: Partial<AppNotification>): AppNotification => ({
   id: "n-1", category: "gps_unavailable", title: "t", body: "b", priority: "high",
-  createdAt: NOW.toISOString(), read: false, demo: true, ruleId: null, entityId: null,
+  createdAt: NOW.toISOString(), read: false, demo: true, ruleId: null, entityId: undefined,
   ...over,
 });
 

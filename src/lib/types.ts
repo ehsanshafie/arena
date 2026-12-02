@@ -38,6 +38,8 @@ export interface Customer {
   lastVisitAt: string | null; nextVisitAt: string | null;
   /** Admin-defined custom field values keyed by definition key (never columns) */
   customValues?: Record<string, CustomFieldValue>;
+  /** bounded audit trail of value changes (latest last, max 20) — «تاریخچهٔ مقادیر» */
+  customValuesHistory?: Array<{ at: string; by: string; values: Record<string, CustomFieldValue> }>;
 }
 
 export type PriceTier = "retail" | "wholesale" | "key_account";
@@ -117,18 +119,24 @@ export interface Promotion {
 }
 
 // ─── Dynamic customer fields (definitions are DATA, never schema columns) ───
-export type CustomFieldValue = string | number | boolean | string[] | null;
+/** table («گروه تکرارشونده»): a list of flat row objects keyed by column value from definition.options */
+export type CustomFieldValue = string | number | boolean | string[] | null | Array<Record<string, string | number | boolean | null>>;
+export interface FieldCondition {
+  key: string; op: "equals" | "not_equals" | "filled";
+  /** compared as text against the referenced field's rendered value (ignored for `filled`) */
+  value?: string | null;
+}
 export type CustomFieldType =
   | "text" | "textarea" | "number" | "decimal" | "currency" | "percent"
   | "select" | "multiSelect" | "boolean" | "date" | "datetime"
   | "phone" | "email" | "url" | "address" | "gps"
-  | "brand" | "product" | "productCategory" | "rating" | "image" | "file";
+  | "brand" | "product" | "productCategory" | "rating" | "image" | "file" | "table";
 export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
   text: "متن کوتاه", textarea: "متن بلند", number: "عدد صحیح", decimal: "عدد اعشاری",
   currency: "مبلغ (ریال)", percent: "درصد", select: "گزینه تکی", multiSelect: "چندگزینه‌ای",
   boolean: "بله/خیر", date: "تاریخ", datetime: "تاریخ و زمان", phone: "تلفن", email: "ایمیل",
   url: "نشانی وب", address: "آدرس", gps: "موقعیت GPS", brand: "برند", product: "کالا",
-  productCategory: "رده کالا", rating: "امتیاز (۱ تا ۵)", image: "تصویر", file: "فایل",
+  productCategory: "رده کالا", rating: "امتیاز (۱ تا ۵)", image: "تصویر", file: "فایل", table: "گروه تکرارشونده (جدول)",
 };
 export interface CustomFieldOption { value: string; label: string }
 export interface CustomFieldGroup {
@@ -139,8 +147,26 @@ export interface CustomFieldDefinition {
   description: string; placeholder: string;
   type: CustomFieldType; required: boolean; active: boolean;
   options: CustomFieldOption[];
+  // ── Advanced validation rules (P8) — enforced server-side in validateCustomValues ──
+  /** string-like: min length (after trim) */
+  minLength?: number | null; /** string-like: max length (after trim) */
+  maxLength?: number | null;
+  /** string-like: ECMAScript regex (validated at write time) */
+  pattern?: string | null;
+  /** numeric: lower bound (inclusive) */
+  min?: number | null; /** numeric: upper bound (inclusive) */
+  max?: number | null;
+  /** numeric format for `table` cells is free text; max rows (default 40) */
+  maxRows?: number | null;
+  /** conditional visibility — the field is hidden (and not required) unless the condition holds */
+  visibleIf?: FieldCondition | null;
+  /** conditional required — required only when the condition holds (in addition to `required`) */
+  requiredIf?: FieldCondition | null;
   displayOrder: number; searchable: boolean; reportable: boolean;
   appliesTo: "all" | "retail" | "project"; // مشتریان عادی / پروژه‌ای
+  /** definition revision — bumped on every PATCH; lets readers interpret stored answers against the definition they were given under */
+  version: number;
+  updatedAt?: string;
 }
 
 export interface Visit {

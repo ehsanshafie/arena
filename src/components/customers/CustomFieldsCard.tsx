@@ -7,12 +7,12 @@ import { Check, ChevronDown, ClipboardList, Pencil, X, Loader2 } from "lucide-re
 import { api } from "@/infrastructure/api/client";
 import { Card, Badge, Button, Input, Textarea, Select, Label, useToast } from "@/components/ui";
 import { cn, toFaDigits } from "@/lib/format";
-import { validateCustomValues, filledFieldCount } from "@/lib/field-defs";
+import { validateCustomValues, filledFieldCount, isFieldVisible, effectiveRequired } from "@/lib/field-defs";
 import { CUSTOM_FIELD_TYPE_LABELS, type CustomFieldDefinition, type CustomFieldGroup, type CustomFieldValue } from "@/lib/types";
 
 interface FieldsResponse { groups: CustomFieldGroup[]; fields: CustomFieldDefinition[] }
 
-export function CustomFieldsCard({ customerId, initialValues }: { customerId: string; initialValues: Record<string, CustomFieldValue> }) {
+export function CustomFieldsCard({ customerId, initialValues, history }: { customerId: string; initialValues: Record<string, CustomFieldValue>; history?: Array<{ at: string; by: string; values: Record<string, CustomFieldValue> }> }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -26,7 +26,8 @@ export function CustomFieldsCard({ customerId, initialValues }: { customerId: st
   });
   const groups = useMemo(() => [...(data?.groups ?? [])].sort((a, b) => a.displayOrder - b.displayOrder), [data]);
   const activeFields = useMemo(() => (data?.fields ?? []).filter(f => f.active), [data]);
-  const fieldsOf = (gid: string) => activeFields.filter(f => f.groupId === gid).sort((a, b) => a.displayOrder - b.displayOrder);
+  const visibleFields = useMemo(() => activeFields.filter(f => isFieldVisible(f, values)), [activeFields, values]);
+  const fieldsOf = (gid: string) => visibleFields.filter(f => f.groupId === gid).sort((a, b) => a.displayOrder - b.displayOrder);
   const totalFilled = filledFieldCount(activeFields, editing ? values : initialValues);
 
   // First group expanded by default
@@ -52,7 +53,7 @@ export function CustomFieldsCard({ customerId, initialValues }: { customerId: st
     const cur = Array.isArray(values[def.key]) ? (values[def.key] as string[]) : [];
     setValue(def.key, cur.includes(option) ? cur.filter(o => o !== option) : [...cur, option]);
   };
-  const clientValidate = () => validateCustomValues(activeFields.filter(f => values[f.key] !== undefined), values);
+  const clientValidate = () => validateCustomValues(activeFields, values);
 
   const renderInput = (def: CustomFieldDefinition) => {
     const v = values[def.key];
@@ -106,6 +107,41 @@ export function CustomFieldsCard({ customerId, initialValues }: { customerId: st
           </div>
         );
       }
+      case "table": {
+        const cols = def.options;
+        const rows = Array.isArray(v) ? (v as Array<Record<string, string | number | boolean | null>>) : [];
+        const cap = def.maxRows ?? 40;
+        const setRows = (next: Array<Record<string, string | number | boolean | null>>) => setValue(def.key, next);
+        const updateCell = (ri: number, col: string, cell: string) => setRows(rows.map((r, i) => i === ri ? { ...r, [col]: cell === "" ? null : cell } : r));
+        return (
+          <div className="mt-1 overflow-x-auto rounded-lg border border-slate-100">
+            <table className="w-full min-w-[420px] text-right text-[9.5px]">
+              <thead>
+                <tr className="bg-slate-50 text-slate-500">
+                  {cols.map(c => <th key={c.value} className="px-2 py-1 font-bold">{c.label}</th>)}
+                  {editing && <th className="w-8" />}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, ri) => (
+                  <tr key={ri} className="border-t border-slate-100">
+                    {cols.map(c => (
+                      <td key={c.value} className="p-1">
+                        <input disabled={!editing} value={row[c.value] == null ? "" : String(row[c.value])} onChange={e => updateCell(ri, c.value, e.target.value)} className="w-full rounded-md border border-slate-100 bg-white px-1.5 py-1 text-[9.5px] outline-none focus:border-brand-300" />
+                      </td>
+                    ))}
+                    {editing && <td className="p-1 text-center"><button type="button" onClick={() => setRows(rows.filter((_, i) => i !== ri))} className="rounded p-1 text-slate-300 hover:text-rose-500" aria-label="حذف ردیف"><X size={12} /></button></td>}
+                  </tr>
+                ))}
+                {rows.length === 0 && <tr><td colSpan={cols.length + (editing ? 1 : 0)} className="px-2 py-2 text-center text-[9px] text-slate-400">ردیفی ثبت نشده است</td></tr>}
+              </tbody>
+            </table>
+            {editing && rows.length < cap && (
+              <button type="button" onClick={() => setRows([...rows, {}])} className="flex w-full items-center justify-center gap-1 border-t border-slate-100 py-1.5 text-[9.5px] font-bold text-brand-700 hover:bg-brand-50">+ افزودن ردیف</button>
+            )}
+          </div>
+        );
+      }
       case "date": case "datetime":
         return <Input disabled={disabled} type={def.type === "date" ? "date" : "datetime-local"} dir="ltr" className={cn(common, "text-left font-num")} value={(v as string) ?? ""} onChange={e => setValue(def.key, e.target.value || null)} />;
       case "phone":
@@ -156,7 +192,7 @@ export function CustomFieldsCard({ customerId, initialValues }: { customerId: st
                     if (!editing && empty) return null; // در حالت نمایش، فیلدهای خالی دیده نمی‌شوند
                     return (
                       <div key={def.id} className="min-w-0">
-                        <Label>{def.label}{def.required && <span className="text-rose-500"> *</span>}</Label>
+                        <Label>{def.label}{effectiveRequired(def, values) && <span className="text-rose-500"> *</span>}</Label>
                         {renderInput(def)}
                         {editing && def.description && <p className="mt-0.5 text-[8px] text-slate-400">{def.description}</p>}
                       </div>
@@ -168,6 +204,7 @@ export function CustomFieldsCard({ customerId, initialValues }: { customerId: st
           );
         })}
       </div>
+      {history && history.length > 0 && <p className="mt-2 text-[8.5px] text-slate-400">آخرین به‌روزرسانی اطلاعات تخصصی: {history[history.length - 1].by} — {new Date(history[history.length - 1].at).toLocaleDateString("fa-IR")} · {toFaDigits(history.length)} تغییر ثبت‌شده</p>}
       {!editing && <p className="mt-2 text-[8.5px] text-slate-400">فیلدهای خالی نمایش داده نمی‌شوند؛ برای ثبت تدریجی اطلاعات روی «تکمیل اطلاعات» بزنید. تعریف فیلدها از مسیر «تنظیمات ← فیلدهای سفارشی مشتری» انجام می‌شود.</p>}
     </Card>
   );

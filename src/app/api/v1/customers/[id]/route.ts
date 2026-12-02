@@ -35,7 +35,11 @@ const patchSchema = z.object({
   tags: z.array(z.string()).optional(),
   addNote: z.string().optional(),
   // admin-defined custom field values, keyed by definition key
-  customValues: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()])).optional(),
+  customValues: z.record(z.string(), z.union([
+    z.string(), z.number(), z.boolean(), z.null(),
+    z.array(z.string()),
+    z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+  ])).optional(),
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
@@ -44,12 +48,15 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const d = parsed.data;
   // Visitors may only touch their field values + notes; everything else requires customers.manage
   const touchesOnlyFieldValues = Object.keys(d).every(k => k === "customValues" || k === "addNote");
+  let actorName = "نامشخص";
   if (touchesOnlyFieldValues) {
     const auth = requireAuth(req);
     if ("response" in auth) return auth.response;
+    actorName = auth.session.name;
   } else {
     const auth = requirePermission(req, "customers.manage");
     if ("response" in auth) return auth.response;
+    actorName = auth.session.name;
   }
 
   // Pre-validate custom values (needs read access before mutate)
@@ -72,7 +79,14 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
     if (!c) return null;
     const { addNote, customValues: _cv, ...rest } = d;
     Object.assign(c, rest);
-    if (mergedCustom) c.customValues = mergedCustom;
+    if (mergedCustom) {
+      const before = JSON.stringify(c.customValues ?? {});
+      const after = JSON.stringify(mergedCustom);
+      c.customValues = mergedCustom;
+      if (before !== after) {
+        c.customValuesHistory = [...(c.customValuesHistory ?? []), { at: new Date().toISOString(), by: actorName, values: mergedCustom }].slice(-20);
+      }
+    }
     if (addNote) c.notes.push(`${new Date().toLocaleDateString("fa-IR")}: ${addNote}`);
     return c;
   });
