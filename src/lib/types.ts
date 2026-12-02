@@ -169,6 +169,39 @@ export interface CustomFieldDefinition {
   updatedAt?: string;
 }
 
+// ─── Visit form builder (P9) ───
+export type VisitFormFieldType =
+  | "text" | "textarea" | "number" | "rating" | "select" | "boolean"
+  | "gps" | "signature" | "photo" | "table";
+export interface VisitFormField {
+  id: string; key: string; label: string;
+  /** section title the field is grouped under in the fill-in form */
+  section: string;
+  type: VisitFormFieldType; required: boolean;
+  placeholder: string;
+  /** select options / table columns (as option objects) */
+  options: CustomFieldOption[];
+  maxRows?: number | null;
+  displayOrder: number;
+}
+export interface VisitFormDefinition {
+  id: string; name: string; description: string; active: boolean; version: number;
+  createdAt: string; updatedAt: string;
+  fields: VisitFormField[]; demo: true;
+}
+export interface VisitFormResponse {
+  id: string; visitId: string | null; formId: string; formVersion: number;
+  customerId: string | null; visitorId: string; submittedAt: string;
+  /** gps answers are "lat,lng" strings; signature/photo answers are image data URLs; tables reuse the row-array shape */
+  answers: Record<string, CustomFieldValue>;
+  demo: true;
+}
+export const VISIT_FORM_FIELD_TYPE_LABELS: Record<VisitFormFieldType, string> = {
+  text: "متن کوتاه", textarea: "متن بلند", number: "عدد", rating: "امتیاز (۱ تا ۵)",
+  select: "گزینه تکی", boolean: "بله/خیر", gps: "موقعیت GPS", signature: "امضا",
+  photo: "تصویر", table: "جدول تکرارشونده",
+};
+
 export interface Visit {
   id: string; visitorId: string; customerId: string;
   plannedAt: string; startedAt: string | null; completedAt: string | null;
@@ -272,6 +305,8 @@ export interface DemoDataset {
   customerFieldDefinitions: CustomFieldDefinition[];
   promotions: Promotion[];
   automationRules: AutomationRule[];
+  visitFormDefinitions: VisitFormDefinition[];
+  visitFormResponses: VisitFormResponse[];
   seedVersion: number; generatedAt: string;
 }
 

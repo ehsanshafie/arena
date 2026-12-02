@@ -5,9 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
-  ClipboardCheck, Search, CalendarDays, Table2, Plus, PlayCircle, CheckCircle2, XCircle, MapPin,
+  ClipboardCheck, Search, CalendarDays, Table2, Plus, PlayCircle, CheckCircle2, XCircle, MapPin, FileText,
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
+import { VisitFormFillModal, type FillVisitRef } from "@/components/visits/VisitFormFillModal";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, Input, Modal, Label, DemoBadge, useToast } from "@/components/ui";
 import { cn, formatJalali, toFaDigits, formatTime } from "@/lib/format";
@@ -25,6 +26,7 @@ function VisitsPageInner() {
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [visitorId, setVisitorId] = useState("");
   const [newOpen, setNewOpen] = useState(Boolean(searchParams.get("new")));
+  const [fillVisit, setFillVisit] = useState<FillVisitRef | null>(null);
   const [form, setForm] = useState({ visitorId: "", customerId: searchParams.get("new") ?? "", plannedAt: new Date().toISOString().slice(0, 10) + "T09:30", purpose: "بازدید روزانه" });
 
   const { data: visits = [], isLoading } = useQuery({ queryKey: ["visits-all"], queryFn: () => api.get<Visit[]>("/visits", { per_page: 200 }).then(r => r.data) });
@@ -71,7 +73,8 @@ function VisitsPageInner() {
     { id: "actions", header: "اقدام سریع", cell: ({ row }) => {
       const s = row.original.status;
       if (s === "planned" || s === "assigned") return <div className="flex gap-1"><Button size="sm" variant="secondary" onClick={() => patchMutation.mutate({ id: row.original.id, status: "in_progress" })}><PlayCircle size={12} />شروع</Button><Button size="sm" variant="ghost" title="عدم مراجعه" onClick={() => patchMutation.mutate({ id: row.original.id, status: "missed" })}><XCircle size={12} className="text-rose-500" /></Button></div>;
-      if (s === "in_progress") return <Button size="sm" variant="success" onClick={() => patchMutation.mutate({ id: row.original.id, status: "completed" })}><CheckCircle2 size={12} />تکمیل ویزیت</Button>;
+      if (s === "in_progress") return <div className="flex gap-1"><Button size="sm" variant="success" onClick={() => patchMutation.mutate({ id: row.original.id, status: "completed" })}><CheckCircle2 size={12} />تکمیل</Button><Button size="sm" variant="secondary" title="ثبت گزارش فرم ویزیت" onClick={() => setFillVisit({ id: row.original.id, customerId: row.original.customerId, customerName: customerName.get(row.original.customerId) })}><FileText size={12} />فرم گزارش</Button></div>;
+      if (s === "completed") return <Button size="sm" variant="ghost" title="ثبت گزارش فرم ویزیت" onClick={() => setFillVisit({ id: row.original.id, customerId: row.original.customerId, customerName: customerName.get(row.original.customerId) })}><FileText size={12} />فرم گزارش</Button>;
       return <span className="text-[10px] text-slate-300">—</span>;
     } },
   ], [customerName, visitorName, patchMutation]);
@@ -172,6 +175,8 @@ function VisitsPageInner() {
           </div>
         </Card>
       )}
+
+      <VisitFormFillModal visit={fillVisit} onClose={() => setFillVisit(null)} />
 
       {/* New visit modal */}
       <Modal open={newOpen} onClose={() => setNewOpen(false)} title="برنامه‌ریزی ویزیت جدید"

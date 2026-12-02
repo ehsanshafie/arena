@@ -4,14 +4,14 @@ import { mulberry32 } from "@/lib/format";
 import type {
   DemoDataset, User, Territory, Customer, Product, Visit, Order, SalesRoute, Task,
   Attendance, AppNotification, ActivityEvent, LocationRecord, VisitStatus, OrderStatus, TaskPriority,
-  CustomFieldValue, AutomationRule,
+  CustomFieldValue, AutomationRule, VisitFormDefinition,
 } from "@/lib/types";
 import { DEMO_SEED_VERSION } from "./seed-version";
 import { haversineM } from "@/infrastructure/maps/geo";
 import {
   ISFAHAN_DISTRICTS, TERRITORY_DEFS, FIRST_NAMES, LAST_NAMES, SHOP_PREFIXES, SHOP_SUFFIXES,
   CUSTOMER_CATEGORIES, PRODUCT_DEFS, VISIT_PURPOSES, VISIT_RESULTS, TASK_TITLES, NOTIF_DEFS, HQ,
-  brandFor, CUSTOMER_FIELD_GROUPS, CUSTOMER_FIELD_DEFINITIONS, PROMOTIONS, BRAND_POOL, DEFAULT_AUTOMATION_RULES,
+  brandFor, CUSTOMER_FIELD_GROUPS, CUSTOMER_FIELD_DEFINITIONS, PROMOTIONS, BRAND_POOL, DEFAULT_AUTOMATION_RULES, DEFAULT_VISIT_FORM,
 } from "./reference-data";
 const BRAND_POOL_SAFE = BRAND_POOL;
 
@@ -434,6 +434,13 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     }
   }
 
+  const visitFormDefinitions: VisitFormDefinition[] = [{
+    id: "vform-default", name: DEFAULT_VISIT_FORM.name, description: DEFAULT_VISIT_FORM.description,
+    active: true, version: 1, createdAt: iso(now), updatedAt: iso(now),
+    fields: DEFAULT_VISIT_FORM.fields.map(f => ({ ...f, options: f.options.map(o => ({ ...o })) } as VisitFormDefinition["fields"][number])),
+    demo: true,
+  }];
+
   const automationRules: AutomationRule[] = DEFAULT_AUTOMATION_RULES.map((r, i) => ({
     id: `rule-${pad(i + 1, 2)}`, name: r.name, trigger: r.trigger as AutomationRule["trigger"], enabled: true,
     threshold: r.threshold, severity: r.severity as AutomationRule["severity"],
@@ -449,6 +456,8 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     customerFieldDefinitions: CUSTOMER_FIELD_DEFINITIONS,
     promotions: PROMOTIONS,
     automationRules,
+    visitFormDefinitions,
+    visitFormResponses: [],
     seedVersion: DEMO_SEED_VERSION, generatedAt: iso(now),
   };
 }

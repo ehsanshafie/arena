@@ -196,3 +196,21 @@ export const DEFAULT_AUTOMATION_RULES = [
   { name: "سفارش منتظر تأیید بیش از ۴ ساعت", trigger: "pending_approval_hours", threshold: 4, severity: "high", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 240 },
   { name: "مشتری بدون خرید ۴۵ روز", trigger: "customer_inactive_days", threshold: 45, severity: "low", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 10080 },
 ] as const;
+
+// ─── Default visit report form (editable in Settings → «فرم گزارش ویزیت») ───
+export const DEFAULT_VISIT_FORM = {
+  name: "گزارش استاندارد ویزیت",
+  description: "فرم پیش‌فرض: جمع‌بندی ویزیت، موجودی قفسه، رقبا و شواهد (امضا + GPS)",
+  fields: [
+    { id: "vf-result", key: "visitResult", label: "جمع‌بندی ویزیت (نتیجه و مذاکرات)", section: "جمع‌بندی ویزیت", type: "textarea", required: true, placeholder: "خلاصهٔ گفتگو و تصمیم مشتری…", options: [], displayOrder: 1 },
+    { id: "vf-interest", key: "interestLevel", label: "سطح علاقهٔ مشتری", section: "جمع‌بندی ویزیت", type: "rating", required: true, placeholder: "", options: [], displayOrder: 2 },
+    { id: "vf-followup", key: "needsFollowUp", label: "نیاز به پیگیری دارد؟", section: "جمع‌بندی ویزیت", type: "boolean", required: false, placeholder: "", options: [], displayOrder: 3 },
+    { id: "vf-shelf", key: "shelfStock", label: "موجودی قفسهٔ اقلام کلیدی", section: "قفسه و کالاها", type: "table", required: false, placeholder: "", displayOrder: 4,
+      options: [{ value: "product", label: "کالا" }, { value: "brand", label: "برند" }, { value: "stock", label: "موجودی (عدد)" }, { value: "facings", label: "فیسینگ" }], maxRows: 20 },
+    { id: "vf-competitors", key: "competitorActivity", label: "فعالیت رقبا", section: "رقبا و قیمت", type: "table", required: false, placeholder: "", displayOrder: 5,
+      options: [{ value: "competitor", label: "رقیب" }, { value: "brand", label: "برند" }, { value: "price", label: "قیمت (ریال)" }, { value: "activity", label: "تحرک/پیشنهاد" }], maxRows: 20 },
+    { id: "vf-signature", key: "customerSignature", label: "امضای مشتری / مسئول فروشگاه", section: "شواهد ویزیت", type: "signature", required: true, placeholder: "", options: [], displayOrder: 6 },
+    { id: "vf-gps", key: "visitGps", label: "موقعیت GPS ثبت‌شده", section: "شواهد ویزیت", type: "gps", required: true, placeholder: "", options: [], displayOrder: 7 },
+    { id: "vf-photo", key: "shelfPhoto", label: "تصویر قفسه (اختیاری)", section: "شواهد ویزیت", type: "photo", required: false, placeholder: "", options: [], displayOrder: 8 },
+  ],
+} as const;
