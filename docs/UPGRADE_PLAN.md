@@ -2,7 +2,9 @@
 
 Audit of the existing codebase (Next.js 15 / React 19 / TS strict / TanStack Query / Zustand / MapLibre / Tailwind) and the phased delivery plan for the enterprise upgrade. **Status legend:** ✅ done · 🟡 delivered as production-usable **demo** (labelled, backend authority pending) · ⬜ planned (not started — no fake buttons shipped).
 
-Last updated: 2026-12-02 (v2 pass) · branch `arena/3163bbef-arena` · seed v2
+Last updated: 2026-12-02 (v3 deep-audit pass) · branch `arena/2dc8cb23-arena` · seed v2
+
+> **v3 deep-audit pass — see [CODE_AUDIT.md](CODE_AUDIT.md) for the authoritative audit.** 16 critical defects found & fixed (server-authoritative orders, atomic demo store, GPS evidence-gap honesty, build-enforced lint); promotion tiers/stacking shipped; 62 tests green. Whole feature families remain unimplemented and marked ⬜ (visit form builder, rule engine, report builder, geofence engine, IndexedDB, Playwright, Next 16).
 
 ## Gap analysis (before this upgrade)
 

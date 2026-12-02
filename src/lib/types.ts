@@ -56,6 +56,8 @@ export interface OrderGift {
   reason: "promotion" | "manual";
   promotionId: string | null; promotionName: string | null;
   manualReason?: string | null;
+  /** approving manager's user id — set for manual gifts (audit trail) */
+  approvedById?: string | null;
   /** unit price snapshot recomputed server-side from product master at submit */
   unitPrice: number; totalValue: number;
 }
@@ -66,11 +68,16 @@ export interface Order {
   gifts: OrderGift[]; paymentMethod: OrderPaymentMethod;
   /** idempotency key generated client-side; server replays the original order on duplicates */
   clientRequestId?: string | null;
+  /** true once stock has been committed for this order (released on cancel/reject) */
+  stockCommitted?: boolean;
   createdAt: string; approvedAt: string | null; rejectedReason: string | null;
 }
 
 // ─── Promotions & free goods ───
 export type PromotionKind = "buy_x_get_y" | "buy_value_get_gift" | "category_gift" | "brand_gift";
+/** quantity/value tier: when the trigger reaches `minQty` units or `minValue` Rials, grant `giftQty`.
+ *  Tier offsets are alternative thresholds — the deepest qualified tier wins (single grant), never stacked with each other. */
+export interface PromotionTier { minQty?: number | null; minValue?: number | null; giftQty: number }
 export interface Promotion {
   id: string; name: string; description: string; kind: PromotionKind;
   priority: number; active: boolean;
@@ -85,6 +92,10 @@ export interface Promotion {
   buyQty?: number | null;
   /** value threshold (ریال) for buy_value_get_gift */
   minValue?: number | null;
+  /** optional tiered thresholds — deepest qualified tier grants its giftQty (replaces buyQty/minValue/giftQty single-tier behavior) */
+  tiers?: PromotionTier[] | null;
+  /** false ⇒ once this promo applies, all other promos are skipped (stacking_blocked) */
+  stackable?: boolean;
   giftProductId: string; giftQty: number;
 }
 

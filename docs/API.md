@@ -4,6 +4,9 @@
 
 ## قواعد عمومی
 
+> **احراز هویت:** از v3، همهٔ عملیات نوشتنی (POST/PATCH/DELETE) به `Authorization: Bearer <token>` نیاز دارند (از `POST /auth/login`؛ تصادفی، با ابطال `POST /auth/logout`، محدودیت ۱۰ تلاش در ۱۰ دقیقه). نبود توکن ⇒ `401 UNAUTHENTICATED`؛ نبود مجوز ⇒ `403 FORBIDDEN`. خواندن (`GET`) در دمو باز است.
+> **مرجعیت سرور:** `POST /orders` قیمت را همیشه از مأخذ کالا می‌خواند (unitPrice ارسالی نادیده گرفته می‌شود)، مجموع را با ریاضی صحیح ریالی می‌سازد، سقف تخفیف نقش را اعمال می‌کند (ویزیتور ۱۰٪ / سرپرست ۳۰٪ / مدیرعامل ۱۰۰٪)، موجودی را بررسی و پس از ثبت کسر می‌کند (لغو/رد ⇒ آزادسازی)، سقف اعتبار را اعتبارسنجی می‌کند (ویزیتور: `409 CREDIT_LIMIT_EXCEEDED`؛ مدیر/سرپرست: مجاز + ثبت در فعالیت ممیزی) و همهٔ هدایا را با اجرای مجدد موتور پروموشن روی سرور بررسی می‌کند (`422 GIFT_NOT_ELIGIBLE`).
+
 - **آدرس پایه:** `same-origin` و زیر مسیر `/api/v1` (در production: `${LARAVEL_API_BASE_URL}/${LARAVEL_API_VERSION}`)
 - **نوع محتوا:** `application/json; charset=utf-8`
 - **پاکت پاسخ (Envelope):**
@@ -28,6 +31,12 @@
 ---
 
 ## ۱) احراز هویت و جستجو
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| POST | `/auth/login` | ورود دمو `{ username, password }` → `{ user, token, demo: true }`. توکن تصادفی ۱۲۸-بیتی (غیرقابل جعل)، نگه‌داری در رجیستری داخل‌فرآیندی؛ ری‌استارت ⇒ ابطال سشن‌ها. ۱۰ تلاش در ۱۰ دقیقه به‌ازای IP ⇒ `429 LOGIN_THROTTLED`. `DEMO_AUTH_ENABLED=false` ⇒ `403 DEMO_DISABLED` |
+| POST | `/auth/logout` | ابطال توکن همین سشن ⇒ `{ revoked }` |
+
 
 | متد | مسیر | توضیح | ورودی |
 |---|---|---|---|
@@ -76,7 +85,7 @@
 | متد | مسیر | توضیح |
 |---|---|---|
 | GET | `/orders` | لیست. فیلترها: `status(draft|pending_approval|approved|rejected|delivered|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
-| POST | `/orders` | ثبت (توسط ویزیتور). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice?, discountPct? }] (≥1), notes?, asDraft?, gifts?, paymentMethod?, clientRequestId? }` → `201` (یا `200` با همان سفارش در صورت تکرار `clientRequestId`).
+| POST | `/orders` | ثبت (نیازمند مجوز `orders.create`؛ ویزیتور فقط سفارش خودش را ثبت می‌کند). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice?, discountPct? }] (≥1), notes?, asDraft?, gifts?, paymentMethod?, clientRequestId? }` → `201` (یا `200` با همان سفارش در صورت تکرار `clientRequestId`).
 **هدایا (`gifts`)**: `[{ productId, qty, reason: "promotion"|"manual", promotionId?, promotionName?, manualReason? }]`. ارزش هر هدیه **در سرور** از مأخذ کالا (`products.price`) بازمحاسبه و در `totalValue` ذخیره می‌شود؛ مقدار ارسالی کلاینت هرگز مبنا قرار نمی‌گیرد. هدیه دستی بدون `manualReason` رد می‌شود (`422 MANUAL_GIFT_REASON_REQUIRED`).
 **روش‌های پرداخت**: `cash|card|transfer|cheque|credit|other` → در `ORDER_PAYMENT_METHOD_LABELS`.
 **ایدمپوتنسی**: `clientRequestId` تکراری ⇒ سرور همان سفارش موجود را با `200` برمی‌گرداند و سفارش دوم ساخته نمی‌شود. |
@@ -159,7 +168,13 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/promotions` | فهرست پروموشن‌های تعریف‌شده (read-only در دمو). هر آیتم: `{ id, name, description, kind, priority, active, startsAt, endsAt, productId?, category?, brand?, buyQty?, minValue?, giftProductId, giftQty, giftProductName }` |
+| GET | `/promotions` | فهرست پروموشن‌ها (+ نام کالای هدیه). هر آیتم: `{ id, name, description, kind, priority, active, startsAt, endsAt, productId?, category?, brand?, buyQty?, minValue?, giftProductId, giftQty, giftProductName }` |
+
+| POST | `/promotions` | ایجاد کمپین — فقط مدیرعامل (`settings.manage`؛ در غیر این صورت `403`). اعتبارسنجی: شرط محرک متناسب با نوع (`PROMOTION_TRIGGER_REQUIRED`)، وجود کالاها، سلامت بازهٔ تاریخ (`PROMOTION_WINDOW_INVALID`) |
+| PATCH | `/promotions/{id}` | ویرایش / فعال / غیرفعال — فقط مدیرعامل |
+| DELETE | `/promotions/{id}` | حذف؛ اگر کمپین در سفارشی استفاده شده باشد به‌جای حذف **غیرفعال** می‌شود (`{ deactivated: true }`) |
+
+همچنین ردهٔ‌بندی (`tiers: [{minQty?, minValue?, giftQty}]`) و `stackable: false` پشتیبانی می‌شود؛ ردهٔ عمیق‌تر برنده است.
 
 موتور اعمال (فرانت برای پیش‌نمایش؛ سرور مبالغ را دوباره محاسبه می‌کند): اولویت بالاتر اول اعمال می‌شود؛ هر پروموشن تعداد/مبلغ محرک را مصرف می‌کند؛ هر کالای هدیه فقط یک‌بار در سفارش اعطا می‌شود (`conflict_gift`)؛ پروموشن منقضی/غیرفعال با دلیل صریح رد می‌شود. پروموشن هرگز از مبلغ پرداختی کم نمی‌کند — اقلام هدیه جداگانه و با `reason` گزارش می‌شوند.
 

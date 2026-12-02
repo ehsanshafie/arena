@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { tasksManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
@@ -32,6 +33,7 @@ const createSchema = z.object({
   dueDate: z.string().min(8),
 });
 export const POST = withErrors(async (req: NextRequest) => {
+  const gate = tasksManageGate(req); if (gate) return gate;
   const parsed = await parseBody(req, createSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;

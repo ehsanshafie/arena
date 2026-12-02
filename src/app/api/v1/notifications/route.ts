@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, listQuery, apiMeta, parseBody, created } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { authGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
@@ -22,6 +23,7 @@ export const GET = withErrors(async (req: NextRequest) => {
 
 const schema = z.object({ action: z.literal("mark_all_read") });
 export const POST = withErrors(async (req: NextRequest) => {
+  const gate = authGate(req); if (gate) return gate;
   const parsed = await parseBody(req, schema);
   if ("response" in parsed) return parsed.response;
   demoStore.mutate(ds => { ds.notifications.forEach(n => { n.read = true; }); });

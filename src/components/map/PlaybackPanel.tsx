@@ -13,7 +13,7 @@ import { api } from "@/infrastructure/api/client";
 import { Card, Badge, Spinner } from "@/components/ui";
 import { cn, toFaDigits, formatJalali } from "@/lib/format";
 import { haversineM } from "@/infrastructure/maps/geo";
-import { detectStops, locationQuality, nearestCustomer, type DetectedStop } from "@/lib/geo-intel";
+import { detectStops, locationQuality, nearestCustomer, splitSessions, type DetectedStop } from "@/lib/geo-intel";
 import type { Customer, LocationRecord } from "@/lib/types";
 
 const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -52,6 +52,11 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
 
   const stops = useMemo(() => detectStops(sorted), [sorted]);
   const quality = useMemo(() => locationQuality(sorted), [sorted]);
+  // tracking sessions: consecutive observations closer than 10 minutes. Gaps are NEVER drawn as route.
+  const sessionSegments = useMemo(() => {
+    const sessions = splitSessions(sorted.map(p => ({ ...p, ts: Date.parse(p.ts) })), 10);
+    return sessions.map(sess => sess.map(p => [p.lng, p.lat] as [number, number]));
+  }, [sorted]);
   const stats = useMemo(() => {
     let dist = 0, maxSpeed = 0;
     for (let i = 1; i < sorted.length; i++) {
@@ -101,8 +106,19 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
     });
     mapRef.current = map;
     const onLoad = () => {
-      map.addSource("trail", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: sorted.map(p => [p.lng, p.lat]) } } });
-      map.addLayer({ id: "trail-line", type: "line", source: "trail", paint: { "line-color": "#94a3b8", "line-width": 3, "line-opacity": 0.85, "line-dasharray": [1.5, 1.5] } });
+      const trailFC = { type: "FeatureCollection" as const, features: sessionSegments.filter(seg => seg.length > 1).map(seg => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: seg } })) };
+      map.addSource("trail", { type: "geojson", data: trailFC });
+      map.addLayer({ id: "trail-line", type: "line", source: "trail", paint: { "line-color": "#94a3b8", "line-width": 3, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] } });
+      // session boundary markers — «داده‌ای ثبت نشده» points
+      for (let i = 1; i < sorted.length; i++) {
+        if (Date.parse(sorted[i].ts) - Date.parse(sorted[i - 1].ts) > 10 * 60_000) {
+          const mid: [number, number] = [(sorted[i - 1].lng + sorted[i].lng) / 2, (sorted[i - 1].lat + sorted[i].lat) / 2];
+          const el = document.createElement("div");
+          el.title = "شکاف بدون مشاهده — مسیری بین این دو نقطه ترسیم نشده است";
+          el.innerHTML = '<div style="width:20px;height:20px;border-radius:50%;background:#fff;border:2px dashed #94a3b8;display:grid;place-items:center;font-size:10px;color:#64748b">؟</div>';
+          new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(mid).addTo(map);
+        }
+      }
       // stop markers
       for (const s of stops) {
         const el = document.createElement("div");
@@ -184,6 +200,13 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
           </div>
         </div>
 
+        {sessionSegments.length > 1 && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] leading-5 text-amber-800">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <span>ردپای این ویزیتور در <b className="font-num">{toFaDigits(sessionSegments.length)}</b> نشست جدا ثبت شده است؛ بین آن‌ها <b>هیچ مشاهده‌ای وجود ندارد</b> — مسیر پیوسته‌ای بین این فاصله‌ها ترسیم نشده و نباید به‌عنوان واقعیت نمایش داده شود.</span>
+          </div>
+        )}
+
         {/* Side panel: stats + stops + quality */}
         <div className="space-y-2">
           <div className="grid grid-cols-3 gap-1.5">
@@ -215,7 +238,7 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
                           <span className="flex items-center gap-1 text-[9px] font-bold text-slate-600"><OctagonPause size={10} className="text-amber-500" />توقف {toFaDigits(i + 1)} — {Math.round(s.durationSec / 60)} دقیقه</span>
                           <span className="mt-0.5 block truncate text-[8px] text-slate-400">{near ? <>نزدیک «{near.customer.name}» ({toFaDigits(near.distanceM)} متر)</> : "مشتری ثبت‌شده‌ای نزدیک نیست"}</span>
                         </span>
-                        <Badge tone={s.confidence === "high" ? "green" : s.confidence === "medium" ? "amber" : "rose"}>{s.confidence === "high" ? "اطمینان بالا" : s.confidence === "medium" ? "متوسط" : "پایین"}</Badge>
+                        <Badge title={s.reasons.join(" · ")} tone={s.confidence === "high" ? "green" : s.confidence === "medium" ? "amber" : "rose"}>{s.confidence === "high" ? "اطمینان بالا" : s.confidence === "medium" ? "متوسط" : "پایین"}</Badge>
                       </button>
                     </li>
                   );
@@ -232,6 +255,17 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
                 {quality.issues.map((iss, i) => <li key={i}>• {iss}</li>)}
                 {quality.maxGapMinutes > 0 && <li>• بزرگ‌ترین شکاف داده: {toFaDigits(quality.maxGapMinutes)} دقیقه</li>}
               </ul>
+              <details className="mt-1.5 border-t border-slate-50 pt-1">
+                <summary className="cursor-pointer text-[8px] font-bold text-slate-500">جزئیات امتیاز (تفکیک عامل‌ها)</summary>
+                <ul className="mt-1 space-y-0.5 text-[8px] text-slate-500">
+                  {quality.factors.map(f => (
+                    <li key={f.key} className="flex items-center justify-between gap-2">
+                      <span>{f.label}: {f.detail}</span>
+                      <span className={cn("font-num shrink-0", f.impact > 0 ? "text-rose-500" : "text-emerald-600")}>{f.impact > 0 ? `−${toFaDigits(f.impact)}` : "۰"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </Card>
           )}
         </div>

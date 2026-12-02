@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
+import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+import { requireAuth, isManager, hasPermission } from "@/lib/server-auth";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
@@ -27,8 +28,19 @@ const patchSchema = z.object({
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
+  const auth = requireAuth(req);
+  if ("response" in auth) return auth.response;
+  const { session } = auth;
+  const current = demoStore.data.visits.find(v => v.id === id);
+  if (!current) return notFound("ویزیت");
+  const isOwner = current.visitorId === session.userId;
+  const elevated = isManager(session.role) || hasPermission(session.role, "visits.manage");
+  if (!isOwner && !elevated) return fail(403, "FORBIDDEN", "فقط ثبت‌کنندهٔ ویزیت یا مدیر می‌تواند آن را ویرایش کند");
+  // visitors may not reassign a visit to another visitor (checked after parsing)
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
+  if (!elevated && parsed.data.visitorId && parsed.data.visitorId !== session.userId)
+    return fail(403, "FORBIDDEN", "ویزیتور نمی‌تواند ویزیت را به فرد دیگری واگذار کند");
   const updated = demoStore.mutate(ds => {
     const v = ds.visits.find(v => v.id === id);
     if (!v) return null;

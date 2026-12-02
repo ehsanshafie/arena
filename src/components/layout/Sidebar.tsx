@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon,
-  Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap,
+  Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift,
 } from "lucide-react";
 import { cn } from "@/lib/format";
 import { useSidebar } from "@/lib/store/auth";
@@ -25,6 +25,7 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; pe
   { href: "/attendance", label: "حضور و غیاب", icon: CalendarCheck2, perm: "attendance.view", section: "operations" },
   { href: "/tasks", label: "وظایف و پیگیری‌ها", icon: ListTodo, perm: "tasks.view", section: "operations" },
   { href: "/reports", label: "گزارش‌ها و تحلیل", icon: BarChart3, perm: "reports.view", section: "analysis" },
+  { href: "/promotions", label: "هدایا و پروموشن‌ها", icon: Gift, perm: "settings.view", section: "analysis" },
   { href: "/notifications", label: "مرکز اعلان‌ها", icon: Bell, perm: "notifications.view", section: "analysis" },
   { href: "/settings", label: "تنظیمات", icon: Settings, perm: "settings.view", section: "analysis" },
 ];

@@ -142,7 +142,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
             </div>
             <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><UserRound size={14} />پروفایل کاربری</Link>
             <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><Settings size={14} />تنظیمات سیستم</Link>
-            <button onClick={() => { logout(); router.replace("/login"); }} className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50"><LogOut size={14} />خروج از حساب</button>
+            <button onClick={() => { void api.post("/auth/logout").catch(() => undefined); logout(); router.replace("/login"); }} className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50"><LogOut size={14} />خروج از حساب</button>
           </div>
         )}
       </div>

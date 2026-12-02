@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+import { requireAuth, requirePermission } from "@/lib/server-auth";
 import { demoStore } from "@/infrastructure/mock/store";
 import { mergeCustomValues, validateCustomValues } from "@/lib/field-defs";
 
@@ -41,6 +42,15 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
+  // Visitors may only touch their field values + notes; everything else requires customers.manage
+  const touchesOnlyFieldValues = Object.keys(d).every(k => k === "customValues" || k === "addNote");
+  if (touchesOnlyFieldValues) {
+    const auth = requireAuth(req);
+    if ("response" in auth) return auth.response;
+  } else {
+    const auth = requirePermission(req, "customers.manage");
+    if ("response" in auth) return auth.response;
+  }
 
   // Pre-validate custom values (needs read access before mutate)
   let mergedCustom: Record<string, import("@/lib/types").CustomFieldValue> | undefined;

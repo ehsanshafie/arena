@@ -130,9 +130,16 @@ function NewOrderInner() {
     },
     onError: (e, asDraft) => {
       // Network-level failure (offline / server unreachable) → persist to outbox, never pretend it synced
-      const isNetwork = !(e instanceof ApiError) && (e instanceof TypeError || (e instanceof Error && /fetch|network|failed/i.test(e.message)));
+      const isNetwork = (e instanceof ApiError && e.status === 0)
+        || (!(e instanceof ApiError) && (e instanceof TypeError || (e instanceof Error && /fetch|network|failed/i.test(e.message))));
       if (isNetwork) {
-        outbox.add({ kind: "order.create", clientRequestId: clientRequestId.current, payload: buildPayload(asDraft) as unknown as Record<string, unknown> });
+        try {
+          outbox.add({ kind: "order.create", clientRequestId: clientRequestId.current, payload: buildPayload(asDraft) as unknown as Record<string, unknown> });
+        } catch (storageErr) {
+          // storage itself failed — do NOT claim the order was saved; keep the form so the user can retry
+          toast(`ذخیره‌سازی محلی هم ناموفق بود (${storageErr instanceof Error ? storageErr.message : "خطای ناشناخته"})؛ سفارش ثبت نشد — لطفاً پس از برقراری اتصال دوباره تلاش کنید`, "error");
+          return;
+        }
         toast("اتصال برقرار نیست؛ سفارش به‌صورت محلی ذخیره شد و پس از وصل‌شدن ارسال می‌شود (بالای صفحه، چیپ همگام‌سازی)", "info");
         resetForNext();
         router.push("/orders");

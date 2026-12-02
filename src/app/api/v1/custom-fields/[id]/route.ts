@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { settingsManageGate } from "@/lib/server-auth";
 
 const patchSchema = z.object({
   label: z.string().min(2).max(80).optional(),
@@ -18,6 +19,7 @@ const patchSchema = z.object({
 });
 
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = settingsManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
@@ -33,7 +35,8 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   return ok(updated);
 });
 
-export const DELETE = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const DELETE = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = settingsManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const ds = demoStore.data;
   const field = ds.customerFieldDefinitions.find(f => f.id === id);

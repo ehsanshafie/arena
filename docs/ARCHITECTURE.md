@@ -63,6 +63,12 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 - `src/lib/offline-outbox.ts`: صف محلی (localStorage) با وضعیت‌های صریح `pending|syncing|failed` + `clientRequestId` برای ایدمپوتنسی؛ `flushOutbox()` با رویداد `window.online` و دکمهٔ «تلاش مجدد» در چیپ بالای صفحه (`SyncChip`) اجرا می‌شود.
 - سفارش بدون اتصال هرگز به‌عنوان «ثبت‌شده» نمایش داده نمی‌شود: توست زرد صریح + چیپ همگام‌سازی + حذف از فرم برای ادامهٔ کار.
 
+### 5.9) مرز امنیت و قابلیت اطمینان (از ممیزی v3)
+- **مرجعیت سرور در سفارش**: قیمت از مأخذ (`products.price`)، مجموع‌ها با ریاضی صحیح ریالی (`order-math.ts`)، سقف تخفیف به تفکیک نقش، بررسی موجودی پرداختی+هدیه، سقف اعتبار (مدیر override مجاز و ثبت می‌شود)، اجرای مجدد موتور پروموشن روی سرور برای هدایا، ایدمپوتنسی با `clientRequestId`. جزئیات: `docs/CODE_AUDIT.md`.
+- **احراز/مجوز سمت سرور**: توکن تصادفی دمو + رجیستری داخل‌فرآیندی، ابطال با logout، محدودیت تلاش ورود؛ مسیرهای نوشتنی `requireAuth`/`requirePermission` (`server-auth.ts`). این Demo auth است — Sanctum برای تولید الزامی است.
+- **پایداری ذخیرهٔ دمو**: نوشتن اتمیک (tmp+rename)، قرنطینهٔ اسنپ‌شات خراب، پرتاب خطا در persistence ناموفق، غیرفعال با `DATA_PROVIDER≠mock` یا `DEMO_STORE_PERSIST=0`.
+- **Outbox آفلاین**: بازیابی lease خراب‌شده (syncing↦pending)، Backoff نمایی با سقف، طبقه‌بندی خطا (network/5xx دوباره‌تلاش؛ 4xx/validation → failed)، قفل بین‌تبی + BroadcastChannel. هستهٔ خالص: `outbox-core.ts`.
+
 ### 6) تاریخ و اعداد
 - تقویم **جلالی** برای نمایش (`jalaali-js` + `formatJalali`)، ارقام فارسی (`toFaDigits`) فقط در رندر؛ در API/ذخیره‌سازی همیشه ASCII/ISO.
 - اعداد بزرگ: قالب ریالی فشرده (`formatRialCompact`) با عنوان «ریال».

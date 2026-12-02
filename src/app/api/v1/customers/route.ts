@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { requirePermission } from "@/lib/server-auth";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 
@@ -36,6 +37,8 @@ const createSchema = z.object({
   bypassDuplicateCheck: z.boolean().optional(),
 });
 export const POST = withErrors(async (req: NextRequest) => {
+  const auth = requirePermission(req, "customers.manage");
+  if ("response" in auth) return auth.response;
   const parsed = await parseBody(req, createSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;

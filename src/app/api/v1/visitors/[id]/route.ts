@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { visitorsManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
@@ -38,6 +39,7 @@ const patchSchema = z.object({
   active: z.boolean().optional(),
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = visitorsManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
@@ -52,7 +54,8 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   return updated ? ok(updated) : notFound("ویزیتور");
 });
 
-export const DELETE = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const DELETE = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = visitorsManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const deleted = demoStore.mutate(ds => {
     const v = ds.users.find(u => u.id === id && u.role === "visitor");

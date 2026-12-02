@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
+import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
+import { requireAuth, isManager } from "@/lib/server-auth";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (req: NextRequest) => {
@@ -27,11 +28,17 @@ const createSchema = z.object({
   notes: z.string().optional().default(""),
 });
 export const POST = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req);
+  if ("response" in auth) return auth.response;
+  const { session } = auth;
   const parsed = await parseBody(req, createSchema);
   if ("response" in parsed) return parsed.response;
-  const d = parsed.data;
+  const d = { ...parsed.data };
+  // visitors may only register visits for themselves; managers may register for their team/any visitor
+  if (session.role === "visitor") d.visitorId = session.userId;
+  else if (!isManager(session.role) && session.role !== "operations_manager") d.visitorId = session.userId;
   const ds = demoStore.data;
-  if (!ds.users.some(u => u.id === d.visitorId)) return new Response(JSON.stringify({ success: false, error: { code: "VISITOR_NOT_FOUND", message: "ویزیتور یافت نشد" } }), { status: 404, headers: { "content-type": "application/json" } });
+  if (!ds.users.some(u => u.id === d.visitorId)) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
   if (!ds.customers.some(c => c.id === d.customerId)) return new Response(JSON.stringify({ success: false, error: { code: "CUSTOMER_NOT_FOUND", message: "مشتری یافت نشد" } }), { status: 404, headers: { "content-type": "application/json" } });
   const visit = demoStore.mutate(ds2 => {
     const v = {
