@@ -1,9 +1,10 @@
 "use client";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   BarChart3, Banknote, ShoppingCart, Gauge, FileDown, Wallet, Receipt, MapPin, Users, Shapes, Building2,
+  Wand2, Save, Trash2, BookmarkCheck,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList,
@@ -22,6 +23,8 @@ interface SalesReport {
   conversion: { totalOrders: number; avgOrderValue: number };
 }
 interface VisitorsReport { visitors: Array<{ visitorId: string; name: string; status: VisitorStatus; visits: number; completed: number; missed: number; conversionRate: number; orders: number; sales: number; avgOrderValue: number; distanceKm: number; workingHours: number }> }
+interface CustomReportResult { metric: string; dimension: string; days: number; metricLabel: string; dimensionLabel: string; rows: Array<{ key: string; label: string; value: number; orders: number }> }
+interface ReportTemplate { id: string; name: string; metric: string; dimension: string; days: number; createdAt: string; createdBy: string }
 interface TerritoriesReport { territories: Array<{ id: string; name: string; color: string; status: string; customers: number; locatedCustomers: number; coveragePct: number; orders: number; sales: number; visits: number; completedVisits: number; visitCompletionRate: number }> }
 
 const BAR_COLORS = ["#276e54", "#1d6fb8", "#c97f10", "#7c3aed", "#be123d", "#0e7490", "#4d7c0f", "#b45309", "#0369a1"];
@@ -34,6 +37,36 @@ export default function ReportsPage() {
   const salesQ = useQuery({ queryKey: ["reports-sales", days], queryFn: () => api.get<SalesReport>("/reports/sales", { days }).then(r => r.data), enabled: tab === "sales" });
   const visitorsQ = useQuery({ queryKey: ["reports-visitors"], queryFn: () => api.get<VisitorsReport>("/reports/visitors").then(r => r.data), enabled: tab === "visitors" });
   const territoriesQ = useQuery({ queryKey: ["reports-territories"], queryFn: () => api.get<TerritoriesReport>("/reports/territories").then(r => r.data), enabled: tab === "territories" });
+  const qc = useQueryClient();
+  // ── Custom report builder state ──
+  const [cbMetric, setCbMetric] = useState<"sales" | "orders" | "avgOrderValue" | "items" | "visits" | "visitCompletionRate">("sales");
+  const [cbDim, setCbDim] = useState<"day" | "visitor" | "customer" | "territory" | "productCategory" | "brand" | "orderStatus" | "paymentMethod" | "priceTier">("day");
+  const [cbDays, setCbDays] = useState(30);
+  const [cbResult, setCbResult] = useState<CustomReportResult | null>(null);
+  const [cbRunning, setCbRunning] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const templatesQ = useQuery({ queryKey: ["report-templates"], queryFn: () => api.get<ReportTemplate[]>("/report-templates").then(r => r.data), enabled: tab === "custom" });
+  const runCustom = async (metric = cbMetric, dimension = cbDim, days = cbDays) => {
+    setCbRunning(true);
+    try {
+      const res = await api.post<CustomReportResult>("/reports/custom", { metric, dimension, days });
+      setCbResult(res.data);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "اجرای گزارش ممکن نشد", "error");
+    } finally {
+      setCbRunning(false);
+    }
+  };
+  const saveTemplate = useMutation({
+    mutationFn: () => api.post("/report-templates", { name: templateName.trim(), metric: cbMetric, dimension: cbDim, days: cbDays }),
+    onSuccess: () => { toast("الگو ذخیره شد", "success"); setTemplateName(""); qc.invalidateQueries({ queryKey: ["report-templates"] }); },
+    onError: e => toast(e instanceof Error ? e.message : "خطا در ذخیره الگو", "error"),
+  });
+  const deleteTemplate = useMutation({
+    mutationFn: (id: string) => api.delete(`/report-templates?id=${encodeURIComponent(id)}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["report-templates"] }),
+    onError: e => toast(e instanceof Error ? e.message : "حذف ممکن نشد (فقط سازنده یا مدیرعامل)", "error"),
+  });
 
   const exportCsv = (filename: string, header: string, rows: Array<Array<string | number>>) => {
     const csv = "﻿" + [header, ...rows.map(r => r.map(x => `"${String(x).replaceAll('"', '""')}"`).join(","))].join("\n");
@@ -49,6 +82,7 @@ export default function ReportsPage() {
     { key: "sales", label: "گزارش فروش" },
     { key: "visitors", label: "عملکرد ویزیتورها" },
     { key: "territories", label: "عملکرد قلمروها" },
+    { key: "custom", label: "ساخت گزارش سفارشی" },
   ];
 
   return (
@@ -68,6 +102,9 @@ export default function ReportsPage() {
         )}
         {tab === "visitors" && (
           <Button variant="secondary" onClick={() => visitorsQ.data && exportCsv("cheraghestan-visitors.csv", "ویزیتور,ویزیت,تکمیل,از دست رفته,نرخ تبدیل٪,سفارش,فروش (تومان),مسافت (km),ساعات کاری", visitorsQ.data.visitors.map(v => [v.name, v.visits, v.completed, v.missed, v.conversionRate, v.orders, v.sales, v.distanceKm, v.workingHours]))}><FileDown size={15} />CSV</Button>
+        )}
+        {tab === "custom" && (
+          <Button variant="secondary" disabled={!cbResult} onClick={() => cbResult && exportCsv(`cheraghestan-custom-${cbResult.metric}-by-${cbResult.dimension}.csv`, `${cbResult.dimensionLabel},${cbResult.metricLabel}`, cbResult.rows.map(r => [r.label, r.value]))}><FileDown size={15} />CSV</Button>
         )}
         {tab === "territories" && (
           <Button variant="secondary" onClick={() => territoriesQ.data && exportCsv("cheraghestan-territories.csv", "قلمرو,مشتری,پوشش٪,سفارش,فروش (تومان),ویزیت,تکمیل٪", territoriesQ.data.territories.map(t => [t.name, t.customers, t.coveragePct, t.orders, t.sales, t.visits, t.visitCompletionRate]))}><FileDown size={15} />CSV</Button>
@@ -244,6 +281,74 @@ export default function ReportsPage() {
           </div>
         </div>
       ))}
+
+      {/* ── Custom report builder tab ── */}
+      {tab === "custom" && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="p-4">
+            <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold text-slate-700"><Wand2 size={15} className="text-brand-700" />ساخت گزارش سفارشی</h3>
+            <p className="mt-1 text-[9.5px] leading-5 text-slate-400">متریک × بعد × بازه — محاسبهٔ زنده از دادهٔ فعلی (دمو). برای دادهٔ واقعی، همین محاسبه باید در Laravel با GROUP BY و ایندکس اجرا شود.</p>
+            <div className="mt-3 space-y-2.5">
+              <div><label className="mb-1 block text-[10px] font-bold text-slate-500" htmlFor="cb-metric">متریک</label>
+                <select id="cb-metric" value={cbMetric} onChange={e => setCbMetric(e.target.value as typeof cbMetric)} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-[11px]">
+                  <option value="sales">فروش (ریال)</option><option value="orders">تعداد سفارش</option><option value="avgOrderValue">میانگین مبلغ سفارش</option><option value="items">تعداد قلم</option><option value="visits">تعداد ویزیت</option><option value="visitCompletionRate">نرخ تکمیل ویزیت (٪)</option>
+                </select></div>
+              <div><label className="mb-1 block text-[10px] font-bold text-slate-500" htmlFor="cb-dim">بعد (گروه‌بندی)</label>
+                <select id="cb-dim" value={cbDim} onChange={e => setCbDim(e.target.value as typeof cbDim)} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-[11px]">
+                  <option value="day">روز</option><option value="visitor">ویزیتور</option><option value="customer">مشتری</option><option value="territory">قلمرو</option><option value="productCategory">رده کالا</option><option value="brand">برند</option><option value="orderStatus">وضعیت سفارش</option><option value="paymentMethod">روش پرداخت</option><option value="priceTier">لیست قیمت مشتری</option>
+                </select></div>
+              <div><label className="mb-1 block text-[10px] font-bold text-slate-500" htmlFor="cb-days">بازه (روز اخیر)</label>
+                <select id="cb-days" value={cbDays} onChange={e => setCbDays(Number(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-[11px]">
+                  <option value={7}>۷ روز</option><option value={14}>۱۴ روز</option><option value={30}>۳۰ روز</option><option value={60}>۶۰ روز</option><option value={90}>۹۰ روز</option><option value={180}>۱۸۰ روز</option><option value={365}>۳۶۵ روز</option>
+                </select></div>
+              <Button onClick={() => runCustom()} disabled={cbRunning} className="w-full gap-1.5"><Wand2 size={14} />{cbRunning ? "در حال محاسبه…" : "اجرای گزارش"}</Button>
+              <div className="flex items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="نام الگو برای ذخیره…" className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 px-2 text-[10.5px]" aria-label="نام الگو" />
+                <Button variant="secondary" size="sm" disabled={templateName.trim().length < 2 || saveTemplate.isPending} onClick={() => saveTemplate.mutate()} title="ذخیره این ترکیب به‌عنوان الگو"><Save size={13} />ذخیره</Button>
+              </div>
+              {templatesQ.data && templatesQ.data.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-[9px] font-bold text-slate-400">الگوهای ذخیره‌شده</p>
+                  {templatesQ.data.map(t => (
+                    <div key={t.id} className="flex items-center gap-1.5 rounded-lg border border-slate-100 px-2 py-1">
+                      <BookmarkCheck size={12} className="shrink-0 text-brand-600" />
+                      <button className="min-w-0 flex-1 truncate text-right text-[9.5px] font-semibold text-slate-600 hover:text-brand-700" title={`${t.metric} × ${t.dimension} — ${t.days} روز`} onClick={() => { setCbMetric(t.metric as typeof cbMetric); setCbDim(t.dimension as typeof cbDim); setCbDays(t.days); runCustom(t.metric as typeof cbMetric, t.dimension as typeof cbDim, t.days); }}>{t.name}</button>
+                      <span className="font-num shrink-0 text-[8px] text-slate-400">{toFaDigits(t.days)} روز</span>
+                      <button onClick={() => deleteTemplate.mutate(t.id)} className="shrink-0 rounded p-1 text-slate-300 hover:text-rose-500" aria-label="حذف الگو"><Trash2 size={11} /></button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Card>
+          <Card className="p-4 lg:col-span-2">
+            <h3 className="text-[12px] font-extrabold text-slate-700">نتیجه</h3>
+            {!cbResult && <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-6 text-center text-[10.5px] text-slate-400">هنوز اجرا نشده — متریک و بعد را انتخاب و «اجرای گزارش» را بزنید.</p>}
+            {cbResult && (
+              cbResult.rows.length === 0
+                ? <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-6 text-center text-[10.5px] text-slate-400">در این بازه داده‌ای ثبت نشده است.</p>
+                : <div className="mt-2 overflow-x-auto">
+                    <table className="w-full text-right text-[10.5px]">
+                      <thead><tr className="border-b border-slate-100 text-slate-400"><th className="py-1.5 font-bold">{cbResult.dimensionLabel}</th><th className="py-1.5 font-bold">سفارش</th><th className="py-1.5 font-bold">{cbResult.metricLabel}</th><th className="w-40" /></tr></thead>
+                      <tbody>
+                        {cbResult.rows.map(r => {
+                          const max = Math.max(1, ...cbResult.rows.map(x => Math.abs(x.value)));
+                          return (
+                            <tr key={r.key} className="border-b border-slate-50">
+                              <td className="py-1.5 font-semibold text-slate-700">{r.label}</td>
+                              <td className="py-1.5 font-num text-slate-500">{toFaDigits(r.orders)}</td>
+                              <td className="py-1.5 font-num font-bold text-slate-800">{cbResult.metric === "sales" || cbResult.metric === "avgOrderValue" ? formatToman(r.value, true) : toFaDigits(r.value)}{cbResult.metric === "visitCompletionRate" ? "٪" : ""}</td>
+                              <td className="py-1.5"><div className="h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-600" style={{ width: `${(Math.abs(r.value) / max) * 100}%` }} /></div></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+            )}
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

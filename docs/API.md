@@ -145,6 +145,15 @@
 
 **لیست قیمت مشتری‌محور:** روی `products` فیلدهای اختیاری `wholesalePrice`/`keyAccountPrice` (ریال صحیح؛ در فقدان، زنجیرهٔ fallback کلیدی→عمده→کاتالوگ اعمال می‌شود). `customers.priceTier` ∈ `retail|wholesale|key_account` (پیش‌فرض `retail`، قابل تنظیم در `POST /customers`). سرور در `POST /orders` قیمت واحد را از روی ردهٔ مشتری بازمحاسبه می‌کند (فرانت فقط پیش‌نمایش است) و `GET /orders/new`-معادل آن در UI از همان تابع `resolveUnitPrice` استفاده می‌کند.
 
+### گزارش سفارشی — `/reports/custom` + `/report-templates`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| POST | `/reports/custom` | بدنه `{ metric, dimension, days }` ⇒ `{ rows: [{ key, label, value, orders }], metricLabel, dimensionLabel }`. متریک‌ها: `sales|orders|avgOrderValue|items|visits|visitCompletionRate`؛ بعدها: `day|visitor|customer|territory|productCategory|brand|orderStatus|paymentMethod|priceTier`. محاسبهٔ زنده روی دادهٔ دمو (در production: GROUP BY در Laravel) |
+| GET | `/report-templates` | الگوهای ذخیره‌شده |
+| POST | `/report-templates` | ذخیرهٔ الگو `{ name, metric, dimension, days }` — نیازمند احراز هویت |
+| DELETE | `/report-templates?id=…` | حذف — فقط سازندهٔ الگو یا مدیرعامل (`403` در غیر این صورت) |
+
 ## ۱۳) گزارش‌ها (`/reports`)
 
 | متد | مسیر | توضیح |

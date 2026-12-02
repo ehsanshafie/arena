@@ -459,6 +459,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     visitFormDefinitions,
     visitFormResponses: [],
     stopReviews: [],
+    reportTemplates: [],
     seedVersion: DEMO_SEED_VERSION, generatedAt: iso(now),
   };
 }

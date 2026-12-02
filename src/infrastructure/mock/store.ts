@@ -29,7 +29,7 @@ function isSaneDataset(v: unknown): v is DemoDataset {
   const arrays: (keyof DemoDataset)[] = [
     "users", "territories", "customers", "products", "visits", "orders", "routes", "tasks",
     "attendance", "notifications", "activities", "locations", "customerFieldGroups",
-    "customerFieldDefinitions", "promotions", "automationRules", "visitFormDefinitions", "visitFormResponses", "stopReviews",
+    "customerFieldDefinitions", "promotions", "automationRules", "visitFormDefinitions", "visitFormResponses", "stopReviews", "reportTemplates",
   ];
   return arrays.every(k => Array.isArray(d[k])) && d.seedVersion === SEED_VERSION;
 }

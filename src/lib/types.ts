@@ -173,6 +173,11 @@ export interface CustomFieldDefinition {
 export type VisitFormFieldType =
   | "text" | "textarea" | "number" | "rating" | "select" | "boolean"
   | "gps" | "signature" | "photo" | "table";
+export interface ReportTemplate {
+  id: string; name: string; metric: string; dimension: string; days: number;
+  createdAt: string; createdBy: string; demo: true;
+}
+
 export interface StopReview {
   id: string; visitorId: string; stopStartTs: string;
   action: "confirmed_visit" | "confirmed_stop" | "rejected";
@@ -319,6 +324,7 @@ export interface DemoDataset {
   visitFormDefinitions: VisitFormDefinition[];
   visitFormResponses: VisitFormResponse[];
   stopReviews: StopReview[];
+  reportTemplates: ReportTemplate[];
   seedVersion: number; generatedAt: string;
 }
 

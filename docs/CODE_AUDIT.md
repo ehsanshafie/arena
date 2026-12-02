@@ -54,8 +54,9 @@
 | Demo store reliability | ✅ (demo scope) | Atomic writes, corruption quarantine, throw-on-failure; multi-instance sharing ⬜ (by design — single owner; docs say external store required) |
 | Provider abstraction (mock↔Laravel switch) | 🟠 Partial | `DATA_PROVIDER` config + timeout + auth header + correlation id + GET-only retry in client; **no repository interfaces yet; `LaravelApiProvider` remains an inert skeleton** (correct: no fake connection) |
 | Server authorization matrix | ✅ on mutating routes (this pass) | Every mutating route gated; GET routes remain readable in demo (documented; Laravel policies are the real boundary) |
-| Reports (3 presets + CSV) | ✅/📄 | Presets exist; **report builder ⬜** |
+| Reports (3 presets + CSV) + builder | ✅ | Presets + CSV; **builder implemented**: «ساخت گزارش سفارشی» tab — metric × dimension × window computed live (`src/lib/report-builder.ts`, 5 tests) + saved templates (`/api/v1/reports/custom`, `/api/v1/report-templates`, demo persistence, owner/GM delete) |
 | Customer price lists | ✅ | Tier-aware pricing end-to-end (server authority) — `/orders/new` preview, `/api/v1/orders` re-pricing, `/customers` create with tier; seed v3 |
+| Report templates | ✅ (new) | Saved metric×dimension×window combos, owner/GM delete — demo persistence |
 | Rule engine (configurable automation) | ✅ (demo-scale) | `src/lib/rules.ts` (pure, tested: 7 tests) + `/api/v1/rules` CRUD (GM-only writes) + Settings → «قواعد و هشدارها»; lazy evaluation on the notifications feed with cooldown dedup from persisted notifications; quiet hours; target roles. **No background scheduler — production needs a worker/Laravel cron** |
 | Performance scoring | 🟡 Simple KPI aggregates; configurable weights ⬜ | `src/infrastructure/mock/stats.ts` |
 | Visit form builder | ✅ (demo-scale) | `src/lib/visit-forms.ts` + `/api/v1/visit-forms[/{id}]` + `/api/v1/visit-form-responses` + Settings → «فرم گزارش ویزیت» + «فرم گزارش» on visits rows; version-pinned answers (`formVersion`); 7 engine tests |
@@ -80,7 +81,7 @@
 
 - ~~Visit form builder~~ → ✅ implemented: versioned definitions (§4 P9), repeating product/competitor tables, signature capture, GPS questions (real capture + labelled simulated fallback), photo capture, draft answers persisted only on submit
 - ~~Automation rule engine~~ → ✅ implemented (see §2). Escalation chains (notify manager when unread) — ⬜ still
-- Report builder (metrics × dimensions, saved templates, drill-down) — ⬜
+- ~~Report builder~~ → ✅ implemented (drill-down to the underlying list remains ⬜: values are aggregates, not clickable to filtered records)
 - Geofence arrival/departure engine with hysteresis — ⬜
 - Stop → confirmed-visit classification workflow with reviewer history — ⬜
 - ~~Customer-specific price lists~~ → ✅ implemented: PriceTier retail/wholesale/key_account; server re-prices from tier (`resolveUnitPrice`); orders/new preview synced; `/customers` POST accepts priceTier; seed v3
@@ -149,4 +150,4 @@ Config/tooling: `eslint.config.mjs` (new), `package.json` (`lint` script), `next
 
 ## 11) Honest bottom line
 
-This is now a **safer, more truthful demo** — not a production system. Critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Completed in the second pass: customer price lists (tier-aware server pricing), promotion campaign usage limits & customer/territory/visitor scope, a configurable automation rule engine (lazy evaluation, cooldown), the full P8 field-rule engine (conditional visibility/required, min/max, regex, definition versioning, value history, repeating table groups), the P9 visit form builder (versioned, signature/GPS/photo), and the two known outbox defects (double `attempts` increment on flush; circular `OutboxStatus` import). Remaining unimplemented areas are marked ⬜ (report builder, geofence engine, stop classification workflow, IndexedDB outbox, sync center/conflict UI, Playwright, Next 16, visitor mobile shell, repository interfaces). No documentation was allowed to claim otherwise.
+This is now a **safer, more truthful demo** — not a production system. Critical financial/auth/persistence/GPS-honesty defects are fixed and *evidenced* (tests + build + HTTP smoke). Completed in the second pass: customer price lists (tier-aware server pricing), promotion campaign usage limits & customer/territory/visitor scope, a configurable automation rule engine (lazy evaluation, cooldown), the full P8 field-rule engine (conditional visibility/required, min/max, regex, definition versioning, value history, repeating table groups), the P9 visit form builder (versioned, signature/GPS/photo), the two known outbox defects (double `attempts` increment on flush; circular `OutboxStatus` import), the geofence engine (hysteresis) with a manager-reviewed stop classification workflow, and the report builder (metric × dimension × window, saved templates). Remaining unimplemented areas are marked ⬜ (IndexedDB outbox, non-order outbox kinds, sync center/conflict UI, Playwright, Next 16, visitor mobile shell, repository interfaces). No documentation was allowed to claim otherwise.
