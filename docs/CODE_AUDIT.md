@@ -88,7 +88,7 @@
 - ~~Advanced custom-field capabilities~~ → ✅ implemented (P8: conditional visibility/required, min/max/regex/length, definition versioning, value history, repeating table groups — `field-defs.ts` + tests)
 - ~~IndexedDB outbox + sync center~~ → ✅ implemented (see table above). Attachments/file outbox payloads: ⬜
 - Automatic conflict resolution (CRDT/merge) — ⬜ **by design**: conflicts are surfaced to the user; no silent merge
-- Playwright E2E (none) — ⬜
+- Playwright E2E (none) — ⬜ **blocked in this environment**: browser CDNs (cdn.playwright.dev / playwright.azureedge.net) are unreachable; npm registry works. What IS available: `npm run smoke` (`scripts/smoke.mjs`) — dependency-free HTTP smoke against a running server (auth, 401 gating, core envelopes, custom-report rows, template create→delete roundtrip; 15 checks, all green locally). NOT a browser E2E replacement
 - Repository seam for remaining domains (customers/visits/products/…) and full route migration — ⬜ orders slice only, see above
 - Next.js 16 upgrade — 🟠 **not performed** (see §7)
 - Multi-instance demo persistence (shared store) — 📄 documented as not supported by design

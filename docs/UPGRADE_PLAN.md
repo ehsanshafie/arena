@@ -39,7 +39,7 @@ Last updated: 2026-12-02 (v4 reliability/integration pass) · branch `arena/2dc8
 - **Phase 3 Orders & commercial** — ✅ free-goods engine + gifts in API/UI (list/detail/submit), payment methods, credit warnings, idempotency (this pass). Promotions admin UI ⬜ (seeded via `PROMOTIONS`, served read-only at `/promotions`).
 - **Phase 4 GPS & maps** — ✅ playback + stops + trust scoring + plausible road movement (this pass). Geofence arrival engine ✅ (hysteresis + review workflow).
 - **Phase 5 Management intelligence** — ✅ rule engine + report builder shipped. Chart drill-down ⬜ (values are aggregates; not yet clickable to filtered lists).
-- **Phase 6 Reliability & integration** — ✅ outbox hardened (backoff/classification/lease/cross-tab lock) + **IndexedDB persistence with verified legacy migration** + `visit.complete`/`customer.note` kinds + settings «مرکز همگام‌سازی» (per-item retry/discard) + server dedupe (clientRequestId) + honest sync labelling. Playwright E2E, repository interfaces, attachments payloads, PWA ⬜.
+- **Phase 6 Reliability & integration** — ✅ outbox hardened (backoff/classification/lease/cross-tab lock) + **IndexedDB persistence with verified legacy migration** + `visit.complete`/`customer.note` kinds + settings «مرکز همگام‌سازی» (per-item retry/discard) + server dedupe (clientRequestId) + honest sync labelling. Playwright E2E ⬜ (browser CDNs unreachable here — `npm run smoke` HTTP suite added as CI-friendly interim, 15 checks green), repository seam ✅ orders slice (rest ⬜), attachments payloads, PWA ⬜.
 
 ## Explicit decisions
 
