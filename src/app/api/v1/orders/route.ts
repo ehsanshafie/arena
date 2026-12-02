@@ -22,10 +22,21 @@ const itemSchema = z.object({
   productId: z.string(), qty: z.number().positive(), unitPrice: z.number().nonnegative(),
   discountPct: z.number().min(0).max(100).default(0),
 });
+const giftSchema = z.object({
+  productId: z.string(), qty: z.number().int().positive().max(500),
+  reason: z.enum(["promotion", "manual"]).default("promotion"),
+  promotionId: z.string().nullable().optional(),
+  promotionName: z.string().nullable().optional(),
+  manualReason: z.string().trim().max(200).nullable().optional(),
+});
 const createSchema = z.object({
   customerId: z.string(), visitorId: z.string(), visitId: z.string().nullable().optional(),
   items: z.array(itemSchema).min(1), notes: z.string().optional().default(""),
   asDraft: z.boolean().optional(),
+  gifts: z.array(giftSchema).max(20).optional().default([]),
+  paymentMethod: z.enum(["cash", "card", "transfer", "cheque", "credit", "other"]).optional().default("transfer"),
+  /** idempotency key from the client — replays the original order on duplicate submit */
+  clientRequestId: z.string().trim().min(8).max(80).optional(),
 });
 export const POST = withErrors(async (req: NextRequest) => {
   const parsed = await parseBody(req, createSchema);
@@ -34,6 +45,15 @@ export const POST = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
   if (!ds.customers.some(c => c.id === d.customerId)) return fail(404, "CUSTOMER_NOT_FOUND", "مشتری یافت نشد");
   if (!ds.users.some(u => u.id === d.visitorId)) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
+  // Idempotency: same clientRequestId ⇒ return the original order instead of duplicating
+  if (d.clientRequestId) {
+    const existing = ds.orders.find(o => o.clientRequestId === d.clientRequestId);
+    if (existing) return ok(existing, undefined, 200);
+  }
+  for (const g of d.gifts) {
+    if (!ds.products.some(p => p.id === g.productId)) return fail(422, "GIFT_PRODUCT_NOT_FOUND", `کالای هدیه یافت نشد: ${g.productId}`);
+    if (g.reason === "manual" && !(g.manualReason ?? "").trim()) return fail(422, "MANUAL_GIFT_REASON_REQUIRED", "برای هدیه دستی، ذکر دلیل الزامی است");
+  }
   const order = demoStore.mutate(ds2 => {
     const seq = ds2.orders.length + 1;
     const total = Math.round(d.items.reduce((s, it) => s + it.qty * it.unitPrice * (1 - it.discountPct / 100), 0));
@@ -41,6 +61,18 @@ export const POST = withErrors(async (req: NextRequest) => {
       id: `order-${Date.now().toString(36)}`, code: `CH-${String(10000 + seq).padStart(5, "0")}`,
       customerId: d.customerId, visitorId: d.visitorId, visitId: d.visitId ?? null,
       items: d.items, total, notes: d.notes,
+      gifts: d.gifts.map(g => {
+        const p = ds2.products.find(p => p.id === g.productId)!;
+        return {
+          productId: p.id, qty: g.qty, reason: g.reason,
+          promotionId: g.promotionId ?? null, promotionName: g.promotionName ?? null,
+          manualReason: g.manualReason ?? null,
+          // authoritative gift valuation — recomputed server-side from product master
+          unitPrice: p.price, totalValue: p.price * g.qty,
+        };
+      }),
+      paymentMethod: d.paymentMethod,
+      clientRequestId: d.clientRequestId ?? null,
       status: (d.asDraft ? "draft" : "pending_approval") as "draft" | "pending_approval",
       createdAt: new Date().toISOString(), approvedAt: null, rejectedReason: null,
     };

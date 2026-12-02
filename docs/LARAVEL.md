@@ -47,7 +47,10 @@ LARAVEL_AUTH_STRATEGY=bearer
 - `attendances` (visitor_id, date unique-per-user, check_in/out_at, break_minutes, status, gps_verified)
 - `tasks` (visitor_id, customer_id nullable, priority, due_date, status)
 - `notifications` (notifiable morph → users؛ category, priority, read_at) + جدول `activities` (تایم‌لاین)
-- `visitor_locations` (visitor_id, lat, lng, accuracy, recorded_at) — با retention ۹۰ روزه
+- `visitor_locations` (visitor_id, lat, lng, accuracy_meters, speed, heading, source, recorded_at, received_at) — با retention ۹۰ روزه
+- `customer_field_groups` (id, name, description, display_order) و `customer_field_definitions` (id, group_id FK, key unique, label, type, options json, required bool, active bool, display_order, searchable, reportable, applies_to)؛ مقادیر در ستون JSON روی `customers.custom_values` — **هرگز ستون مجزا به‌ازای هر فیلد ساخته نشود**
+- `promotions` (id, name, description, kind enum, priority, active, starts_at nullable, ends_at nullable, product_id?, category?, brand?, buy_qty nullable, min_value nullable, gift_product_id FK, gift_qty) + `order_gifts` (order_id FK, product_id FK, qty, reason enum promotion|manual, promotion_id nullable, manual_reason nullable, unit_price, total_value) — ارزش هدیه در سرور محاسبه می‌شود
+- `orders.client_request_id nullable unique` (ایدمپوتنسی ثبت از کلاینت/اپ اندروید) + `orders.payment_method enum`
 
 ## ۴) API — همان قرارداد `docs/API.md`
 
@@ -95,6 +98,9 @@ LARAVEL_AUTH_STRATEGY=bearer
 - [ ] همهٔ مسیرهای `docs/API.md` با همان نام/متد پیاده شوند
 - [ ] Sanctum + Policy برای تمام writeها
 - [ ] Reverb + Echo متصل و رویدادها تست شوند
+- [ ] موتور پروموشن سمت سرور (یا سرویس مشترک) با همان قوانین اولویت/تعارض؛ کلاینت فقط پیش‌نمایش
+- [ ] `PATCH /v1/customers/{id}` با `customValues` و اعتبارسنجی سمت سرور (کلیدهای ناشناخته ⇒ 422)
+- [ ] حذف فیلد سفارشی دارای مقدار ⇒ `409 FIELD_IN_USE` (یا soft-delete + active=false)
 - [ ] Rate limit روی login (مثلاً ۵ تلاش/دقیقه به‌ازای IP+username)
 - [ ] لاگ ساخت‌یافته + Sentry + پشتیبان‌گیری شبانهٔ DB
 - [ ] `DATA_PROVIDER=laravel` در محیط production فرانت

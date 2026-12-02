@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { useSimulation } from "@/lib/store/simulation";
+import { PlaybackPanel } from "@/components/map/PlaybackPanel";
 import { Card, CardHeader, Badge, Button, Tabs, Avatar, Spinner, DemoBadge, useToast } from "@/components/ui";
 import { cn, formatToman, formatJalali, toFaDigits, timeAgoFa } from "@/lib/format";
 import {
@@ -55,6 +56,7 @@ export default function VisitorProfilePage() {
   const tabs = [
     { key: "overview", label: "نمای کلی" },
     { key: "live", label: "موقعیت زنده" },
+    { key: "playback", label: "پخش مسیر GPS" },
     { key: "routes", label: "مسیرها", count: routes.length },
     { key: "visits", label: "ویزیت‌ها", count: visits.length },
     { key: "orders", label: "سفارشات", count: orders.length },
@@ -133,6 +135,12 @@ export default function VisitorProfilePage() {
         </div>
       )}
 
+      {tab === "playback" && (
+        <Card className="p-4">
+          <CardHeader title="بازپخش ردپای GPS امروز" subtitle="پخش/مکث/سرعت متغیر، نوار زمان، توقف‌های شناسایی‌شده و امتیاز قابلیت اطمینان داده" icon={Radio} />
+          <div className="mt-2"><PlaybackPanel visitorId={id} /></div>
+        </Card>
+      )}
       {tab === "live" && (
         <Card className="p-6 text-center">
           <Radio size={28} className="mx-auto text-rose-500" />

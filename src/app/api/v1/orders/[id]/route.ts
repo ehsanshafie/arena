@@ -9,8 +9,9 @@ export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{
   const o = ds.orders.find(o => o.id === id || o.code === id);
   if (!o) return notFound("سفارش");
   const items = o.items.map(it => ({ ...it, product: ds.products.find(p => p.id === it.productId) ?? null }));
+  const gifts = (o.gifts ?? []).map(g => ({ ...g, product: ds.products.find(p => p.id === g.productId) ?? null }));
   return ok({
-    ...o, items,
+    ...o, items, gifts,
     customer: ds.customers.find(c => c.id === o.customerId) ?? null,
     visitor: ds.users.find(u => u.id === o.visitorId) ?? null,
     visit: ds.visits.find(v => v.id === o.visitId) ?? null,

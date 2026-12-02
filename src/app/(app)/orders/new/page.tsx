@@ -1,16 +1,23 @@
 "use client";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
-  ArrowRight, Search, ShoppingCart, Trash2, Minus, Plus, Save, Send, UserRound, Building2, Package,
+  ArrowRight, Search, ShoppingCart, Trash2, Minus, Plus, Save, Send, Building2, Package,
+  Gift, BadgePercent, CreditCard, AlertCircle, Info, XCircle, ShieldCheck,
 } from "lucide-react";
-import { api } from "@/infrastructure/api/client";
+import { api, ApiError } from "@/infrastructure/api/client";
 import { Button, Card, Badge, Input, Select, Textarea, DemoBadge, useToast, EmptyState } from "@/components/ui";
 import { cn, formatToman, toFaDigits } from "@/lib/format";
-import type { Customer, Product, User } from "@/lib/types";
+import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
+import { outbox } from "@/lib/offline-outbox";
+import { useAuth } from "@/lib/store/auth";
+import {
+  ORDER_PAYMENT_METHOD_LABELS, type Customer, type Product, type User, type Promotion, type OrderPaymentMethod,
+} from "@/lib/types";
 
-interface CartLine { product: Product; qty: number; discountPct: number; }
+interface CartLine { product: Product; qty: number; discountPct: number }
+interface ManualGift { product: Product; qty: number; reason: string }
 
 const CATEGORY_TONE: Record<string, string> = {
   "سیم و کابل": "bg-amber-50 text-amber-700", "روشنایی": "bg-yellow-50 text-yellow-700",
@@ -19,17 +26,27 @@ const CATEGORY_TONE: Record<string, string> = {
   "محافظ و حفاظت": "bg-rose-50 text-rose-700", "آسانسور و پروژه‌ای": "bg-orange-50 text-orange-700", "لوله و حفاظ": "bg-lime-50 text-lime-700",
 };
 
+type PromotionRow = Promotion & { giftProductName?: string | null };
+
 function NewOrderInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const toast = useToast();
+  const { user } = useAuth();
   const [customerId, setCustomerId] = useState(searchParams.get("customer") ?? "");
   const [visitorId, setVisitorId] = useState("");
   const [visitId, setVisitId] = useState("");
   const [notes, setNotes] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>("transfer");
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [manualGifts, setManualGifts] = useState<ManualGift[]>([]);
+  const [giftProductId, setGiftProductId] = useState("");
+  const [giftQty, setGiftQty] = useState(1);
+  const [giftReason, setGiftReason] = useState("");
+  // Idempotency: one key per cart session — duplicate submits replay the same order
+  const clientRequestId = useRef(`req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
   const { data: products = [] } = useQuery({ queryKey: ["products-all"], queryFn: () => api.get<Product[]>("/products", { per_page: 50 }).then(r => r.data) });
   const { data: customers = [] } = useQuery({ queryKey: ["customers-lite"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
@@ -39,11 +56,13 @@ function NewOrderInner() {
     queryFn: () => api.get<Array<{ id: string; plannedAt: string; status: string }>>("/visits", { customer_id: customerId, per_page: 10 }).then(r => r.data),
     enabled: !!customerId,
   });
+  const { data: promotions = [] } = useQuery({ queryKey: ["promotions"], queryFn: () => api.get<PromotionRow[]>("/promotions").then(r => r.data), staleTime: 60_000 });
 
+  const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   const categories = useMemo(() => [...new Set(products.map(p => p.category))], [products]);
   const filteredProducts = useMemo(() => products.filter(p => {
     if (category && p.category !== category) return false;
-    if (q.trim() && !`${p.name} ${p.sku}`.includes(q.trim())) return false;
+    if (q.trim() && !`${p.name} ${p.sku} ${p.brand}`.includes(q.trim())) return false;
     return true;
   }), [products, category, q]);
 
@@ -56,25 +75,75 @@ function NewOrderInner() {
   const setDiscount = (id: string, discountPct: number) => setCart(c => c.map(l => l.product.id === id ? { ...l, discountPct: Math.min(50, Math.max(0, discountPct)) } : l));
   const removeLine = (id: string) => setCart(c => c.filter(l => l.product.id !== id));
 
+  // ── Totals (preview; server recomputes authoritative values at submit) ──
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
   const subtotal = cart.reduce((s, l) => s + l.qty * l.product.price, 0);
   const total = cart.reduce((s, l) => s + l.qty * l.product.price * (1 - l.discountPct / 100), 0);
   const discountSum = subtotal - total;
 
-  const submit = useMutation({
-    mutationFn: (asDraft: boolean) => api.post<{ id: string }>("/orders", {
-      customerId, visitorId, visitId: visitId || null, notes, asDraft,
-      items: cart.map(l => ({ productId: l.product.id, qty: l.qty, unitPrice: l.product.price, discountPct: l.discountPct })),
-    }),
-    onSuccess: (res, asDraft) => {
-      toast(asDraft ? "پیش‌نویس سفارش ذخیره شد" : "سفارش ثبت و برای تأیید ارسال شد", "success");
-      router.push(`/orders/${res.data.id}`);
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : "خطا در ثبت سفارش", "error"),
+  // ── Free-goods engine (preview) ──
+  const promoLines: PromoCartLine[] = useMemo(() => cart.map(l => ({
+    productId: l.product.id, category: l.product.category, brand: l.product.brand,
+    qty: l.qty, unitPrice: l.product.price * (1 - l.discountPct / 100),
+  })), [cart]);
+  const promoEval = useMemo(() => evaluatePromotions(promoLines, promotions, productById, new Date()), [promoLines, promotions, productById]);
+  const appliedPromoGifts = promoEval.applied.map(a => ({ productId: a.giftProductId, qty: a.giftQty, reason: "promotion" as const, promotionId: a.promotion.id, promotionName: a.promotion.name, unitPrice: productById.get(a.giftProductId)?.price ?? 0 }));
+  const manualGiftLines = manualGifts.map(g => ({ productId: g.product.id, qty: g.qty, reason: "manual" as const, promotionId: null, promotionName: null, manualReason: g.reason, unitPrice: g.product.price }));
+  const allGifts = [...appliedPromoGifts, ...manualGiftLines];
+  const giftValue = allGifts.reduce((s, g) => s + g.qty * g.unitPrice, 0);
+  const hintsToShow = promoEval.hints.filter(h => (h.remainingUnits ?? 0) > 0 || (h.remainingValue ?? 0) > 0).slice(0, 2);
+  const skippedToShow = promoEval.skipped.filter(s => s.reason === "expired" || s.reason === "conflict_gift").slice(0, 2);
+
+  // ── Credit check ──
+  const selectedCustomer = customers.find(c => c.id === customerId);
+  const creditAvailable = selectedCustomer ? selectedCustomer.creditLimit - selectedCustomer.outstandingBalance : null;
+  const creditExceeded = creditAvailable != null && total > creditAvailable;
+
+  const canManageDiscount = user?.role === "general_manager" || user?.role === "sales_supervisor";
+  const addManualGift = () => {
+    const p = productById.get(giftProductId);
+    if (!p) { toast("کالای هدیه را انتخاب کنید", "error"); return; }
+    if (!giftReason.trim()) { toast("ذکر دلیل هدیه دستی الزامی است", "error"); return; }
+    if (manualGifts.some(g => g.product.id === p.id)) { toast("این کالا قبلاً به‌عنوان هدیه اضافه شده است", "error"); return; }
+    setManualGifts(g => [...g, { product: p, qty: Math.max(1, giftQty), reason: giftReason.trim() }]);
+    setGiftProductId(""); setGiftQty(1); setGiftReason("");
+  };
+
+  const buildPayload = (asDraft: boolean) => ({
+    customerId, visitorId, visitId: visitId || null, notes, asDraft,
+    paymentMethod, clientRequestId: clientRequestId.current,
+    items: cart.map(l => ({ productId: l.product.id, qty: l.qty, unitPrice: l.product.price, discountPct: l.discountPct })),
+    gifts: allGifts.map(g => ({ ...g, promotionId: g.promotionId ?? null, promotionName: g.promotionName ?? null, manualReason: "manualReason" in g ? g.manualReason : null })),
   });
 
-  const selectedCustomer = customers.find(c => c.id === customerId);
+  const resetForNext = () => {
+    setCart([]); setNotes(""); setManualGifts([]); setVisitId("");
+    clientRequestId.current = `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  };
+
+  const submit = useMutation({
+    mutationFn: async (asDraft: boolean) => api.post<{ id: string }>("/orders", buildPayload(asDraft)),
+    onSuccess: (res, asDraft) => {
+      toast(asDraft ? "پیش‌نویس سفارش ذخیره شد" : "سفارش ثبت و برای تأیید ارسال شد", "success");
+      resetForNext();
+      router.push(`/orders/${res.data.id}`);
+    },
+    onError: (e, asDraft) => {
+      // Network-level failure (offline / server unreachable) → persist to outbox, never pretend it synced
+      const isNetwork = !(e instanceof ApiError) && (e instanceof TypeError || (e instanceof Error && /fetch|network|failed/i.test(e.message)));
+      if (isNetwork) {
+        outbox.add({ kind: "order.create", clientRequestId: clientRequestId.current, payload: buildPayload(asDraft) as unknown as Record<string, unknown> });
+        toast("اتصال برقرار نیست؛ سفارش به‌صورت محلی ذخیره شد و پس از وصل‌شدن ارسال می‌شود (بالای صفحه، چیپ همگام‌سازی)", "info");
+        resetForNext();
+        router.push("/orders");
+        return;
+      }
+      toast(e instanceof Error ? e.message : "خطا در ثبت سفارش", "error");
+    },
+  });
+
   const valid = customerId && visitorId && cart.length > 0;
+  const nameOf = (id?: string | null) => (id ? productById.get(id)?.name ?? id : "—");
 
   return (
     <div className="space-y-4">
@@ -92,7 +161,7 @@ function NewOrderInner() {
           <div className="border-b border-slate-100 p-3">
             <div className="relative">
               <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <Input value={q} onChange={e => setQ(e.target.value)} placeholder="جستجوی محصول با نام یا کد کالا..." className="h-10 pr-9 text-[12px]" aria-label="جستجوی محصول" />
+              <Input value={q} onChange={e => setQ(e.target.value)} placeholder="جستجو با نام، کد کالا یا برند…" className="h-10 pr-9 text-[12px]" aria-label="جستجوی محصول" />
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
               <button onClick={() => setCategory("")} className={cn("rounded-full border px-2.5 py-1 text-[10px] font-bold transition-colors", !category ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 text-slate-500")}>همه ({toFaDigits(products.length)})</button>
@@ -106,7 +175,7 @@ function NewOrderInner() {
                 <div className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-lg", CATEGORY_TONE[p.category] ?? "bg-slate-100 text-slate-500")}><Package size={20} /></div>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[10.5px] font-bold leading-5 text-slate-700" title={p.name}>{p.name}</span>
-                  <span className="block text-[8.5px] text-slate-400 font-num">{p.sku} · موجودی: {toFaDigits(p.stock)}</span>
+                  <span className="block text-[8.5px] text-slate-400 font-num">{p.sku} · {p.brand} · موجودی: {toFaDigits(p.stock)}</span>
                   <span className="mt-0.5 block text-[11px] font-extrabold text-brand-800 font-num">{formatToman(p.price)}</span>
                 </span>
                 <Plus size={16} className="shrink-0 text-slate-300 transition-colors group-hover:text-brand-600" />
@@ -118,6 +187,7 @@ function NewOrderInner() {
 
         {/* ── Cart & checkout ── */}
         <Card className="flex flex-col xl:col-span-2">
+          {/* Customer / visitor / credit */}
           <div className="border-b border-slate-100 p-3">
             <div className="grid gap-2">
               <div>
@@ -126,7 +196,16 @@ function NewOrderInner() {
                   <option value="">انتخاب مشتری…</option>
                   {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </Select>
-                {selectedCustomer && <p className="mt-1 flex items-center gap-1 text-[9px] text-slate-400"><Building2 size={9} />{selectedCustomer.category} · مانده‌حساب: <b className="font-num">{selectedCustomer.outstandingBalance > 0 ? formatToman(selectedCustomer.outstandingBalance, true) : "تسویه"}</b></p>}
+                {selectedCustomer && (
+                  <div className="mt-1.5 rounded-lg border border-slate-100 bg-slate-50/60 p-2 text-[9px] leading-5 text-slate-500">
+                    <p className="flex items-center justify-between"><span className="flex items-center gap-1"><Building2 size={9} />{selectedCustomer.category}</span><span className="font-num">حد اعتبار: {formatToman(selectedCustomer.creditLimit, true)}</span></p>
+                    <p className="flex items-center justify-between"><span>مانده بدهی</span><span className="font-num font-bold text-slate-700">{selectedCustomer.outstandingBalance > 0 ? formatToman(selectedCustomer.outstandingBalance, true) : "تسویه"}</span></p>
+                    <p className="flex items-center justify-between"><span>اعتبار قابل‌استفاده</span><span className={cn("font-num font-extrabold", (creditAvailable ?? 0) < 0 ? "text-rose-600" : "text-emerald-700")}>{formatToman(Math.max(0, creditAvailable ?? 0), true)}</span></p>
+                  </div>
+                )}
+                {creditExceeded && (
+                  <p role="alert" className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 p-2 text-[9px] font-bold leading-5 text-rose-700"><AlertCircle size={13} className="mt-0.5 shrink-0" />مبلغ سفارش از اعتبار قابل‌استفاده بیشتر است؛ این سفارش فقط با تأیید سرپرست/مدیر قابل پردازش است و نباید بدون تأیید پرداخت شود.</p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -140,9 +219,21 @@ function NewOrderInner() {
                   <label className="mb-1 block text-[10px] font-bold text-slate-500">مرتبط با ویزیت</label>
                   <Select value={visitId} onChange={e => setVisitId(e.target.value)} disabled={!customerId}>
                     <option value="">بدون ویزیت</option>
-                    {openVisits.map(v => <option key={v.id} value={v.id}>{new Date(v.plannedAt).toLocaleDateString("fa-IR")} — {v.status === "completed" ? "تکمیل‌شده" : "برنامه‌ریزی‌شده"}</option>)}
+                    {openVisits.map(v => <option key={v.id} value={v.id}>{new Date(v.plannedAt).toLocaleDateString("fa-IR")}</option>)}
                   </Select>
                 </div>
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[10px] font-bold text-slate-500"><CreditCard size={11} />شیوهٔ پرداخت</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(Object.entries(ORDER_PAYMENT_METHOD_LABELS) as [OrderPaymentMethod, string][]).map(([k, v]) => (
+                    <button key={k} onClick={() => setPaymentMethod(k)} aria-pressed={paymentMethod === k}
+                      className={cn("rounded-full border px-2.5 py-1 text-[9.5px] font-bold transition-colors", paymentMethod === k ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 text-slate-500 hover:border-brand-300")}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                {paymentMethod === "credit" && <p className="mt-1 text-[8.5px] text-amber-600">نسیه ثبت می‌شود؛ سقف اعتبار و دیرکرد توسط مالی بررسی می‌شود.</p>}
               </div>
             </div>
           </div>
@@ -150,7 +241,7 @@ function NewOrderInner() {
           {/* Cart lines */}
           <div className="flex-1 overflow-y-auto p-3">
             {cart.length === 0 ? (
-              <div className="grid h-full min-h-40 place-items-center"><EmptyState title="سبد سفارش خالی است" description="روی محصولات سمت راست کلیک کنید تا به سبد اضافه شوند." icon={ShoppingCart} /></div>
+              <div className="grid h-full min-h-32 place-items-center"><EmptyState title="سبد سفارش خالی است" description="روی محصولات سمت راست بزنید." icon={ShoppingCart} /></div>
             ) : (
               <ul className="space-y-2">
                 {cart.map(l => (
@@ -178,6 +269,50 @@ function NewOrderInner() {
                 ))}
               </ul>
             )}
+
+            {/* ── Promotions & free goods ── */}
+            {(promoEval.applied.length > 0 || hintsToShow.length > 0 || allGifts.length > 0) && (
+              <div className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
+                <p className="flex items-center gap-1.5 text-[10px] font-extrabold text-amber-800"><Gift size={13} />هدایا و پروموشن‌ها <span className="text-[8px] font-bold text-amber-600">(جدا از مبالغ پرداختی)</span></p>
+                {promoEval.applied.map(a => (
+                  <div key={a.promotion.id} className="flex items-center justify-between gap-2 rounded-lg border border-amber-100 bg-white px-2 py-1.5">
+                    <span className="min-w-0">
+                      <span className="block text-[9px] font-bold text-slate-600">{a.promotion.name}</span>
+                      <span className="mt-0.5 flex items-center gap-1 text-[8.5px] font-bold text-amber-700"><Gift size={10} />{toFaDigits(a.giftQty)} × {nameOf(a.giftProductId)}</span>
+                    </span>
+                    <Badge tone="green">اعمال شد</Badge>
+                  </div>
+                ))}
+                {hintsToShow.map(h => (
+                  <p key={h.promotion.id} className="flex items-start gap-1 text-[8.5px] leading-4 text-slate-500"><BadgePercent size={11} className="mt-0.5 shrink-0 text-slate-400" />تا هدیه «{nameOf(h.promotion.giftProductId)}»: {h.remainingUnits != null ? `${toFaDigits(h.remainingUnits)} واحد دیگر از سبد لازم است` : h.remainingValue != null ? `${formatToman(h.remainingValue, true)} دیگر خرید روشنایی لازم است` : ""}</p>
+                ))}
+                {skippedToShow.map(s => (
+                  <p key={s.promotion.id} className="flex items-start gap-1 text-[8px] leading-4 text-slate-400"><XCircle size={10} className="mt-0.5 shrink-0" />«{s.promotion.name}» اعمال نشد — {s.reason === "expired" ? "پروموشن منقضی شده است" : "کالای هدیه قبلاً از طریق پروموشن اولویت‌دار اعطا شده"}</p>
+                ))}
+                {/* Manual gifts (manager roles only) */}
+                {canManageDiscount ? (
+                  <div className="border-t border-amber-100 pt-2">
+                    {manualGifts.map(g => (
+                      <div key={g.product.id} className="mb-1 flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-white px-2 py-1">
+                        <span className="text-[8.5px] text-slate-600"><b className="text-emerald-700">هدیه دستی:</b> {toFaDigits(g.qty)} × {g.product.name} <span className="text-slate-400">— {g.reason}</span></span>
+                        <button onClick={() => setManualGifts(gs => gs.filter(x => x.product.id !== g.product.id))} className="text-slate-300 hover:text-rose-500" aria-label="حذف هدیه دستی"><Trash2 size={12} /></button>
+                      </div>
+                    ))}
+                    <div className="mt-1 grid grid-cols-[1fr_auto_auto] gap-1.5">
+                      <Select value={giftProductId} onChange={e => setGiftProductId(e.target.value)} className="h-8 text-[10px]" aria-label="کالای هدیه دستی">
+                        <option value="">+ هدیه دستی (با ثبت دلیل)…</option>
+                        {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </Select>
+                      <Input type="number" min={1} value={giftQty} onChange={e => setGiftQty(Number(e.target.value))} className="h-8 w-14 text-center font-num" aria-label="تعداد هدیه" />
+                      <Button size="sm" variant="secondary" className="h-8" onClick={addManualGift}>افزودن</Button>
+                    </div>
+                    {giftProductId && <Input value={giftReason} onChange={e => setGiftReason(e.target.value)} placeholder="دلیل هدیه دستی (الزامی — در پرونده ثبت می‌شود)" className="mt-1.5 h-8 text-[10px]" aria-label="دلیل هدیه دستی" />}
+                  </div>
+                ) : (
+                  <p className="flex items-center gap-1 border-t border-amber-100 pt-1.5 text-[8px] text-slate-400"><ShieldCheck size={10} />هدیه دستی فقط با دسترسی سرپرست/مدیر عامل و ثبت دلیل ممکن است.</p>
+                )}
+              </div>
+            )}
             <Textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="یادداشت سفارش (اختیاری)…" className="mt-2" aria-label="یادداشت سفارش" />
           </div>
 
@@ -186,9 +321,10 @@ function NewOrderInner() {
             <div className="space-y-1 text-[10.5px] text-slate-500">
               <div className="flex justify-between"><span>جمع اقلام ({toFaDigits(cartCount)} عدد)</span><span className="font-num">{formatToman(subtotal)}</span></div>
               <div className="flex justify-between"><span>تخفیف</span><span className="font-num text-rose-600">-{formatToman(discountSum)}</span></div>
+              {allGifts.length > 0 && <div className="flex justify-between"><span className="flex items-center gap-1 text-amber-700"><Gift size={11} />هدایا ({toFaDigits(allGifts.reduce((s, g) => s + g.qty, 0))} قلم) — ارزش معادل</span><span className="font-num text-amber-700">{formatToman(giftValue, true)}</span></div>}
               <div className="flex justify-between border-t border-slate-100 pt-1.5 text-[13px] font-extrabold text-slate-800"><span>مبلغ قابل پرداخت</span><span className="font-num text-brand-800">{formatToman(total)}</span></div>
             </div>
-            <p className="mt-1 text-[8.5px] text-slate-400">قیمت و موجودی کالاها نمایشی (DEMO) هستند.</p>
+            <p className="mt-1 flex items-center gap-1 text-[8px] text-slate-400"><Info size={9} />مبالغ نمایشی؛ قیمت و ارزش هدایا در ثبت نهایی توسط سرور از مأخذ کالا بازمحاسبه می‌شود.</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Button variant="secondary" disabled={!valid || submit.isPending} onClick={() => submit.mutate(true)}><Save size={14} />ذخیره پیش‌نویس</Button>
               <Button disabled={!valid || submit.isPending} onClick={() => submit.mutate(false)} className="bg-brand-700 hover:bg-brand-800"><Send size={14} />ثبت و ارسال برای تأیید</Button>

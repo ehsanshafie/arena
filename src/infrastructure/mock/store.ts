@@ -7,7 +7,7 @@ import type { DemoDataset } from "@/lib/types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "demo-store.json");
-const SEED_VERSION = 1;
+const SEED_VERSION = 2;
 
 class DemoStore {
   private dataset: DemoDataset | null = null;

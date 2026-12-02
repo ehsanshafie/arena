@@ -9,6 +9,7 @@ import { useSimulation } from "@/lib/store/simulation";
 import { formatJalali, toFaDigits } from "@/lib/format";
 import { api } from "@/infrastructure/api/client";
 import { Avatar, Badge } from "@/components/ui";
+import { SyncChip } from "./SyncChip";
 import { timeAgoFa } from "@/lib/format";
 import type { AppNotification } from "@/lib/types";
 
@@ -80,6 +81,8 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
         <Radio size={13} className={simStatus === "running" ? "animate-pulse" : ""} />
         {simStatus === "running" ? "شبیه‌سازی زنده فعال" : simStatus === "paused" ? "شبیه‌سازی متوقف" : "شبیه‌ساز آماده"}
       </Link>
+
+      <SyncChip />
 
       {/* Global search trigger */}
       <button onClick={onOpenSearch} aria-label="جستجوی سراسری"

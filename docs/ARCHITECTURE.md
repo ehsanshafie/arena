@@ -46,6 +46,23 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 - ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش: `general_manager`، `sales_supervisor`، `operations_manager`.
 - **هشدار امنیتی:** کنترل فعلی سمت کلاینت است و صرفاً UX را شکل می‌دهد؛ در تولید باید در Laravel با **Policy + Gate** اعمال شود و نقش‌ها داخل توکن Sanctum/Claims حمل شوند.
 
+### 5.5) موتور هدایا و پروموشن‌ها
+- منطق خالص در `src/lib/promotions.ts`: `evaluatePromotions(lines, promos, products, now)` — بدون وابستگی به UI.
+- قوانین: اولویت (`priority` نزولی سپس `id`)، مصرف تعداد محرک توسط پروموشن اولویت‌دار، یک‌بار اعطای هر کالای هدیه (`conflict_gift`)، رد صریح منقضی/غیرفعال، محاسبهٔ «مانده تا واجد شرایط شدن» (`hints`).
+- فرانت فقط **پیش‌نمایش** می‌دهد؛ `POST /orders` ارزش هدایا را در سرور از مأخذ کالا بازمحاسبه می‌کند. ایدمپوتنسی ثبت با `clientRequestId`.
+
+### 5.6) فیلدهای سفارشی مشتری (بدون تغییر اسکیما)
+- تعریف‌ها (`customerFieldGroups`/`customerFieldDefinitions`) داده‌اند: برچسب، کلید پایدار، نوع (۲۲ نوع)، گزینه‌ها، اجباری/فعال، ترتیب، قابلیت جستجو/گزارش.
+- مقادیر روی خود مشتری: `customer.customValues = { key: value }`؛ `src/lib/field-defs.ts` Coercion + اعتبارسنجی مشترک کلاینت/سرور؛ حذف فیلد دارای مقدار `409 FIELD_IN_USE` (به‌جای حذف: غیرفعال‌سازی).
+
+### 5.7) هوش موقعیت (GPS intelligence)
+- `src/lib/geo-intel.ts` (خالص، تست‌شده): `detectStops` (پنجرهٔ غلتان حول مرکز تجمعی؛ حداقل نمونه/مدت/شعاع قابل تنظیم؛ سطح اطمینان از دقت و تعداد نمونه) و `locationQuality` (شکاف >۱۰ دقیقه، پرش غیرممکن >۶۰ m/s، timestamp تکراری، در دسترس نبودن دقت ⇒ نمرهٔ ۰–۱۰۰ و سطح high/medium/low/insufficient).
+- بازپخش در تب «پخش مسیر GPS» (`PlaybackPanel`): پخش/مکث/سرعت ۱–۳۰x، نوار زمان جلالی، نشانگر حرکت روی نقشه، توقف‌های تطبیق‌شده با نزدیک‌ترین مشتری (≤۱۵۰ متر) — همراه با برچسب «توقف الزاماً ویزیت نیست».
+
+### 5.8) حالت آفلاین — الگوی Outbox
+- `src/lib/offline-outbox.ts`: صف محلی (localStorage) با وضعیت‌های صریح `pending|syncing|failed` + `clientRequestId` برای ایدمپوتنسی؛ `flushOutbox()` با رویداد `window.online` و دکمهٔ «تلاش مجدد» در چیپ بالای صفحه (`SyncChip`) اجرا می‌شود.
+- سفارش بدون اتصال هرگز به‌عنوان «ثبت‌شده» نمایش داده نمی‌شود: توست زرد صریح + چیپ همگام‌سازی + حذف از فرم برای ادامهٔ کار.
+
 ### 6) تاریخ و اعداد
 - تقویم **جلالی** برای نمایش (`jalaali-js` + `formatJalali`)، ارقام فارسی (`toFaDigits`) فقط در رندر؛ در API/ذخیره‌سازی همیشه ASCII/ISO.
 - اعداد بزرگ: قالب ریالی فشرده (`formatRialCompact`) با عنوان «ریال».

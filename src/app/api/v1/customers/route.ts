@@ -52,6 +52,8 @@ export const POST = withErrors(async (req: NextRequest) => {
       address: d.address, lat: d.lat ?? null, lng: d.lng ?? null,
       territoryId: d.territoryId ?? null, assignedVisitorId: d.assignedVisitorId ?? null,
       tags: d.tags, status: d.status, outstandingBalance: 0,
+      creditLimit: 500_000_000, // سقف پیش‌فرض برای مشتری جدید — قابل تنظیم توسط مالی
+      customValues: {},
       createdAt: new Date().toISOString(), createdBy: d.assignedVisitorId ?? "user-gm-01",
       notes: [], totalPurchases: 0, lastVisitAt: null, nextVisitAt: null,
     };

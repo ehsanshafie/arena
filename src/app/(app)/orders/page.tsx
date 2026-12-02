@@ -59,7 +59,7 @@ function OrdersPageInner() {
     { id: "customer", header: "مشتری", cell: ({ row }) => <Link href={`/customers/${row.original.customerId}`} className="text-[11px] font-semibold text-slate-700 hover:text-brand-700">{customerName.get(row.original.customerId)}</Link> },
     { id: "visitor", header: "ویزیتور", cell: ({ row }) => <span className="text-[11px] text-slate-600">{visitorName.get(row.original.visitorId)}</span> },
     { accessorKey: "total", header: ({ column }) => <SortableHeader label="مبلغ کل" column={column} />,
-      cell: ({ row }) => <span className="font-num text-[11px] font-extrabold text-slate-800">{formatToman(row.original.total, true)}</span> },
+      cell: ({ row }) => <span className="flex items-center gap-1.5 font-num text-[11px] font-extrabold text-slate-800">{formatToman(row.original.total, true)}{(row.original.gifts?.length ?? 0) > 0 && <span title={`${row.original.gifts!.length} قلم هدیه`} className="rounded-md bg-amber-100 px-1 py-0.5 text-[9px]">هدیه ×{toFaDigits(row.original.gifts!.length)}</span>}</span> },
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "pending_approval" ? "amber" : row.original.status === "rejected" || row.original.status === "cancelled" ? "rose" : row.original.status === "completed" || row.original.status === "approved" ? "green" : "sky"}>{ORDER_STATUS_LABELS[row.original.status]}</Badge> },
     ...(canApprove ? [{
       id: "quickApprove", header: "تأیید سریع",

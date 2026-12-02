@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
+import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { mergeCustomValues, validateCustomValues } from "@/lib/field-defs";
 
 export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
@@ -32,16 +33,36 @@ const patchSchema = z.object({
   status: z.enum(["active","inactive","prospect"]).optional(),
   tags: z.array(z.string()).optional(),
   addNote: z.string().optional(),
+  // admin-defined custom field values, keyed by definition key
+  customValues: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()])).optional(),
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
+  const d = parsed.data;
+
+  // Pre-validate custom values (needs read access before mutate)
+  let mergedCustom: Record<string, import("@/lib/types").CustomFieldValue> | undefined;
+  if (d.customValues) {
+    const ds = demoStore.data;
+    const existing = ds.customers.find(c => c.id === id);
+    if (!existing) return notFound("مشتری");
+    const defs = ds.customerFieldDefinitions;
+    const unknown = Object.keys(d.customValues).filter(k => !defs.some(f => f.key === k && f.active));
+    if (unknown.length) return fail(422, "UNKNOWN_FIELDS", `فیلد(های) ناشناخته یا غیرفعال: ${unknown.join("، ")}`);
+    const merged = mergeCustomValues(defs, existing.customValues ?? {}, d.customValues);
+    const errors = validateCustomValues(defs.filter(f => Object.keys(d.customValues!).includes(f.key)), merged);
+    if (errors.length) return fail(422, "FIELD_VALIDATION", errors[0].message, errors);
+    mergedCustom = merged;
+  }
+
   const updated = demoStore.mutate(ds => {
     const c = ds.customers.find(c => c.id === id);
     if (!c) return null;
-    const { addNote, ...rest } = parsed.data;
+    const { addNote, customValues: _cv, ...rest } = d;
     Object.assign(c, rest);
+    if (mergedCustom) c.customValues = mergedCustom;
     if (addNote) c.notes.push(`${new Date().toLocaleDateString("fa-IR")}: ${addNote}`);
     return c;
   });

@@ -4,11 +4,15 @@ import { mulberry32 } from "@/lib/format";
 import type {
   DemoDataset, User, Territory, Customer, Product, Visit, Order, SalesRoute, Task,
   Attendance, AppNotification, ActivityEvent, LocationRecord, VisitStatus, OrderStatus, TaskPriority,
+  CustomFieldValue,
 } from "@/lib/types";
+import { haversineM } from "@/infrastructure/maps/geo";
 import {
   ISFAHAN_DISTRICTS, TERRITORY_DEFS, FIRST_NAMES, LAST_NAMES, SHOP_PREFIXES, SHOP_SUFFIXES,
   CUSTOMER_CATEGORIES, PRODUCT_DEFS, VISIT_PURPOSES, VISIT_RESULTS, TASK_TITLES, NOTIF_DEFS, HQ,
+  brandFor, CUSTOMER_FIELD_GROUPS, CUSTOMER_FIELD_DEFINITIONS, PROMOTIONS, BRAND_POOL,
 } from "./reference-data";
+const BRAND_POOL_SAFE = BRAND_POOL;
 
 const SEED = 20261202;
 const pick = <T,>(rnd: () => number, arr: T[]): T => arr[Math.floor(rnd() * arr.length)];
@@ -127,12 +131,30 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       tags: rnd() < 0.35 ? [pick(rnd, ["خوش‌حساب", "پروژه‌ای", "عمده", "جدید", "وفادار", "نیازمند پیگیری"])] : [],
       status: rnd() < 0.08 ? "prospect" : rnd() < 0.06 ? "inactive" : "active",
       outstandingBalance: rnd() < 0.28 ? Math.floor(rnd() * 900) * 100000 : 0,
+      creditLimit: Math.floor(rnd() * 46 + 8) * 100_000_000,
       createdAt: iso(daysAgo(now, createdDaysAgo, 9 + Math.floor(rnd() * 8), Math.floor(rnd() * 60))),
       createdBy: visitor.id,
       notes: rnd() < 0.3 ? ["مشتری علاقه‌مند به محصولات سیماران است."] : [],
       totalPurchases: 0, // filled after orders
       lastVisitAt: null,
       nextVisitAt: null,
+      customValues: ((): Record<string, CustomFieldValue> => {
+        if (rnd() < 0.55) return {}; // not every customer is fully profiled — progressive collection
+        const pickN = <T,>(arr: T[], n: number) => { const c = [...arr]; const out: T[] = []; while (out.length < n && c.length) out.push(c.splice(Math.floor(rnd() * c.length), 1)[0]); return out; };
+        const brands = [...new Set(Object.values(BRAND_POOL_SAFE).flat())];
+        const cv: Record<string, CustomFieldValue> = {
+          storeCategories: pickN(CUSTOMER_CATEGORIES, 2 + Math.floor(rnd() * 3)),
+          brandsHandled: pickN(brands, 3 + Math.floor(rnd() * 4)),
+          keyBrands: pickN(brands, 1 + Math.floor(rnd() * 2)),
+          brandShareEstimate: 20 + Math.floor(rnd() * 50),
+          purchaseFrequency: pick(rnd, ["weekly", "biweekly", "monthly", "quarterly", "project"]),
+          monthlyDemand: Math.floor(rnd() * 480 + 20) * 10,
+          customerSegment: pick(rnd, ["residential", "building", "projects", "industrial", "retail"]),
+          seasonalDemand: pick(rnd, ["spring", "summer", "autumn", "winter", "none"]),
+          relationshipRating: 2 + Math.floor(rnd() * 4),
+        };
+        return cv;
+      })(),
     });
   }
 
@@ -140,6 +162,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
   const products: Product[] = PRODUCT_DEFS.map((p, i) => ({
     id: `prod-${pad(i + 1)}`,
     sku: `CH-${pad(Math.floor(i / 6) + 1)}${pad((i % 6) + 1)}-${100 + i}`,
+    brand: brandFor(p.category, i),
     ...p,
   }));
 
@@ -220,6 +243,9 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       id: `order-${pad(orderSeq, 4)}`, code: `CH-${pad(10000 + orderSeq, 5)}`,
       customerId, visitorId, visitId, items, total: Math.round(total), status: st,
       notes: "", createdAt: iso(created),
+      gifts: [],
+      paymentMethod: pick(rnd, ["cash", "card", "transfer", "credit", "transfer", "card"] as const),
+      clientRequestId: null,
       approvedAt: st === "approved" || st === "completed" ? iso(new Date(created.getTime() + 3600_000)) : null,
       rejectedReason: null,
     };
@@ -342,23 +368,74 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
 
   // ─── Historical location records (~150) ───
   const locations: LocationRecord[] = [];
+  const bearingDeg = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+    const toRad = (d: number) => (d * Math.PI) / 180, toDeg = (r: number) => (r * 180) / Math.PI;
+    const dLng = toRad(b.lng - a.lng);
+    const y = Math.sin(dLng) * Math.cos(toRad(b.lat));
+    const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(dLng);
+    return Math.round((toDeg(Math.atan2(y, x)) + 360) % 360);
+  };
   for (const v of visitors) {
-    const lat0 = HQ.lat + (rnd() - 0.5) * 0.01, lng0 = HQ.lng + (rnd() - 0.5) * 0.01;
-    for (let k = 0; k < 12; k++) {
-      const angle = (k / 12) * Math.PI * 1.7 - 0.4;
-      locations.push({
-        visitorId: v.id,
-        ts: iso(new Date(now.getTime() - (4 * 3600 + k * 420) * 1000)),
-        lat: +(lat0 + Math.sin(angle) * 0.028 + (rnd() - 0.5) * 0.006).toFixed(6),
-        lng: +(lng0 + Math.cos(angle) * 0.038 + (rnd() - 0.5) * 0.006).toFixed(6),
-        speed: Math.round(rnd() * 42), heading: Math.round(rnd() * 359),
-      });
+    // Anchors: depot → today's route stops with coordinates (fallback: 4 assigned customers)
+    const myRoute = routes.find(r => r.visitorId === v.id);
+    const anchors: Array<{ lat: number; lng: number }> = [{ lat: HQ.lat, lng: HQ.lng }];
+    if (myRoute) {
+      for (const s of myRoute.stops) {
+        const c = customers.find(c => c.id === s.customerId);
+        if (c?.lat != null && c?.lng != null) anchors.push({ lat: c.lat, lng: c.lng });
+      }
+    } else {
+      const myCustomers = customers.filter(c => c.assignedVisitorId === v.id && c.lat != null).slice(0, 4);
+      for (const c of myCustomers) anchors.push({ lat: c.lat!, lng: c.lng! });
+    }
+    // Walk the day starting ~07:45 local; GPS every ~1–2 min, dwell stops at customers
+    let t = new Date(now); t.setHours(7, 45, Math.floor(rnd() * 60), 0);
+    for (let a = 0; a < anchors.length - 1; a++) {
+      const from = anchors[a], to = anchors[a + 1];
+      const distM = haversineM([from.lng, from.lat], [to.lng, to.lat]);
+      const avgMps = (19 + rnd() * 9) / 3.6; // 19–28 km/h urban
+      const segSec = distM / avgMps;
+      const bearing = bearingDeg(from, to);
+      const steps = Math.min(9, Math.max(4, Math.floor(segSec / 100)));
+      for (let sIdx = 1; sIdx <= steps; sIdx++) {
+        const f = sIdx / steps;
+        const jitter = () => (rnd() - 0.5) * 0.0011; // ~60 m corridor noise
+        locations.push({
+          visitorId: v.id,
+          ts: iso(new Date(t.getTime() + (segSec * f) * 1000)),
+          lat: +(from.lat + (to.lat - from.lat) * f + jitter()).toFixed(6),
+          lng: +(from.lng + (to.lng - from.lng) * f + jitter()).toFixed(6),
+          speed: Math.round((avgMps * (0.7 + rnd() * 0.7)) * 10) / 10,
+          heading: (bearing + Math.round((rnd() - 0.5) * 25) + 360) % 360,
+          accuracyMeters: Math.round(8 + rnd() * 32),
+          source: "gps",
+        });
+      }
+      t = new Date(t.getTime() + segSec * 1000);
+      // Dwell at the stop: 5–9 samples within ~12 m over 6–19 minutes
+      const dwellSec = (6 + rnd() * 13) * 60;
+      const dwellPts = 5 + Math.floor(rnd() * 4);
+      for (let d = 1; d <= dwellPts; d++) {
+        locations.push({
+          visitorId: v.id,
+          ts: iso(new Date(t.getTime() + (dwellSec * d / dwellPts) * 1000)),
+          lat: +(to.lat + (rnd() - 0.5) * 0.00022).toFixed(6),
+          lng: +(to.lng + (rnd() - 0.5) * 0.00022).toFixed(6),
+          speed: 0, heading: bearing,
+          accuracyMeters: Math.round(4 + rnd() * 11),
+          source: "gps",
+        });
+      }
+      t = new Date(t.getTime() + dwellSec * 1000);
     }
   }
 
   return {
     users, territories, customers, products, visits, orders, routes, tasks,
     attendance, notifications, activities, locations,
-    seedVersion: 1, generatedAt: iso(now),
+    customerFieldGroups: CUSTOMER_FIELD_GROUPS,
+    customerFieldDefinitions: CUSTOMER_FIELD_DEFINITIONS,
+    promotions: PROMOTIONS,
+    seedVersion: 2, generatedAt: iso(now),
   };
 }

@@ -60,7 +60,7 @@
 | GET | `/customers` | لیست. فیلترها: `territory_id`، `visitor_id`، `category`، `status(active|inactive|prospect)`، `has_location(1|0)`؛ جستجو: `name,contactPerson,address,category` (+تطبیق تلفن) |
 | POST | `/customers` | ایجاد با **کشف شمارهٔ تکراری**: `409 DUPLICATE_PHONE` مگر `bypassDuplicateCheck:true`. بدنه: `{ name, category, contactPerson, phones:[/^0\d{9,10}$/] (≥1), address, lat?/lng?, territoryId?, assignedVisitorId?, tags[], status? }` |
 | GET | `/customers/{id}` | جزئیات + `assignedVisitor`، `territory`، `visits`، `orders`، `tasks` |
-| PATCH | `/customers/{id}` | ویرایش فیلدها؛ `addNote: string` یادداشتی با تاریخ شمسی اضافه می‌کند |
+| PATCH | `/customers/{id}` | ویرایش فیلدها؛ `addNote: string` یادداشتی با تاریخ شمسی اضافه می‌کند؛ `customValues: object` مقادیر فیلدهای سفارشی را merge می‌کند (کلیدهای ناشناخته `422 UNKNOWN_FIELDS`، خطای نوع/گزینه `422 FIELD_VALIDATION`) |
 
 ## ۵) بازدیدها (`/visits`)
 
@@ -76,7 +76,10 @@
 | متد | مسیر | توضیح |
 |---|---|---|
 | GET | `/orders` | لیست. فیلترها: `status(draft|pending_approval|approved|rejected|delivered|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
-| POST | `/orders` | ثبت (توسط ویزیتور). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice? }] (≥1), notes?, asDraft? }` → `201`. بدون موجودی سمت سرور بررسی نمی‌شود (`warn: OUT_OF_STOCK` در اقلام ناموجود علامت می‌خورد) |
+| POST | `/orders` | ثبت (توسط ویزیتور). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice?, discountPct? }] (≥1), notes?, asDraft?, gifts?, paymentMethod?, clientRequestId? }` → `201` (یا `200` با همان سفارش در صورت تکرار `clientRequestId`).
+**هدایا (`gifts`)**: `[{ productId, qty, reason: "promotion"|"manual", promotionId?, promotionName?, manualReason? }]`. ارزش هر هدیه **در سرور** از مأخذ کالا (`products.price`) بازمحاسبه و در `totalValue` ذخیره می‌شود؛ مقدار ارسالی کلاینت هرگز مبنا قرار نمی‌گیرد. هدیه دستی بدون `manualReason` رد می‌شود (`422 MANUAL_GIFT_REASON_REQUIRED`).
+**روش‌های پرداخت**: `cash|card|transfer|cheque|credit|other` → در `ORDER_PAYMENT_METHOD_LABELS`.
+**ایدمپوتنسی**: `clientRequestId` تکراری ⇒ سرور همان سفارش موجود را با `200` برمی‌گرداند و سفارش دوم ساخته نمی‌شود. |
 | GET | `/orders/{id}` | جزئیات + اقلام و مشتری/ویزیتور |
 | PATCH | `/orders/{id}` | ویرایش پیش‌نویس/یادداشت |
 | POST | `/orders/{id}/approve` | تأیید مدیر/سرپرست (`{ note? }`) → وضعیت `approved` |
@@ -139,11 +142,32 @@
 | GET | `/reports/visitors` | عملکرد هر ویزیتور: `visits, completed, missed, conversionRate, orders, sales, avgOrderValue, distanceKm, workingHours` |
 | GET | `/reports/territories` | عملکرد هر قلمرو: `customers, coveragePct, orders, sales, visits, visitCompletionRate` |
 
-## ۱۴) مدیریت دمو
+## ۱۴) فیلدهای سفارشی مشتری و پروموشن‌ها
+
+### فیلدها — `/custom-fields`
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| POST | `/demo/reset` | بازتولید قطعی (deterministic seed) — همهٔ تغییرات کاربر و شبیه‌سازی پاک می‌شود |
+| GET | `/custom-fields` | `{ groups: CustomFieldGroup[], fields: CustomFieldDefinition[] }` |
+| POST | `/custom-fields` | ایجاد تعریف: `{ groupId, key (^[a-zA-Z][a-zA-Z0-9_]{1,40}$), label, type, options?, required?, placeholder?, description?, appliesTo? }` — ۲۲ نوع (`text…file`). نوع انتخابی بدون `options` ⇒ `422 OPTIONS_REQUIRED` |
+| PATCH | `/custom-fields/{id}` | ویرایش `label/description/placeholder/required/active/options/displayOrder/searchable/reportable/appliesTo/groupId` (کلید `key` غیرقابل تغییر) |
+| DELETE | `/custom-fields/{id}` | حذف **فقط اگر هیچ مشتری‌ای برای این کلید مقدار نداشته باشد**؛ در غیر این صورت `409 FIELD_IN_USE` (به‌جای آن غیرفعالش کنید) |
+
+مقادیر فیلدها روی همان ریسورس مشتری‌اند: `customer.customValues = { [definitionKey]: value }`. اعتبارسنجی سمت سرور در `PATCH /customers/{id}` انجام می‌شود. تعریف فیلدها هرگز به «ستون» دیتابیس تبدیل نمی‌شود.
+
+### پروموشن‌ها — `/promotions`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| GET | `/promotions` | فهرست پروموشن‌های تعریف‌شده (read-only در دمو). هر آیتم: `{ id, name, description, kind, priority, active, startsAt, endsAt, productId?, category?, brand?, buyQty?, minValue?, giftProductId, giftQty, giftProductName }` |
+
+موتور اعمال (فرانت برای پیش‌نمایش؛ سرور مبالغ را دوباره محاسبه می‌کند): اولویت بالاتر اول اعمال می‌شود؛ هر پروموشن تعداد/مبلغ محرک را مصرف می‌کند؛ هر کالای هدیه فقط یک‌بار در سفارش اعطا می‌شود (`conflict_gift`)؛ پروموشن منقضی/غیرفعال با دلیل صریح رد می‌شود. پروموشن هرگز از مبلغ پرداختی کم نمی‌کند — اقلام هدیه جداگانه و با `reason` گزارش می‌شوند.
+
+## ۱۵) مدیریت دمو
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| POST | `/demo/reset` | بازتولید قطعی (deterministic seed، v2) — همهٔ تغییرات کاربر و شبیه‌سازی پاک می‌شود |
 
 ---
 

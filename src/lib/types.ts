@@ -31,20 +31,88 @@ export interface Customer {
   phones: string[]; address: string; lat: number | null; lng: number | null;
   territoryId: string | null; assignedVisitorId: string | null;
   tags: string[]; status: CustomerStatus; outstandingBalance: number;
+  creditLimit: number;
   createdAt: string; createdBy: string; notes: string[]; totalPurchases: number;
   lastVisitAt: string | null; nextVisitAt: string | null;
+  /** Admin-defined custom field values keyed by definition key (never columns) */
+  customValues?: Record<string, CustomFieldValue>;
 }
 
 export interface Product {
   id: string; sku: string; name: string; category: string;
-  unit: string; price: number; stock: number;
+  unit: string; price: number; stock: number; brand: string;
 }
 
 export interface OrderItem { productId: string; qty: number; unitPrice: number; discountPct: number; }
+
+export type OrderPaymentMethod = "cash" | "card" | "transfer" | "cheque" | "credit" | "other";
+export const ORDER_PAYMENT_METHOD_LABELS: Record<OrderPaymentMethod, string> = {
+  cash: "نقدی", card: "کارتخوان", transfer: "حواله بانکی", cheque: "چک", credit: "نسیه", other: "سایر",
+};
+
+export interface OrderGift {
+  productId: string; qty: number;
+  /** why this gift was granted: a promotion or an authorized manual grant */
+  reason: "promotion" | "manual";
+  promotionId: string | null; promotionName: string | null;
+  manualReason?: string | null;
+  /** unit price snapshot recomputed server-side from product master at submit */
+  unitPrice: number; totalValue: number;
+}
+
 export interface Order {
   id: string; code: string; customerId: string; visitorId: string; visitId: string | null;
   items: OrderItem[]; total: number; status: OrderStatus; notes: string;
+  gifts: OrderGift[]; paymentMethod: OrderPaymentMethod;
+  /** idempotency key generated client-side; server replays the original order on duplicates */
+  clientRequestId?: string | null;
   createdAt: string; approvedAt: string | null; rejectedReason: string | null;
+}
+
+// ─── Promotions & free goods ───
+export type PromotionKind = "buy_x_get_y" | "buy_value_get_gift" | "category_gift" | "brand_gift";
+export interface Promotion {
+  id: string; name: string; description: string; kind: PromotionKind;
+  priority: number; active: boolean;
+  startsAt: string | null; endsAt: string | null;
+  /** trigger product for buy_x_get_y */
+  productId?: string | null;
+  /** trigger category for buy_value_get_gift / category_gift */
+  category?: string | null;
+  /** trigger brand for brand_gift */
+  brand?: string | null;
+  /** quantity threshold (units) for quantity-based rules */
+  buyQty?: number | null;
+  /** value threshold (ریال) for buy_value_get_gift */
+  minValue?: number | null;
+  giftProductId: string; giftQty: number;
+}
+
+// ─── Dynamic customer fields (definitions are DATA, never schema columns) ───
+export type CustomFieldValue = string | number | boolean | string[] | null;
+export type CustomFieldType =
+  | "text" | "textarea" | "number" | "decimal" | "currency" | "percent"
+  | "select" | "multiSelect" | "boolean" | "date" | "datetime"
+  | "phone" | "email" | "url" | "address" | "gps"
+  | "brand" | "product" | "productCategory" | "rating" | "image" | "file";
+export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
+  text: "متن کوتاه", textarea: "متن بلند", number: "عدد صحیح", decimal: "عدد اعشاری",
+  currency: "مبلغ (ریال)", percent: "درصد", select: "گزینه تکی", multiSelect: "چندگزینه‌ای",
+  boolean: "بله/خیر", date: "تاریخ", datetime: "تاریخ و زمان", phone: "تلفن", email: "ایمیل",
+  url: "نشانی وب", address: "آدرس", gps: "موقعیت GPS", brand: "برند", product: "کالا",
+  productCategory: "رده کالا", rating: "امتیاز (۱ تا ۵)", image: "تصویر", file: "فایل",
+};
+export interface CustomFieldOption { value: string; label: string }
+export interface CustomFieldGroup {
+  id: string; name: string; description?: string; displayOrder: number;
+}
+export interface CustomFieldDefinition {
+  id: string; groupId: string; key: string; label: string;
+  description: string; placeholder: string;
+  type: CustomFieldType; required: boolean; active: boolean;
+  options: CustomFieldOption[];
+  displayOrder: number; searchable: boolean; reportable: boolean;
+  appliesTo: "all" | "retail" | "project"; // مشتریان عادی / پروژه‌ای
 }
 
 export interface Visit {
@@ -99,13 +167,21 @@ export interface ActivityEvent {
 
 export interface LocationRecord {
   visitorId: string; ts: string; lat: number; lng: number; speed: number; heading: number;
+  /** GPS accuracy in meters when known — used for stop detection & trust scoring */
+  accuracyMeters?: number;
+  /** observation source: gnss hardware vs coarse network position */
+  source?: "gps" | "network";
 }
 
 export interface DemoDataset {
   users: User[]; territories: Territory[]; customers: Customer[]; products: Product[];
   visits: Visit[]; orders: Order[]; routes: SalesRoute[]; tasks: Task[];
   attendance: Attendance[]; notifications: AppNotification[]; activities: ActivityEvent[];
-  locations: LocationRecord[]; seedVersion: number; generatedAt: string;
+  locations: LocationRecord[];
+  customerFieldGroups: CustomFieldGroup[];
+  customerFieldDefinitions: CustomFieldDefinition[];
+  promotions: Promotion[];
+  seedVersion: number; generatedAt: string;
 }
 
 // ─── API envelope ───

@@ -14,6 +14,7 @@ import {
   VISIT_STATUS_LABELS, ORDER_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS,
   type Customer, type Visit, type Order, type Task, type Territory, type User,
 } from "@/lib/types";
+import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
 
 interface CustomerDetail extends Customer {
   assignedVisitor: User | null;
@@ -164,7 +165,8 @@ export default function CustomerProfilePage() {
               </Card>
             ))}
           </div>
-          <Card className="p-4">
+          <CustomFieldsCard customerId={c.id} initialValues={c.customValues ?? {}} />
+                    <Card className="p-4">
             <div className="flex items-center gap-2 text-[12px] font-extrabold text-slate-700"><CalendarClock size={15} />برنامه و آخرین تعامل</div>
             <div className="mt-2 grid gap-2 text-[11px] text-slate-600 sm:grid-cols-2">
               <p>آخرین ویزیت: <b className="font-num">{c.lastVisitAt ? formatJalali(c.lastVisitAt, true) : "—"}</b></p>

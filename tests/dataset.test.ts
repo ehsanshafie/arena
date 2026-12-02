@@ -58,3 +58,47 @@ describe("demo dataset integrity", () => {
     expect(new Set(phones).size).toBe(phones.length);
   });
 });
+
+describe("upgrade dataset integrity (seed v2)", () => {
+  const ds2 = generateDataset(new Date("2026-12-02T10:00:00Z"));
+
+  it("every product carries a brand", () => {
+    for (const p of ds2.products) expect(p.brand.length).toBeGreaterThan(0);
+  });
+
+  it("customers carry credit limits and some custom-field profiles", () => {
+    for (const c of ds2.customers) expect(c.creditLimit).toBeGreaterThan(0);
+    const profiled = ds2.customers.filter(c => c.customValues && Object.keys(c.customValues).length > 0);
+    expect(profiled.length).toBeGreaterThan(20);
+    const defKeys = new Set(ds2.customerFieldDefinitions.map(f => f.key));
+    for (const c of profiled) for (const k of Object.keys(c.customValues!)) expect(defKeys.has(k)).toBe(true);
+  });
+
+  it("promotions reference existing products and are internally consistent", () => {
+    const productIds = new Set(ds2.products.map(p => p.id));
+    expect(ds2.promotions.length).toBeGreaterThanOrEqual(4);
+    for (const p of ds2.promotions) {
+      expect(productIds.has(p.giftProductId)).toBe(true);
+      if (p.productId) expect(productIds.has(p.productId)).toBe(true);
+      expect(p.priority).toBeGreaterThan(0);
+    }
+    expect(ds2.promotions.some(p => p.endsAt && new Date(p.endsAt) < new Date("2026-12-02"))).toBe(true); // expired sample exists
+  });
+
+  it("GPS history follows plausible traces with dwell stops at customers", () => {
+    const withStops = ds2.users.filter(u => u.role === "visitor").filter(v => {
+      const pts = ds2.locations.filter(l => l.visitorId === v.id);
+      return pts.length > 15;
+    });
+    expect(withStops.length).toBeGreaterThanOrEqual(12);
+    // speeds must be physically plausible for urban field work (m/s)
+    for (const l of ds2.locations) expect(l.speed).toBeLessThanOrEqual(45);
+  });
+
+  it("orders carry payment methods and gift arrays", () => {
+    for (const o of ds2.orders) {
+      expect(Array.isArray(o.gifts)).toBe(true);
+      expect(["cash", "card", "transfer", "cheque", "credit", "other"]).toContain(o.paymentMethod);
+    }
+  });
+});

@@ -101,3 +101,89 @@ export const NOTIF_DEFS: Array<{ category: string; title: string; body: string; 
 
 // Isfahan HQ / central warehouse (خیابان جی)
 export const HQ = { lat: 32.6721, lng: 51.7005, name: "انبار مرکزی چراغستان — خیابان جی" };
+
+// ── Brands (demo catalog) ──
+export const BRAND_POOL: Record<string, string[]> = {
+  "سیم و کابل": ["سیمند", "رامسینه", "آرین کابل"],
+  "روشنایی": ["پارس‌سهیلیک", "پارس‌شعاع", "نوریا"],
+  "آیفون تصویری": ["سیماران", "تابا"],
+  "قفل برقی": ["هوک", "یوتاب"],
+  "فن و تهویه": ["سپهر الکتریک", "پلار"],
+  "کلید و پریز": ["لگراند", "سیما"],
+  "محافظ و حفاظت": ["هیوندای الکتریک", "پارس‌اتوماسیون"],
+  "آسانسور و پروژه‌ای": ["زیمنس", "برزیلیان"],
+  "لوله و حفاظ": ["تهران‌لوله", "پلی‌تودی"],
+};
+// Stable brand per product index (deterministic)
+export const brandFor = (category: string, index: number): string =>
+  (BRAND_POOL[category] ?? ["متفرقه"])[index % (BRAND_POOL[category] ?? ["متفرقه"]).length];
+
+// ── Seeded custom customer fields (electrical shop profile) ──
+import type { CustomFieldGroup, CustomFieldDefinition, Promotion } from "@/lib/types";
+
+export const CUSTOMER_FIELD_GROUPS: CustomFieldGroup[] = [
+  { id: "grp-shop", name: "پروفایل فروشگاه الکتریکی", description: "دسته‌بندی‌ها، برندها و تقاضای این فروشگاه", displayOrder: 1 },
+  { id: "grp-competition", name: "ترجیحات و رقابت", description: "تأمین‌کنندگان، رقبا و موقعیت تقاضای فصلی", displayOrder: 2 },
+];
+
+export const CUSTOMER_FIELD_DEFINITIONS: CustomFieldDefinition[] = [
+  { id: "fld-cats", groupId: "grp-shop", key: "storeCategories", label: "دسته‌بندی‌های فروخته‌شده", description: "دسته‌بندی‌های کالایی که فروشگاه عرضه می‌کند", placeholder: "انتخاب کنید", type: "multiSelect", required: false, active: true, displayOrder: 1, searchable: true, reportable: true, appliesTo: "all",
+    options: CUSTOMER_CATEGORIES.map(c => ({ value: c, label: c })) },
+  { id: "fld-brands", groupId: "grp-shop", key: "brandsHandled", label: "برندهای تحت پوشش", description: "برندهایی که فروشگاه با آن‌ها کار می‌کند", placeholder: "انتخاب برندها", type: "multiSelect", required: false, active: true, displayOrder: 2, searchable: true, reportable: true, appliesTo: "all",
+    options: [...new Set(Object.values(BRAND_POOL).flat())].map(b => ({ value: b, label: b })) },
+  { id: "fld-keybrands", groupId: "grp-shop", key: "keyBrands", label: "برندهای کلیدی (پرفروش)", description: "برندهایی که بیشترین گردش فروشگاه را دارند", placeholder: "انتخاب برندها", type: "multiSelect", required: false, active: true, displayOrder: 3, searchable: true, reportable: true, appliesTo: "all",
+    options: [...new Set(Object.values(BRAND_POOL).flat())].map(b => ({ value: b, label: b })) },
+  { id: "fld-share", groupId: "grp-shop", key: "brandShareEstimate", label: "سهم تقریبی برند پرفروش (٪)", description: "درصد تقریبی فروش برند پرفروش از کل فروش فروشگاه", placeholder: "مثلاً ۴۰", type: "percent", required: false, active: true, displayOrder: 4, searchable: false, reportable: true, appliesTo: "all", options: [] },
+  { id: "fld-freq", groupId: "grp-shop", key: "purchaseFrequency", label: "تناوب خرید معمول", description: "هر چند وقت یک‌بار سفارش می‌دهد", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 5, searchable: true, reportable: true, appliesTo: "all",
+    options: [{ value: "weekly", label: "هفتگی" }, { value: "biweekly", label: "دو هفته یک‌بار" }, { value: "monthly", label: "ماهانه" }, { value: "quarterly", label: "فصلی" }, { value: "project", label: "پروژه‌ای/موردی" }] },
+  { id: "fld-monthly", groupId: "grp-shop", key: "monthlyDemand", label: "تقاضای ماهانه تقریبی (میلیون ریال)", description: "میانگین خرید ماهانه فروشگاه", placeholder: "مثلاً ۱۲٬۰۰۰", type: "number", required: false, active: true, displayOrder: 6, searchable: false, reportable: true, appliesTo: "all", options: [] },
+  { id: "fld-segment", groupId: "grp-shop", key: "customerSegment", label: "بخش عمده مشتریان فروشگاه", description: "مشتریان نهایی فروشگاه معمولاً چه‌کسانی هستند", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 7, searchable: false, reportable: true, appliesTo: "all",
+    options: [{ value: "residential", label: "مصارف خانگی" }, { value: "building", label: "ساختمان‌سازی" }, { value: "projects", label: "پروژه/پیمانکاری" }, { value: "industrial", label: "صنعتی" }, { value: "retail", label: "فروش آنلاین/خرده" }] },
+  { id: "fld-season", groupId: "grp-shop", key: "seasonalDemand", label: "اوج تقاضای فصلی", description: "فصل پرترافیک فروشگاه", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 8, searchable: false, reportable: true, appliesTo: "all",
+    options: [{ value: "spring", label: "بهار" }, { value: "summer", label: "تابستان" }, { value: "autumn", label: "پاییز" }, { value: "winter", label: "زمستان" }, { value: "none", label: "بدون الگوی فصلی" }] },
+  { id: "fld-new", groupId: "grp-shop", key: "interestedNewCategories", label: "دسته‌بندی‌های مورد علاقهٔ جدید", description: "دسته‌هایی که فروشگاه می‌خواهد به سبد اضافه کند", placeholder: "انتخاب کنید", type: "multiSelect", required: false, active: true, displayOrder: 9, searchable: true, reportable: true, appliesTo: "all",
+    options: CUSTOMER_CATEGORIES.map(c => ({ value: c, label: c })) },
+  { id: "fld-sup", groupId: "grp-competition", key: "preferredSuppliers", label: "تأمین‌کنندگان اصلی", description: "فعلاً از کجا خرید می‌کند (برند/پخش)", placeholder: "مثلاً: پخش سراسری", type: "text", required: false, active: true, displayOrder: 1, searchable: true, reportable: false, appliesTo: "all", options: [] },
+  { id: "fld-comp", groupId: "grp-competition", key: "competitorSuppliers", label: "رقبای تأمین", description: "تأمین‌کنندگانی که مشتری را می‌ربایند", placeholder: "مثلاً: پخش آریا", type: "text", required: false, active: true, displayOrder: 2, searchable: true, reportable: false, appliesTo: "all", options: [] },
+  { id: "fld-rating", groupId: "grp-competition", key: "relationshipRating", label: "کیفیت رابطه (امتیاز)", description: "ارزیابی ویزیتور از کیفیت رابطه با مشتری", placeholder: "۱ تا ۵", type: "rating", required: false, active: true, displayOrder: 3, searchable: false, reportable: true, appliesTo: "all", options: [] },
+];
+
+// ── Seeded promotions (free goods) — one already expired to demo expiry handling ──
+export const PROMOTIONS: Array<Promotion & { id: string }> = [
+  {
+    id: "promo-sim-10-1", name: "خرید ۱۰ سیم افشان ۲.۵ → ۱ لامپ LED هدیه",
+    description: "به‌ازای هر ۱۰ حلقه/۱ متر سیم افشان ۲.۵×۱، یک عدد لامپ LED حبابی ۹ وات پارس‌سهیلیک رایگان",
+    kind: "buy_x_get_y", priority: 20, active: true,
+    startsAt: null, endsAt: null,
+    productId: "prod-01", category: null, brand: null,
+    buyQty: 10, minValue: null,
+    giftProductId: "prod-09", giftQty: 1,
+  },
+  {
+    id: "promo-lighting-value", name: "خرید روشنایی بالای ۱۰۰ میلیون ریال → چراغ دیواری هدیه",
+    description: "مجموع خرید دسته روشنایی در یک سفارش از ۱۰۰٬۰۰۰٬۰۰۰ ریال بیشتر باشد: چراغ دیواری دکوراتیو ۱۲ وات رایگان",
+    kind: "buy_value_get_gift", priority: 10, active: true,
+    startsAt: null, endsAt: null,
+    productId: null, category: "روشنایی", brand: null,
+    buyQty: null, minValue: 100_000_000,
+    giftProductId: "prod-14", giftQty: 1,
+  },
+  {
+    id: "promo-pars-sohilik", name: "کمپین پارس‌سهیلیک: خرید ۵ کالای روشنایی → ۱ پنل توکار",
+    description: "مخصوص اقلام برند پارس‌سهیلیک؛ به‌ازای هر ۵ عدد از هرکالای این برند، یک پنل LED توکار ۱۸ وات هدیه",
+    kind: "brand_gift", priority: 15, active: true,
+    startsAt: null, endsAt: null,
+    productId: null, category: null, brand: "پارس‌سهیلیک",
+    buyQty: 5, minValue: null,
+    giftProductId: "prod-11", giftQty: 1,
+  },
+  {
+    id: "promo-summer-expired", name: "کمپین تابستانه سیماران (منقضی‌شده)",
+    description: "کمپین قبلی — فقط برای نمایش رفتار سیستم در برابر پروموشن منقضی‌شده",
+    kind: "buy_x_get_y", priority: 5, active: true,
+    startsAt: "2025-06-01T00:00:00.000Z", endsAt: "2025-09-01T00:00:00.000Z",
+    productId: "prod-15", category: null, brand: null,
+    buyQty: 2, minValue: null,
+    giftProductId: "prod-17", giftQty: 1,
+  },
+];

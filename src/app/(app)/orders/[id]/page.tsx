@@ -4,17 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowRight, ShoppingCart, CheckCircle2, XCircle, UserRound, Building2, Package, ClipboardCheck, Ban,
+  ArrowRight, ShoppingCart, CheckCircle2, XCircle, UserRound, Building2, Package, ClipboardCheck, Ban, Gift, CreditCard,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Card, CardHeader, Badge, Button, Modal, Textarea, DemoBadge, Spinner, useToast } from "@/components/ui";
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
-import { ORDER_STATUS_LABELS, type Customer, type Order, type Product, type Visit, type User } from "@/lib/types";
+import { ORDER_STATUS_LABELS, ORDER_PAYMENT_METHOD_LABELS, type Customer, type Order, type OrderGift, type Product, type Visit, type User } from "@/lib/types";
 import { useAuth } from "@/lib/store/auth";
 import { can } from "@/lib/permissions";
 
-type OrderDetail = Omit<Order, "items"> & {
+type OrderDetail = Omit<Order, "items" | "gifts"> & {
   items: Array<Order["items"][number] & { product: Product | null }>;
+  gifts?: Array<OrderGift & { product?: Product | null }>;
   customer: Customer | null;
   visitor: User | null;
   visit: Visit | null;
@@ -92,6 +93,25 @@ export default function OrderDetailPage() {
           </div>
           {o.notes && <div className="border-t border-slate-100 px-4 py-3 text-[11px] text-slate-600"><b>یادداشت:</b> {o.notes}</div>}
           {o.rejectedReason && <div className="border-t border-rose-100 bg-rose-50/50 px-4 py-3 text-[11px] text-rose-700"><b>دلیل رد:</b> {o.rejectedReason}</div>}
+          {o.gifts && o.gifts.length > 0 && (
+            <div className="border-t border-amber-100 bg-amber-50/40 px-4 py-3">
+              <h4 className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-800"><Gift size={13} />اقلام هدیه ({toFaDigits(o.gifts.length)} قلم) — جدا از مبالغ پرداختی</h4>
+              <table className="mt-1.5 w-full text-right text-[10px]">
+                <thead><tr className="text-[9px] text-slate-400"><th className="py-1">کالا</th><th className="py-1">تعداد</th><th className="py-1">نوع</th><th className="py-1 text-left">ارزش معادل</th></tr></thead>
+                <tbody>
+                  {o.gifts.map((g, i) => (
+                    <tr key={i} className="border-t border-amber-100/60">
+                      <td className="py-1.5 font-semibold text-slate-700">{g.product?.name ?? g.productId}</td>
+                      <td className="py-1.5 font-num text-slate-600">{toFaDigits(g.qty)}</td>
+                      <td className="py-1.5 text-slate-500">{g.reason === "promotion" ? (g.promotionName ? `پروموشن: ${g.promotionName}` : "پروموشن") : `دستی — ${g.manualReason ?? "بدون دلیل ثبت‌شده"}`}</td>
+                      <td className="py-1.5 text-left font-num text-slate-600">{formatToman(g.totalValue, true)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-1 text-[8px] text-slate-400">ارزش هدایا در مبلغ نهایی محاسبه نمی‌شود؛ ثبت و مدیریت موجودی هدایا در ماژول انبار/مالی انجام می‌شود.</p>
+            </div>
+          )}
         </Card>
 
         {/* Side panel: customer, visitor, actions, timeline */}
@@ -112,6 +132,8 @@ export default function OrderDetailPage() {
                 <div><div className="text-[11px] font-bold text-slate-800">{o.visitor.name}</div><div className="font-num text-[9.5px] text-slate-400" dir="ltr">{o.visitor.phone}</div></div>
               </Link>
             ) : <p className="mt-2 text-[11px] text-slate-400">—</p>}
+            <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500"><CreditCard size={11} />شیوهٔ پرداخت: <b>{o.paymentMethod ? ORDER_PAYMENT_METHOD_LABELS[o.paymentMethod] : "—"}</b></p>
+            {o.clientRequestId && <p className="mt-1 text-[8px] text-slate-400" dir="ltr">idempotency: {o.clientRequestId}</p>}
             {o.visit && <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500"><ClipboardCheck size={11} />مرتبط با ویزیت {formatJalali(o.visit.plannedAt, true)}</p>}
           </Card>
 
