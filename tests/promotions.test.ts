@@ -133,3 +133,35 @@ describe("promotions / tiers & stacking rules", () => {
     expect(r2.applied[0].explanation.length).toBeGreaterThan(0);
   });
 });
+
+describe("promotions / campaign limits & scope", () => {
+  const ctx = (over: Record<string, unknown> = {}) => ({
+    customerId: "c-1", territoryId: "t-1", visitorId: "v-1",
+    usageByPromotionId: new Map<string, number>(), customerUsageByPromotionId: new Map<string, number>(),
+    ...over,
+  });
+
+  it("usage_limit blocks when the campaign's total grants are exhausted", () => {
+    const p = promo({ id: "ult", productId: "p-wire", buyQty: 5, usageLimitTotal: 3 });
+    const usage = new Map([["ult", 3]]);
+    const r = evaluatePromotions([line("p-wire", "سیم و کابل", "سیمند", 10)], [p], productById, new Date(), ctx({ usageByPromotionId: usage }));
+    expect(r.applied).toHaveLength(0);
+    expect(r.skipped[0].reason).toBe("usage_limit");
+  });
+
+  it("customer_limit blocks when this customer already used the campaign", () => {
+    const p = promo({ id: "upl", productId: "p-wire", buyQty: 5, usageLimitPerCustomer: 1 });
+    const usage = new Map([["upl", 1]]);
+    const r = evaluatePromotions([line("p-wire", "سیم و کابل", "سیمند", 10)], [p], productById, new Date(), ctx({ customerUsageByPromotionId: usage }));
+    expect(r.skipped[0].reason).toBe("customer_limit");
+  });
+
+  it("campaign scoped to other customers / territories / visitors is out_of_scope", () => {
+    const p = promo({ id: "sc", productId: "p-wire", buyQty: 5, customerIds: ["c-OTHER"] });
+    expect(evaluatePromotions([line("p-wire", "سیم و کابل", "سیمند", 10)], [p], productById, new Date(), ctx()).skipped[0].reason).toBe("out_of_scope");
+    const p2 = promo({ id: "sc2", productId: "p-wire", buyQty: 5, territoryIds: ["t-OTHER"], visitorIds: ["v-OK"] });
+    expect(evaluatePromotions([line("p-wire", "سیم و کابل", "سیمند", 10)], [p2], productById, new Date(), ctx({ visitorId: "v-OK" })).skipped[0].reason).toBe("out_of_scope");
+    const p3 = promo({ id: "sc3", productId: "p-wire", buyQty: 5, visitorIds: ["v-1"], territoryIds: ["t-1"], customerIds: ["c-1"] });
+    expect(evaluatePromotions([line("p-wire", "سیم و کابل", "سیمند", 10)], [p3], productById, new Date(), ctx()).applied).toHaveLength(1);
+  });
+});

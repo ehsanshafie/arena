@@ -30,12 +30,15 @@ interface FormState {
   productId: string; category: string; brand: string;
   buyQty: string; minValue: string; useTiers: boolean;
   tiers: TierRow[];
+  usageLimitTotal: string; usageLimitPerCustomer: string;
+  customerIds: string[]; territoryIds: string[]; visitorIds: string[];
   giftProductId: string; giftQty: string;
 }
 const emptyForm: FormState = {
   name: "", description: "", kind: "buy_x_get_y", priority: "10", active: true, stackable: true,
   startsAt: "", endsAt: "", productId: "", category: "", brand: "", buyQty: "10", minValue: "100000000",
   useTiers: false, tiers: [{ minQty: "10", minValue: "100000000", giftQty: "1" }],
+  usageLimitTotal: "", usageLimitPerCustomer: "", customerIds: [], territoryIds: [], visitorIds: [],
   giftProductId: "", giftQty: "1",
 };
 const toDatetimeLocal = (iso: string | null | undefined) => iso ? iso.slice(0, 16) : "";
@@ -51,6 +54,22 @@ export default function PromotionsPage() {
     queryKey: ["promotions-admin"],
     queryFn: () => api.get<Promotion[]>("/promotions").then(r => r.data),
   });
+  const { data: visitors = [] } = useQuery({
+    queryKey: ["visitors", "all"],
+    queryFn: () => api.get<Array<{ id: string; name: string }>>("/visitors", { per_page: 50 }).then(r => r.data),
+    staleTime: 60_000,
+  });
+  const { data: territories = [] } = useQuery({
+    queryKey: ["territories", "all"],
+    queryFn: () => api.get<Array<{ id: string; name: string }>>("/territories").then(r => r.data),
+    staleTime: 60_000,
+  });
+  const { data: customers = [] } = useQuery({
+    queryKey: ["customers", "all-mini"],
+    queryFn: () => api.get<Array<{ id: string; name: string }>>("/customers", { per_page: 200 }).then(r => r.data),
+    staleTime: 60_000,
+  });
+  const [custFilter, setCustFilter] = useState("");
   const { data: products = [] } = useQuery({
     queryKey: ["products", "all"],
     queryFn: () => api.get<Product[]>("/products", { per_page: 200 }).then(r => r.data),
@@ -79,6 +98,11 @@ export default function PromotionsPage() {
         buyQty: f.useTiers || f.kind === "buy_value_get_gift" ? null : (f.buyQty ? Number(f.buyQty) : null),
         minValue: f.kind === "buy_value_get_gift" && !f.useTiers ? (f.minValue ? Number(f.minValue) : null) : null,
         tiers,
+        usageLimitTotal: f.usageLimitTotal.trim() ? Number(f.usageLimitTotal) : null,
+        usageLimitPerCustomer: f.usageLimitPerCustomer.trim() ? Number(f.usageLimitPerCustomer) : null,
+        customerIds: f.customerIds.length ? f.customerIds : null,
+        territoryIds: f.territoryIds.length ? f.territoryIds : null,
+        visitorIds: f.visitorIds.length ? f.visitorIds : null,
         giftProductId: f.giftProductId, giftQty: Number(f.giftQty) || 1,
       };
       if (f.id) return api.patch(`/promotions/${f.id}`, body);
@@ -115,6 +139,9 @@ export default function PromotionsPage() {
     startsAt: toDatetimeLocal(p.startsAt), endsAt: toDatetimeLocal(p.endsAt),
     productId: p.productId ?? "", category: p.category ?? "", brand: p.brand ?? "",
     buyQty: p.buyQty != null ? String(p.buyQty) : "10", minValue: p.minValue != null ? String(p.minValue) : "100000000",
+    usageLimitTotal: p.usageLimitTotal != null ? String(p.usageLimitTotal) : "",
+    usageLimitPerCustomer: p.usageLimitPerCustomer != null ? String(p.usageLimitPerCustomer) : "",
+    customerIds: p.customerIds ?? [], territoryIds: p.territoryIds ?? [], visitorIds: p.visitorIds ?? [],
     useTiers: !!p.tiers?.length,
     tiers: p.tiers?.length
       ? p.tiers.map(t => ({ minQty: t.minQty != null ? String(t.minQty) : "", minValue: t.minValue != null ? String(t.minValue) : "", giftQty: String(t.giftQty) }))
@@ -178,7 +205,9 @@ export default function PromotionsPage() {
                       <td className="p-2 text-slate-500">{KIND_LABELS[p.kind]}</td>
                       <td className="p-2 font-num text-slate-600">{toFaDigits(p.priority)}</td>
                       <td className="p-2 text-slate-600">{gift?.name ?? p.giftProductId} × {toFaDigits(p.giftQty)}{p.tiers?.length ? <span className="mr-1 text-[8px] text-sky-600">+ ردهٔ‌بندی</span> : null}</td>
-                      <td className="p-2 text-[9px] text-slate-400">{p.startsAt ? formatJalali(p.startsAt, true) : "—"} ← {p.endsAt ? formatJalali(p.endsAt, true) : "بدون انقضا"}</td>
+                      <td className="p-2 text-[9px] text-slate-400">{p.startsAt ? formatJalali(p.startsAt, true) : "—"} ← {p.endsAt ? formatJalali(p.endsAt, true) : "بدون انقضا"}
+                        {(p.usageLimitTotal != null || p.usageLimitPerCustomer != null || p.customerIds?.length || p.territoryIds?.length || p.visitorIds?.length) ? <span className="mt-0.5 block font-bold text-violet-600">محدودیت/دامنه‌دار</span> : null}
+                      </td>
                       <td className="p-2"><Badge tone={st.tone}>{st.label}</Badge></td>
                       {canManage && (
                         <td className="p-2">
@@ -294,6 +323,40 @@ export default function PromotionsPage() {
             </div>
             <div><Label>تعداد هدیهٔ هر اعمال</Label><Input type="number" min={1} value={form.giftQty} onChange={e => setForm({ ...form, giftQty: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
 
+            <div className="sm:col-span-2 rounded-xl border border-slate-100 bg-slate-50/60 p-2">
+              <div className="mb-1.5 text-[9px] font-extrabold text-slate-500">سقف اعطا و دامنهٔ کمپین <span className="font-normal text-slate-400">(خالی = نامحدود / همه)</span></div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div><Label>سقف کل اعطا (تعداد بار)</Label><Input type="number" min={1} value={form.usageLimitTotal} onChange={e => setForm({ ...form, usageLimitTotal: e.target.value })} placeholder="مثلاً ۵۰۰" className="h-9 text-[11px]" dir="ltr" /></div>
+                <div><Label>سقف اعطا برای هر مشتری</Label><Input type="number" min={1} value={form.usageLimitPerCustomer} onChange={e => setForm({ ...form, usageLimitPerCustomer: e.target.value })} placeholder="مثلاً ۱" className="h-9 text-[11px]" dir="ltr" /></div>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <div>
+                  <Label>ویزیتورها</Label>
+                  <div className="mt-1 max-h-24 space-y-0.5 overflow-y-auto rounded-lg border border-slate-100 bg-white p-1.5">
+                    {visitors.map(v => (
+                      <label key={v.id} className="flex cursor-pointer items-center gap-1.5 text-[9px] text-slate-600"><input type="checkbox" checked={form.visitorIds.includes(v.id)} onChange={() => setForm({ ...form, visitorIds: form.visitorIds.includes(v.id) ? form.visitorIds.filter(x => x !== v.id) : [...form.visitorIds, v.id] })} />{v.name}</label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <Label>قلمروها</Label>
+                  <div className="mt-1 max-h-24 space-y-0.5 overflow-y-auto rounded-lg border border-slate-100 bg-white p-1.5">
+                    {territories.map(t => (
+                      <label key={t.id} className="flex cursor-pointer items-center gap-1.5 text-[9px] text-slate-600"><input type="checkbox" checked={form.territoryIds.includes(t.id)} onChange={() => setForm({ ...form, territoryIds: form.territoryIds.includes(t.id) ? form.territoryIds.filter(x => x !== t.id) : [...form.territoryIds, t.id] })} />{t.name}</label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <Label>مشتریان ({toFaDigits(form.customerIds.length)} انتخاب)</Label>
+                  <input value={custFilter} onChange={e => setCustFilter(e.target.value)} placeholder="فیلتر نام…" className="mt-1 h-6 w-full rounded border border-slate-100 px-1.5 text-[9px] outline-none" />
+                  <div className="mt-0.5 max-h-20 space-y-0.5 overflow-y-auto rounded-lg border border-slate-100 bg-white p-1.5">
+                    {customers.filter(c => !custFilter.trim() || c.name.includes(custFilter.trim())).slice(0, 60).map(c => (
+                      <label key={c.id} className="flex cursor-pointer items-center gap-1.5 text-[9px] text-slate-600"><input type="checkbox" checked={form.customerIds.includes(c.id)} onChange={() => setForm({ ...form, customerIds: form.customerIds.includes(c.id) ? form.customerIds.filter(x => x !== c.id) : [...form.customerIds, c.id] })} />{c.name}</label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
             <div><Label>شروع</Label><Input type="datetime-local" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
             <div><Label>پایان</Label><Input type="datetime-local" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
 

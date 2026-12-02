@@ -105,6 +105,14 @@ export interface Promotion {
   tiers?: PromotionTier[] | null;
   /** false ⇒ once this promo applies, all other promos are skipped (stacking_blocked) */
   stackable?: boolean;
+  /** total campaign grants allowed across all orders (null = unlimited) */
+  usageLimitTotal?: number | null;
+  /** per-customer grant cap (null = unlimited) */
+  usageLimitPerCustomer?: number | null;
+  /** campaign scope: limit to specific customers / territories / visitors (null/empty = all) */
+  customerIds?: string[] | null;
+  territoryIds?: string[] | null;
+  visitorIds?: string[] | null;
   giftProductId: string; giftQty: number;
 }
 

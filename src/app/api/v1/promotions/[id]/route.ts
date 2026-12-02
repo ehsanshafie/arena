@@ -17,6 +17,11 @@ const patchSchema = z.object({
   minValue: z.number().positive().nullable().optional(),
   tiers: z.array(z.object({ minQty: z.number().positive().nullable().optional(), minValue: z.number().positive().nullable().optional(), giftQty: z.number().int().positive() })).max(8).nullable().optional(),
   stackable: z.boolean().optional(),
+  usageLimitTotal: z.number().int().positive().nullable().optional(),
+  usageLimitPerCustomer: z.number().int().positive().nullable().optional(),
+  customerIds: z.array(z.string()).max(200).nullable().optional(),
+  territoryIds: z.array(z.string()).max(50).nullable().optional(),
+  visitorIds: z.array(z.string()).max(100).nullable().optional(),
   giftProductId: z.string().min(1).optional(),
   giftQty: z.number().int().positive().max(500).optional(),
 });

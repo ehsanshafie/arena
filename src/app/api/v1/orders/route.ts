@@ -108,7 +108,19 @@ export const POST = withErrors(async (req: NextRequest) => {
   // ── Re-evaluate promotions server-side and validate every claimed gift ──
   const cartLines: PromoCartLine[] = pricedItems.map(i => ({ productId: i.productId, category: i.product.category, brand: i.product.brand, qty: i.qty, unitPrice: i.unitPrice }));
   const promoMap = new Map(ds.promotions.map(p => [p.id, p] as const));
-  const evaluation = evaluatePromotions(cartLines, ds.promotions, productById);
+  const usageByPromotionId = new Map<string, number>();
+  const customerUsageByPromotionId = new Map<string, number>();
+  for (const o of ds.orders) {
+    for (const g of o.gifts ?? []) {
+      if (!g.promotionId) continue;
+      usageByPromotionId.set(g.promotionId, (usageByPromotionId.get(g.promotionId) ?? 0) + 1);
+      if (o.customerId === d.customerId) customerUsageByPromotionId.set(g.promotionId, (customerUsageByPromotionId.get(g.promotionId) ?? 0) + 1);
+    }
+  }
+  const evaluation = evaluatePromotions(cartLines, ds.promotions, productById, new Date(), {
+    customerId: d.customerId, territoryId: customer.territoryId, visitorId,
+    usageByPromotionId, customerUsageByPromotionId,
+  });
   const appliedById = new Map(evaluation.applied.map(a => [a.promotion.id, a] as const));
   const skippedById = new Map(evaluation.skipped.map(s => [s.promotion.id, s] as const));
   const skipExplain = new Map(evaluation.hints.map(h => [h.promotion.id, h.explanation] as const));

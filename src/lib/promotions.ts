@@ -16,7 +16,7 @@
 import type { Promotion, PromotionTier, Product } from "./types";
 
 export interface PromoCartLine { productId: string; category: string; brand: string; qty: number; unitPrice: number }
-export type PromoSkipReason = "inactive" | "not_started" | "expired" | "conflict_gift" | "stacking_blocked";
+export type PromoSkipReason = "inactive" | "not_started" | "expired" | "conflict_gift" | "stacking_blocked" | "usage_limit" | "customer_limit" | "out_of_scope";
 
 export interface AppliedPromotion {
   promotion: Promotion;
@@ -28,6 +28,16 @@ export interface AppliedPromotion {
   explanation: string;          // human-readable, Persian — why it applied
 }
 export interface PromoHint { promotion: Promotion; remainingUnits?: number; remainingValue?: number; explanation: string }
+/** evaluation context — who is buying, where, and how often this campaign already granted */
+export interface PromoContext {
+  customerId?: string | null;
+  territoryId?: string | null;
+  visitorId?: string | null;
+  /** total grants per promotionId across all orders */
+  usageByPromotionId?: Map<string, number>;
+  /** grants per promotionId for THIS customer only */
+  customerUsageByPromotionId?: Map<string, number>;
+}
 export interface PromoSkipped { promotion: Promotion; reason: PromoSkipReason; explanation: string }
 export interface PromoEvaluation {
   applied: AppliedPromotion[];
@@ -70,6 +80,7 @@ export function evaluatePromotions(
   promos: Promotion[],
   productById: Map<string, Pick<Product, "id" | "price">>,
   now: Date = new Date(),
+  context?: PromoContext,
 ): PromoEvaluation {
   const applied: AppliedPromotion[] = [];
   const hints: PromoHint[] = [];
@@ -88,6 +99,27 @@ export function evaluatePromotions(
     if (w !== "ok") { skipped.push({ promotion: p, reason: w, explanation: inactiveReason(w) }); continue; }
     if (stackingBlocker) {
       skipped.push({ promotion: p, reason: "stacking_blocked", explanation: `با اعمال «${stackingBlocker.name}» قابل تجمیع نیست` });
+      continue;
+    }
+    // ── Scope & campaign limits ──
+    if (p.customerIds?.length && (!context?.customerId || !p.customerIds.includes(context.customerId))) {
+      skipped.push({ promotion: p, reason: "out_of_scope", explanation: "این کمپین به مشتریان مشخصی محدود است" });
+      continue;
+    }
+    if (p.territoryIds?.length && (!context?.territoryId || !p.territoryIds.includes(context.territoryId))) {
+      skipped.push({ promotion: p, reason: "out_of_scope", explanation: "این کمپین به قلمروهای مشخصی محدود است" });
+      continue;
+    }
+    if (p.visitorIds?.length && (!context?.visitorId || !p.visitorIds.includes(context.visitorId))) {
+      skipped.push({ promotion: p, reason: "out_of_scope", explanation: "این کمپین به ویزیتورهای مشخصی محدود است" });
+      continue;
+    }
+    if (p.usageLimitTotal != null && (context?.usageByPromotionId?.get(p.id) ?? 0) >= p.usageLimitTotal) {
+      skipped.push({ promotion: p, reason: "usage_limit", explanation: "سقف تعداد اعطای کمپین تکمیل شده است" });
+      continue;
+    }
+    if (p.usageLimitPerCustomer != null && (context?.customerUsageByPromotionId?.get(p.id) ?? 0) >= p.usageLimitPerCustomer) {
+      skipped.push({ promotion: p, reason: "customer_limit", explanation: "سقف اعطای این کمپین برای این مشتری تکمیل شده است" });
       continue;
     }
 

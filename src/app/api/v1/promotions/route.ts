@@ -27,6 +27,11 @@ const promoSchema = z.object({
   productId: z.string().nullable().optional(), category: z.string().nullable().optional(), brand: z.string().nullable().optional(),
   buyQty: z.number().positive().nullable().optional(), minValue: z.number().positive().nullable().optional(),
   tiers: z.array(tierSchema).max(8).nullable().optional(), stackable: z.boolean().optional(),
+  usageLimitTotal: z.number().int().positive().nullable().optional(),
+  usageLimitPerCustomer: z.number().int().positive().nullable().optional(),
+  customerIds: z.array(z.string()).max(200).nullable().optional(),
+  territoryIds: z.array(z.string()).max(50).nullable().optional(),
+  visitorIds: z.array(z.string()).max(100).nullable().optional(),
   giftProductId: z.string().min(1), giftQty: z.number().int().positive().max(500),
 });
 
@@ -60,6 +65,8 @@ export const POST = withErrors(async (req: NextRequest) => {
       productId: d.productId ?? null, category: d.category ?? null, brand: d.brand ?? null,
       buyQty: d.buyQty ?? null, minValue: d.minValue ?? null,
       tiers: d.tiers ?? null, stackable: d.stackable ?? true,
+      usageLimitTotal: d.usageLimitTotal ?? null, usageLimitPerCustomer: d.usageLimitPerCustomer ?? null,
+      customerIds: d.customerIds ?? null, territoryIds: d.territoryIds ?? null, visitorIds: d.visitorIds ?? null,
       giftProductId: d.giftProductId, giftQty: d.giftQty,
     };
     ds.promotions.push(p);
