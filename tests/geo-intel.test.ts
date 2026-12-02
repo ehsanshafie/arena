@@ -1,3 +1,4 @@
+import { computeGeofenceEvents, DEFAULT_GEOFENCE } from "@/lib/geofence";
 import { describe, it, expect } from "vitest";
 import { detectStops, locationQuality, nearestCustomer, DEFAULT_STOP_RULE } from "@/lib/geo-intel";
 import type { LocationRecord } from "@/lib/types";
@@ -128,5 +129,45 @@ describe("geo-intel / evidence gaps & honesty", () => {
     const q = locationQuality(dup);
     expect(q.duplicateCount).toBeGreaterThanOrEqual(1);
     expect(q.issues.some(i => i.includes("تکراری"))).toBe(true);
+  });
+});
+
+describe("geofence engine", () => {
+  const site = { id: "c1", name: "فروشگاه", lat: 32.6546, lng: 51.668 };
+  const recAt = (offsetSec: number, lat: number, lng: number, accuracyMeters?: number) => ({
+    visitorId: "v1", ts: new Date(Date.UTC(2026, 11, 2, 6, 0, offsetSec)).toISOString(),
+    lat, lng, speed: 0, heading: 0, accuracyMeters,
+  });
+  const inside = (i: number, acc?: number) => recAt(i * 30, 32.6547, 51.6681, acc);
+  const outside = (sec: number, acc?: number) => recAt(sec, 32.7, 51.72, acc);
+
+  it("requires consecutive observations before emitting entered/exited", () => {
+    const dip = [inside(0), inside(1), outside(60), inside(3)]; // only 2 consecutive inside at best
+    expect(computeGeofenceEvents(dip, [site]).filter(e => e.type === "entered")).toHaveLength(0);
+    const recovered = [inside(0), inside(1), outside(60), inside(3), inside(4), inside(5)]; // streak restarts after dip, then hits 3
+    const entered = computeGeofenceEvents(recovered, [site]).filter(e => e.type === "entered");
+    expect(entered).toHaveLength(1);
+    expect(entered[0].streak).toBe(3);
+    expect(computeGeofenceEvents([inside(0), inside(1), inside(2)], [site]).filter(e => e.type === "entered")).toHaveLength(1);
+  });
+
+  it("emits exited only after M consecutive outside observations (hysteresis)", () => {
+    // entered@60s → out,out (only 2, hysteresis holds) → in again → out,out,out (exits)
+    const records = [...[0, 1, 2].map(i => inside(i)), outside(100), outside(130), inside(5), outside(200), outside(230), outside(260)];
+    const events = computeGeofenceEvents(records, [site]);
+    expect(events.map(e => e.type)).toEqual(["entered", "exited"]);
+    expect(events[0].note).toContain("ویزیت نیست");
+  });
+
+  it("low-accuracy samples are ignored for state transitions", () => {
+    const records = [inside(0, 150), inside(1), inside(2), inside(3)]; // sample 0 too fuzzy to count
+    const events = computeGeofenceEvents(records, [site]);
+    expect(events.filter(e => e.type === "entered")).toHaveLength(1);
+    expect(events[0].streak).toBe(3); // the fuzzy sample did not advance the streak
+  });
+
+  it("empty records or sites produce no events", () => {
+    expect(computeGeofenceEvents([], [site])).toEqual([]);
+    expect(computeGeofenceEvents([inside(0)], [])).toEqual([]);
   });
 });

@@ -173,6 +173,17 @@ export interface CustomFieldDefinition {
 export type VisitFormFieldType =
   | "text" | "textarea" | "number" | "rating" | "select" | "boolean"
   | "gps" | "signature" | "photo" | "table";
+export interface StopReview {
+  id: string; visitorId: string; stopStartTs: string;
+  action: "confirmed_visit" | "confirmed_stop" | "rejected";
+  note: string; reviewedBy: string; reviewedAt: string; demo: true;
+}
+export const STOP_REVIEW_ACTION_LABELS: Record<StopReview["action"], string> = {
+  confirmed_visit: "ویزیت تأیید شد",
+  confirmed_stop: "توقف تأیید شد",
+  rejected: "رد شد",
+};
+
 export interface VisitFormField {
   id: string; key: string; label: string;
   /** section title the field is grouped under in the fill-in form */
@@ -307,6 +318,7 @@ export interface DemoDataset {
   automationRules: AutomationRule[];
   visitFormDefinitions: VisitFormDefinition[];
   visitFormResponses: VisitFormResponse[];
+  stopReviews: StopReview[];
   seedVersion: number; generatedAt: string;
 }
 
