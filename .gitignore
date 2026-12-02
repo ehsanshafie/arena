@@ -1,8 +1,0 @@
-node_modules/
-.next/
-out/
-.env*.local
-data/demo-store.json
-*.tsbuildinfo
-next-env.d.ts
-coverage/
