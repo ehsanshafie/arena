@@ -200,6 +200,8 @@ export const POST = withErrors(async (req: NextRequest) => {
           p.stock -= qty;
         }
       }
+      const createdAt = new Date().toISOString();
+      const initialStatus = isDraft ? "draft" as const : "pending_approval" as const;
       const o = {
         id: `order-${Date.now().toString(36)}`, code: `CH-${String(10000 + seq).padStart(5, "0")}`,
         customerId: d.customerId, visitorId, visitId: d.visitId ?? null,
@@ -208,8 +210,9 @@ export const POST = withErrors(async (req: NextRequest) => {
         paymentMethod: d.paymentMethod,
         clientRequestId: d.clientRequestId ?? null,
         stockCommitted,
-        status: (isDraft ? "draft" : "pending_approval") as "draft" | "pending_approval",
-        createdAt: new Date().toISOString(), approvedAt: null, rejectedReason: null,
+        status: initialStatus,
+        statusHistory: [{ status: initialStatus, at: createdAt, userId: session.userId, userName: session.name }],
+        createdAt, approvedAt: null, rejectedReason: null,
       };
       ds2.orders.push(o);
       if (o.visitId) { const v = ds2.visits.find(v => v.id === o.visitId); if (v) v.orderId = o.id; }

@@ -37,6 +37,7 @@ export default function RoutesPage() {
     { accessorKey: "date", header: ({ column }) => <SortableHeader label="تاریخ" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-500">{formatJalali(row.original.date)}</span> },
     { id: "stops", header: "مقاصد", cell: ({ row }) => <span className="flex items-center gap-1 font-num text-[11px] text-slate-600"><MapPinned size={11} className="text-brand-600" />{toFaDigits(row.original.stops.length)}</span> },
     { accessorKey: "distanceKm", header: ({ column }) => <SortableHeader label="مسافت" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{toFaDigits(row.original.distanceKm)} km</span> },
+    { id: "routingSource", header: "محاسبه", cell: ({ row }) => <Badge tone={row.original.simulated ? "amber" : "green"}>{row.original.simulated ? "تقریبی" : "OSRM"}</Badge> },
     { accessorKey: "durationMin", header: ({ column }) => <SortableHeader label="زمان تقریبی" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{toFaDigits(row.original.durationMin)} دقیقه</span> },
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "completed" ? "green" : row.original.status === "in_progress" ? "sky" : row.original.status === "cancelled" ? "rose" : "amber"}>{ROUTE_STATUS_LABELS[row.original.status]}</Badge> },
     { id: "actions", header: "اقدام", cell: ({ row }) => {

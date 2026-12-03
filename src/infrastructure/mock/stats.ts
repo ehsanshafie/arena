@@ -1,5 +1,6 @@
 // Pure analytics functions over the demo dataset — shared by API routes, dashboard and tests.
 import type { DemoDataset, Order, Visit } from "@/lib/types";
+import { tehranDateKey } from "@/lib/attendance";
 
 export type RangeKey = "today" | "yesterday" | "7d" | "30d";
 
@@ -112,8 +113,8 @@ export function computeDashboard(ds: DemoDataset, filters: DashboardFilters = {}
   }).sort((a, b) => b.sales - a.sales).slice(0, 6);
 
   // Attendance overview (today)
-  const todayIso = now.toISOString().slice(0, 10);
-  const todayAttendance = ds.attendance.filter(a => a.date === todayIso && visitorIds.has(a.visitorId));
+  const todayIso = tehranDateKey(now);
+  const todayAttendance = ds.attendance.filter(a => a.date === todayIso && a.mode === "route_visitor" && visitorIds.has(a.userId));
   const attendanceOverview = {
     present: todayAttendance.filter(a => a.status === "present").length,
     late: todayAttendance.filter(a => a.status === "late").length,

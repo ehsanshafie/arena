@@ -4,9 +4,10 @@ import { mulberry32 } from "@/lib/format";
 import type {
   DemoDataset, User, Territory, Customer, Product, Visit, Order, SalesRoute, Task,
   Attendance, AppNotification, ActivityEvent, LocationRecord, VisitStatus, OrderStatus, TaskPriority,
-  CustomFieldValue, AutomationRule, VisitFormDefinition,
+  CustomFieldValue, AutomationRule, VisitFormDefinition, OrderStatusHistoryEntry,
 } from "@/lib/types";
 import { DEMO_SEED_VERSION } from "./seed-version";
+import { tehranDateKey } from "@/lib/attendance";
 import { haversineM } from "@/infrastructure/maps/geo";
 import {
   ISFAHAN_DISTRICTS, TERRITORY_DEFS, FIRST_NAMES, LAST_NAMES, SHOP_PREFIXES, SHOP_SUFFIXES,
@@ -241,17 +242,26 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     });
     const total = items.reduce((s, it) => s + it.qty * it.unitPrice * (1 - it.discountPct / 100), 0);
     const created = daysAgo(now, daysBack, hour, Math.floor(rnd() * 60));
+    const createdAt = iso(created);
     let st: OrderStatus = status ?? (daysBack === 0 ? "pending_approval" : "completed");
     if (!status && daysBack > 0 && rnd() < 0.25) st = "approved";
+    const approvedAt = st === "approved" || st === "completed" ? iso(new Date(created.getTime() + 3600_000)) : null;
+    const firstStatus: OrderStatus = st === "submitted" ? "submitted" : "pending_approval";
+    const statusHistory: OrderStatusHistoryEntry[] = [{ status: firstStatus, at: createdAt, userId: visitorId, userName: "ویزیتور" }];
+    if (approvedAt) statusHistory.push({ status: "approved", at: approvedAt, userId: "user-gm-01", userName: "مدیر عامل" });
+    if (st === "completed") {
+      const processingAt = iso(new Date(new Date(approvedAt!).getTime() + 30 * 60_000));
+      statusHistory.push({ status: "processing", at: processingAt, userId: "user-ops-01", userName: "مدیر عملیات" });
+      statusHistory.push({ status: "completed", at: iso(new Date(new Date(processingAt).getTime() + 90 * 60_000)), userId: "user-ops-01", userName: "مدیر عملیات" });
+    }
     return {
       id: `order-${pad(orderSeq, 4)}`, code: `CH-${pad(10000 + orderSeq, 5)}`,
       customerId, visitorId, visitId, items, total: Math.round(total), status: st,
-      notes: "", createdAt: iso(created),
+      notes: "", createdAt,
       gifts: [],
       paymentMethod: pick(rnd, ["cash", "card", "transfer", "credit", "transfer", "card"] as const),
-      clientRequestId: null,
-      approvedAt: st === "approved" || st === "completed" ? iso(new Date(created.getTime() + 3600_000)) : null,
-      rejectedReason: null,
+      clientRequestId: null, statusHistory,
+      approvedAt, rejectedReason: null,
     };
   };
   // ~36 orders linked to visits spread over last 30 days + 6 today
@@ -267,15 +277,25 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     const c = myCustomers[Math.floor(rnd() * myCustomers.length)] ?? customers[0];
     orders.push(mkOrder(v.id, c.id, null, 0, 9 + Math.floor(rnd() * 8), i < 3 ? "pending_approval" : i === 3 ? "submitted" : "approved"));
   }
-  // A couple of rejected/cancelled for realism
+  // A couple of rejected/cancelled examples for the lifecycle timeline.
   if (orders.length > 6) {
-    orders[2].status = "rejected"; orders[2].rejectedReason = "موجودی انبار کافی نیست";
-    orders[5].status = "cancelled";
+    const rejected = orders[2];
+    rejected.status = "rejected"; rejected.approvedAt = null; rejected.rejectedReason = "موجودی انبار کافی نیست";
+    rejected.statusHistory = [
+      { status: "pending_approval", at: rejected.createdAt, userId: rejected.visitorId, userName: "ویزیتور" },
+      { status: "rejected", at: iso(new Date(new Date(rejected.createdAt).getTime() + 30 * 60_000)), userId: "user-gm-01", userName: "مدیر عامل", note: rejected.rejectedReason },
+    ];
+    const cancelled = orders[5];
+    cancelled.status = "cancelled"; cancelled.approvedAt = null;
+    cancelled.statusHistory = [
+      { status: "pending_approval", at: cancelled.createdAt, userId: cancelled.visitorId, userName: "ویزیتور" },
+      { status: "cancelled", at: iso(new Date(new Date(cancelled.createdAt).getTime() + 20 * 60_000)), userId: cancelled.visitorId, userName: "ویزیتور" },
+    ];
   }
 
   // Back-fill customer derived stats from orders
   const totals = new Map<string, number>();
-  for (const o of orders) if (o.status !== "cancelled" && o.status !== "rejected") totals.set(o.customerId, (totals.get(o.customerId) ?? 0) + o.total);
+  for (const o of orders) if (["approved", "processing", "completed"].includes(o.status)) totals.set(o.customerId, (totals.get(o.customerId) ?? 0) + o.total);
   for (const c of customers) c.totalPurchases = totals.get(c.id) ?? 0;
   for (const v of visits) {
     const c = customers.find(c => c.id === v.customerId)!;
@@ -298,7 +318,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     }
     return {
       id: `route-${pad(i + 1)}`, name: `مسیر ${pad(i + 1)} — ${v.name.split(" ")[0]}`,
-      visitorId: v.id, date: iso(now).slice(0, 10),
+      visitorId: v.id, date: tehranDateKey(now),
       startPoint: HQ.name, endPoint: "انبار مرکزی چراغستان",
       stops, status: v.status === "shift_completed" ? "completed" : v.status === "not_started" ? "assigned" : "in_progress",
       distanceKm: Math.round(dist * 10) / 10, durationMin: Math.round(stops.length * 48 + dist * 2.2),
@@ -325,22 +345,36 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     });
   }
 
-  // ─── Attendance (12 visitors × last 5 workdays) ───
+  // ─── Attendance (fixed staff + route visitors, historical days only) ───
+  // Keep today clear so the signed-in demo user can exercise real browser-GPS check-in/out.
   const attendance: Attendance[] = [];
   let attSeq = 0;
-  for (const v of visitors) {
-    for (let d = 4; d >= 0; d--) {
+  for (const person of users) {
+    for (let d = 4; d >= 1; d--) {
       attSeq += 1;
       const late = rnd() < 0.18;
       const checkIn = daysAgo(now, d, late ? 9 : 8, late ? 25 + Math.floor(rnd() * 20) : Math.floor(rnd() * 30));
-      const checkOut = d === 0 ? null : new Date(checkIn.getTime() + (8 * 60 + Math.floor(rnd() * 90)) * 60000);
+      const checkOut = new Date(checkIn.getTime() + (8 * 60 + Math.floor(rnd() * 90)) * 60000);
+      const isVisitor = person.role === "visitor";
+      const route = isVisitor ? routes.find(r => r.visitorId === person.id) : undefined;
+      const firstStop = route?.stops
+        .slice()
+        .sort((a, b) => a.sequence - b.sequence)
+        .map(stop => customers.find(c => c.id === stop.customerId))
+        .find(c => c?.lat != null && c.lng != null);
+      const target = firstStop?.lat != null && firstStop.lng != null
+        ? { lat: firstStop.lat, lng: firstStop.lng }
+        : { lat: HQ.lat, lng: HQ.lng };
+      const jitter = () => (rnd() - 0.5) * 0.0004;
       attendance.push({
-        id: `att-${pad(attSeq, 4)}`, visitorId: v.id, date: iso(checkIn).slice(0, 10),
-        checkIn: iso(checkIn), checkOut: checkOut ? iso(checkOut) : null,
-        breakMinutes: 30 + Math.floor(rnd() * 30),
-        status: late ? "late" : "present", gpsVerified: rnd() < 0.85,
-        checkInLocation: { lat: HQ.lat + (rnd() - 0.5) * 0.004, lng: HQ.lng + (rnd() - 0.5) * 0.004 },
-        checkOutLocation: checkOut ? { lat: HQ.lat + (rnd() - 0.5) * 0.004, lng: HQ.lng + (rnd() - 0.5) * 0.004 } : null,
+        id: `att-${pad(attSeq, 4)}`, userId: person.id, visitorId: isVisitor ? person.id : null,
+        mode: isVisitor ? "route_visitor" : "fixed_staff", date: iso(checkIn).slice(0, 10),
+        checkIn: iso(checkIn), checkOut: iso(checkOut), breakMinutes: 30 + Math.floor(rnd() * 30),
+        status: late ? "late" : "present", gpsVerified: true,
+        checkInLocation: { lat: target.lat + jitter(), lng: target.lng + jitter() },
+        checkOutLocation: { lat: target.lat + jitter(), lng: target.lng + jitter() },
+        checkInAccuracyM: 10 + Math.floor(rnd() * 35), checkOutAccuracyM: 10 + Math.floor(rnd() * 35),
+        lateMinutes: late ? 15 + Math.floor(rnd() * 20) : 0, earlyDepartureMinutes: 0,
         simulated: true,
       });
     }

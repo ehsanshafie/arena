@@ -24,7 +24,7 @@
 
 ## احراز هویت
 
-نسخهٔ دمو: ورود با `POST /auth/login` و توکن ساختگی `demo-token-<userId>` (صرفاً نشانگر؛ هدر `Authorization` توسط کلاینت فرستاده نمی‌شود چون نشست در `localStorage` نگه داشته می‌شود).
+نسخهٔ دمو: ورود با `POST /auth/login` و توکن تصادفی ۱۲۸‌بیتی؛ کلاینت آن را در `Authorization: Bearer <token>` می‌فرستد و `POST /auth/logout` آن را باطل می‌کند. حساب‌های دمو شامل مدیرعامل، سرپرست، مدیر عملیات و یک ویزیتور نمونه (`visitor@cheraghestan.ir`، رمز `demo1234`) هستند.
 
 نسخهٔ تولید: **Laravel Sanctum** — توکن Bearer در هدر `Authorization: Bearer <token>`؛ روت‌ها با middleware `auth:sanctum` و هر عملیات حساس با **Policy** کنترل می‌شود. راهبرد از `LARAVEL_AUTH_STRATEGY` خوانده می‌شود (`bearer` | `cookie`).
 
@@ -84,33 +84,35 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/orders` | لیست. فیلترها: `status(draft|pending_approval|approved|rejected|delivered|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
+| GET | `/orders` | لیست. فیلترها: `status(draft|submitted|pending_approval|approved|rejected|processing|completed|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
 | POST | `/orders` | ثبت (نیازمند مجوز `orders.create`؛ ویزیتور فقط سفارش خودش را ثبت می‌کند). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice?, discountPct? }] (≥1), notes?, asDraft?, gifts?, paymentMethod?, clientRequestId? }` → `201` (یا `200` با همان سفارش در صورت تکرار `clientRequestId`).
 **هدایا (`gifts`)**: `[{ productId, qty, reason: "promotion"|"manual", promotionId?, promotionName?, manualReason? }]`. ارزش هر هدیه **در سرور** از مأخذ کالا (`products.price`) بازمحاسبه و در `totalValue` ذخیره می‌شود؛ مقدار ارسالی کلاینت هرگز مبنا قرار نمی‌گیرد. هدیه دستی بدون `manualReason` رد می‌شود (`422 MANUAL_GIFT_REASON_REQUIRED`).
 **روش‌های پرداخت**: `cash|card|transfer|cheque|credit|other` → در `ORDER_PAYMENT_METHOD_LABELS`.
 **ایدمپوتنسی**: `clientRequestId` تکراری ⇒ سرور همان سفارش موجود را با `200` برمی‌گرداند و سفارش دوم ساخته نمی‌شود. |
 | GET | `/orders/{id}` | جزئیات + اقلام و مشتری/ویزیتور |
-| PATCH | `/orders/{id}` | ویرایش پیش‌نویس/یادداشت |
-| POST | `/orders/{id}/approve` | تأیید مدیر/سرپرست (`{ note? }`) → وضعیت `approved` |
-| POST | `/orders/{id}/reject` | رد (`{ reason }`) → وضعیت `rejected` |
+| PATCH | `/orders/{id}` | گذار کنترل‌شدهٔ وضعیت: `draft|submitted → pending_approval`، `approved → processing`، `processing → completed`، یا لغو سفارش فعال. آماده‌سازی/تحویل نیازمند `orders.fulfill` است؛ ثبت‌کننده یا مدیر می‌تواند سفارش را لغو کند. هر گذار در `statusHistory` و Activity ثبت می‌شود. |
+| PATCH | `/orders/{id}/approve` | تأیید فقط از `pending_approval` توسط مدیر/سرپرست (`orders.approve`) → وضعیت `approved` |
+| PATCH | `/orders/{id}/reject` | رد فقط از `pending_approval` توسط مدیر/سرپرست؛ بدنه `{ reason }` → وضعیت `rejected` و آزادسازی موجودی رزروشده |
 
 ## ۷) محصولات (`/products`)
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/products` | کاتالوگ (جستجو: `name,sku,category`؛ فیلتر `category`) |
+| GET | `/products` | فهرست کاتالوگ (جستجو: `name,sku,category,brand`؛ فیلترهای `category` و `brand`) |
 | GET | `/products/{id}` | جزئیات محصول |
+| POST | `/products` | افزودن کالا، نیازمند `products.manage` (مدیرعامل/مدیر عملیات). بدنه: `{ sku, name, category, unit, price, stock, brand?, wholesalePrice?, keyAccountPrice? }`؛ قیمت‌ها ریال صحیح و نامنفی‌اند، SKU یکتا و بدون حساسیت به بزرگی/کوچکی حروف. |
+| PATCH | `/products/{id}` | ویرایش فیلدهای ارسالی کالا، نیازمند `products.manage`. قیمت‌های `wholesalePrice` و `keyAccountPrice` با `null` پاک می‌شوند. SKU تکراری ⇒ `409 SKU_TAKEN`. حذف کالا در UI ارائه نشده تا سفارش‌ها و پروموشن‌های تاریخی آسیب نبینند. |
 
 ## ۸) مسیرها (`/routes`)
 
 | متد | مسیر | توضیح |
 |---|---|---|
 | GET | `/routes` | لیست مسیرها (روز، ویزیتور، وضعیت `assigned|in_progress|completed`، مقاصد، فاصله/زمان) |
-| POST | `/routes` | ایجاد. بدنه: `{ name, visitorId, date, startPoint?, endPoint?, stopCustomerIds: string[], distanceKm?, durationMin? }` → مقاصد به‌صورت `stops:[{customerId,sequence,etaMinutes=45×seq}]` ساخته می‌شوند |
+| POST | `/routes` | ایجاد. بدنه: `{ name, visitorId, date, startPoint?, endPoint?, stopCustomerIds: string[], distanceKm?, durationMin?, simulated? }` → مقاصد به‌صورت `stops:[{customerId,sequence,etaMinutes=45×seq}]` ساخته می‌شوند؛ وضعیت `simulated` مشخص می‌کند مسیر از fallback هندسی آمده یا از شبکهٔ جاده‌ای OSRM. |
 | GET | `/routes/{id}` | جزئیات مسیر |
 | PATCH | `/routes/{id}` | تغییر وضعیت (`in_progress` با «شروع مسیر»، `completed` با «تکمیل مسیر») |
 
-> بهینه‌سازی ترتیب مقاصد سمت فرانت‌اند انجام می‌شود (`DemoRoutingProvider`) و نتیجه از طریق همین بدنه ذخیره می‌شود؛ سرویس مسیریابی واقعی (OSRM/Valhalla) بدون تغییر قرارداد قابل جایگزینی است — نگاه کنید به `docs/ARCHITECTURE.md`.
+ > بهینه‌سازی پیش‌فرض با سرویس عمومی و رایگان OSRM انجام می‌شود: ماتریس فاصله/زمان جاده‌ای برای مرتب‌سازی مقصدها و endpoint مسیر برای هندسه و برآورد زمان. کلید لازم نیست؛ سرویس عمومی ترافیک زنده و SLA ندارد. در صورت قطعی، مسیر هندسی دمو به‌وضوح به‌عنوان fallback علامت می‌خورد.
 
 ## ۹) قلمروها (`/territories`)
 
@@ -124,7 +126,8 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/attendance` | لیست. فیلترها: `visitor_id`، `status(present|late|leave|absent)`، `date`؛ خروجی شامل `checkIn/checkOut`, `breakMinutes`, `gpsVerified` |
+| GET | `/attendance` | نیازمند ورود. مدیران همهٔ رکوردها و ویزیتور فقط رکوردهای خودش را می‌بیند. فیلترها: `user_id`، `mode(fixed_staff|route_visitor)`، `status`، `date`؛ پاسخ علاوه بر فهرست و خلاصه، `self` شامل نوع حضور، شیفت، شعاع مجاز، مقصد ورود/خروج و رکورد امروز است. |
+| POST | `/attendance` | ثبت ورود/خروج با موقعیت واقعی دستگاه: `{ action: "check_in"|"check_out", location: { lat, lng, accuracy } }`. شناسه از نشست گرفته می‌شود. پرسنل ثابت در geofence محل ثابت؛ ویزیتور در اولین/آخرین ویزیت مسیر. شیفت، روزهای کاری، مختصات، شعاع مجاز، دقت GPS و منطقهٔ زمانی از متغیرهای `NEXT_PUBLIC_ATTENDANCE_*` تنظیم می‌شوند؛ نمونه‌های `.env.example` صرفاً پیش‌فرض دمو هستند و باید پیش از استقرار تأیید شوند. تأخیر/خروج زودهنگام محاسبه می‌شود. |
 
 ## ۱۱) وظایف (`/tasks`)
 

@@ -1,0 +1,2693 @@
+diff --git a/.env.example b/.env.example
+index ec0ad71..43745af 100644
+--- a/.env.example
++++ b/.env.example
+@@ -16,11 +16,28 @@ DATA_PROVIDER=mock
+ NEXT_PUBLIC_MAP_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png
+ 
+ # ── Routing engine ────────────────────────────────────────────
+-# demo → offline geometric heuristic (no network) — default
+-# osrm → OSRM-compatible endpoint (self-hosted recommended).
+-#        Browser never calls it directly; set OSRM_BASE_URL server-side.
+-NEXT_PUBLIC_ROUTING_PROVIDER=demo
+-# OSRM_BASE_URL=https://router.project-osrm.org
++# Default: free public OSRM demo service (no API key; no SLA/live traffic).
++# Point this to a self-hosted OSRM instance for production. Set provider=demo
++# only to use the clearly-labelled offline geometric fallback.
++NEXT_PUBLIC_ROUTING_PROVIDER=osrm
++NEXT_PUBLIC_OSRM_BASE_URL=https://router.project-osrm.org
++
++# ── Attendance policy (demo examples — replace with approved company policy) ──
++# NEXT_PUBLIC_ values are embedded in the browser bundle; set before build/deploy.
++NEXT_PUBLIC_ATTENDANCE_TIMEZONE=Asia/Tehran
++NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_NAME=انبار مرکزی چراغستان
++NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_LAT=32.6721
++NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_LNG=51.7005
++NEXT_PUBLIC_ATTENDANCE_FIXED_SHIFT_START=08:00
++NEXT_PUBLIC_ATTENDANCE_FIXED_SHIFT_END=17:00
++NEXT_PUBLIC_ATTENDANCE_FIXED_SHORT_DAY=Thu
++NEXT_PUBLIC_ATTENDANCE_FIXED_SHORT_DAY_END=13:00
++NEXT_PUBLIC_ATTENDANCE_FIXED_WORKDAYS=Sat,Sun,Mon,Tue,Wed,Thu
++NEXT_PUBLIC_ATTENDANCE_VISITOR_SHIFT_START=08:30
++NEXT_PUBLIC_ATTENDANCE_VISITOR_SHIFT_END=17:00
++NEXT_PUBLIC_ATTENDANCE_GRACE_MINUTES=15
++NEXT_PUBLIC_ATTENDANCE_GEOFENCE_RADIUS_M=150
++NEXT_PUBLIC_ATTENDANCE_MAX_GPS_ACCURACY_M=150
+ 
+ # ── Realtime (Laravel Reverb / Echo) — production only ────────
+ # Public client key (safe for the browser). Server secret stays in Laravel.
+diff --git a/README.md b/README.md
+index 5397702..dc1c1f9 100644
+--- a/README.md
++++ b/README.md
+@@ -26,7 +26,8 @@ npm run dev        # http://localhost:3000
+ |---|---|---|
+ | `gm@cheraghestan.ir` | مدیر عامل | دسترسی کامل |
+ | `supervisor@cheraghestan.ir` | سرپرست فروش | تیم و مشتریان تحت پوشش |
+-| `ops@cheraghestan.ir` | مدیر عملیات | نقشه، مسیرها، حضور و غیاب |
++| `ops@cheraghestan.ir` | مدیر عملیات | نقشه، مسیرها، حضور و غیاب، کالا و موجودی |
++| `visitor@cheraghestan.ir` | ویزیتور نمونه | ثبت حضور GPS در اولین/آخرین ویزیت روز |
+ 
+ > نکته: همه داده‌ها ساختگی‌اند و با دکمهٔ «بازنشانی داده دمو» در تنظیمات به حالت اولیه برمی‌گردند.
+ 
+@@ -48,10 +49,14 @@ npm run dev        # http://localhost:3000
+ - **حالت آفلاین (Outbox)** — سفارش بدون اینترنت به‌صورت محلی ذخیره و با چیپ بالای صفحه («در انتظار همگام‌سازی») مدیریت می‌شود؛ ارسال مجدد idempotent است (کلید `clientRequestId`).
+ - **ایدمپوتنسی ثبت سفارش** — دوبار زدن دکمهٔ ثبت، سفارش تکراری نمی‌سازد.
+ - ردپای GPS دمو **کنار مسیری منطقی** جابه‌جا می‌شود (نه تلپورت)؛ توقف‌ها واقعی تشخیص داده می‌شوند.
++- **حضور و غیاب دوگانه** — پرسنل ثابت در محدودهٔ محل ثابت و بر اساس شیفت؛ ویزیتور با GPS دستگاه در مختصات اولین/آخرین ویزیت مسیر. شیفت‌ها، روزهای کاری، مختصات محل ثابت و محدودهٔ GPS از متغیرهای محیطی قابل تنظیم‌اند. مقادیر `.env.example` فقط نمونهٔ دمو هستند و باید پیش از استفادهٔ واقعی تأیید شوند.
++- **مسیریابی بدون هزینهٔ API** — بهینه‌سازی روی شبکهٔ جاده‌ای با سرویس عمومی OSRM و OpenStreetMap؛ بدون کلید، با fallback دمو در زمان قطعی. سرویس عمومی ترافیک زنده یا SLA ندارد.
++- **چرخهٔ سفارش** — پیش‌نویس/ارسال برای تأیید → تأیید یا رد → آماده‌سازی → تحویل؛ هر تغییر در تاریخچه ثبت می‌شود و لغو/رد موجودی رزروشده را آزاد می‌کند.
++- **مدیریت کالا** — مدیرعامل و مدیر عملیات می‌توانند کالا را اضافه و ویرایش کنند؛ SKU یکتا، موجودی و قیمت پایه/عمده/مشتری کلیدی کنترل می‌شوند و قیمت سفارش‌های ثبت‌شده تغییر نمی‌کند.
+ 
+ ### احراز هویت و مجوزها (در این دمو)
+ 
+-ورود با حساب‌های نمایشی (`gm@cheraghestan.ir` / `supervisor@cheraghestan.ir` / `ops@cheraghestan.ir` — رمز `demo1234`). **همهٔ عملیات نوشتنی API نیازمند هدر `Authorization: Bearer <token>` هستند** (توکن تصادفی و قابل‌ابطال با `POST /auth/logout`؛ محدودیت ۱۰ تلاش ورود در ۱۰ دقیقه). توکن دمو جایگزین Sanctum نیست — مرز واقعی مجوزها در Laravel Policy است (docs/LARAVEL.md).
++ورود با حساب‌های نمایشی (`gm@cheraghestan.ir` / `supervisor@cheraghestan.ir` / `ops@cheraghestan.ir` / `visitor@cheraghestan.ir` — رمز `demo1234`). **همهٔ عملیات نوشتنی API نیازمند هدر `Authorization: Bearer <token>` هستند** (توکن تصادفی و قابل‌ابطال با `POST /auth/logout`؛ محدودیت ۱۰ تلاش ورود در ۱۰ دقیقه). توکن دمو جایگزین Sanctum نیست — مرز واقعی مجوزها در Laravel Policy است (docs/LARAVEL.md).
+ 
+ ## مستندات
+ 
+diff --git a/docs/API.md b/docs/API.md
+index 5d38797..2db2408 100644
+--- a/docs/API.md
++++ b/docs/API.md
+@@ -24,7 +24,7 @@
+ 
+ ## احراز هویت
+ 
+-نسخهٔ دمو: ورود با `POST /auth/login` و توکن ساختگی `demo-token-<userId>` (صرفاً نشانگر؛ هدر `Authorization` توسط کلاینت فرستاده نمی‌شود چون نشست در `localStorage` نگه داشته می‌شود).
++نسخهٔ دمو: ورود با `POST /auth/login` و توکن تصادفی ۱۲۸‌بیتی؛ کلاینت آن را در `Authorization: Bearer <token>` می‌فرستد و `POST /auth/logout` آن را باطل می‌کند. حساب‌های دمو شامل مدیرعامل، سرپرست، مدیر عملیات و یک ویزیتور نمونه (`visitor@cheraghestan.ir`، رمز `demo1234`) هستند.
+ 
+ نسخهٔ تولید: **Laravel Sanctum** — توکن Bearer در هدر `Authorization: Bearer <token>`؛ روت‌ها با middleware `auth:sanctum` و هر عملیات حساس با **Policy** کنترل می‌شود. راهبرد از `LARAVEL_AUTH_STRATEGY` خوانده می‌شود (`bearer` | `cookie`).
+ 
+@@ -84,33 +84,35 @@
+ 
+ | متد | مسیر | توضیح |
+ |---|---|---|
+-| GET | `/orders` | لیست. فیلترها: `status(draft|pending_approval|approved|rejected|delivered|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
++| GET | `/orders` | لیست. فیلترها: `status(draft|submitted|pending_approval|approved|rejected|processing|completed|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
+ | POST | `/orders` | ثبت (نیازمند مجوز `orders.create`؛ ویزیتور فقط سفارش خودش را ثبت می‌کند). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice?, discountPct? }] (≥1), notes?, asDraft?, gifts?, paymentMethod?, clientRequestId? }` → `201` (یا `200` با همان سفارش در صورت تکرار `clientRequestId`).
+ **هدایا (`gifts`)**: `[{ productId, qty, reason: "promotion"|"manual", promotionId?, promotionName?, manualReason? }]`. ارزش هر هدیه **در سرور** از مأخذ کالا (`products.price`) بازمحاسبه و در `totalValue` ذخیره می‌شود؛ مقدار ارسالی کلاینت هرگز مبنا قرار نمی‌گیرد. هدیه دستی بدون `manualReason` رد می‌شود (`422 MANUAL_GIFT_REASON_REQUIRED`).
+ **روش‌های پرداخت**: `cash|card|transfer|cheque|credit|other` → در `ORDER_PAYMENT_METHOD_LABELS`.
+ **ایدمپوتنسی**: `clientRequestId` تکراری ⇒ سرور همان سفارش موجود را با `200` برمی‌گرداند و سفارش دوم ساخته نمی‌شود. |
+ | GET | `/orders/{id}` | جزئیات + اقلام و مشتری/ویزیتور |
+-| PATCH | `/orders/{id}` | ویرایش پیش‌نویس/یادداشت |
+-| POST | `/orders/{id}/approve` | تأیید مدیر/سرپرست (`{ note? }`) → وضعیت `approved` |
+-| POST | `/orders/{id}/reject` | رد (`{ reason }`) → وضعیت `rejected` |
++| PATCH | `/orders/{id}` | گذار کنترل‌شدهٔ وضعیت: `draft|submitted → pending_approval`، `approved → processing`، `processing → completed`، یا لغو سفارش فعال. آماده‌سازی/تحویل نیازمند `orders.fulfill` است؛ ثبت‌کننده یا مدیر می‌تواند سفارش را لغو کند. هر گذار در `statusHistory` و Activity ثبت می‌شود. |
++| PATCH | `/orders/{id}/approve` | تأیید فقط از `pending_approval` توسط مدیر/سرپرست (`orders.approve`) → وضعیت `approved` |
++| PATCH | `/orders/{id}/reject` | رد فقط از `pending_approval` توسط مدیر/سرپرست؛ بدنه `{ reason }` → وضعیت `rejected` و آزادسازی موجودی رزروشده |
+ 
+ ## ۷) محصولات (`/products`)
+ 
+ | متد | مسیر | توضیح |
+ |---|---|---|
+-| GET | `/products` | کاتالوگ (جستجو: `name,sku,category`؛ فیلتر `category`) |
++| GET | `/products` | فهرست کاتالوگ (جستجو: `name,sku,category,brand`؛ فیلترهای `category` و `brand`) |
+ | GET | `/products/{id}` | جزئیات محصول |
++| POST | `/products` | افزودن کالا، نیازمند `products.manage` (مدیرعامل/مدیر عملیات). بدنه: `{ sku, name, category, unit, price, stock, brand?, wholesalePrice?, keyAccountPrice? }`؛ قیمت‌ها ریال صحیح و نامنفی‌اند، SKU یکتا و بدون حساسیت به بزرگی/کوچکی حروف. |
++| PATCH | `/products/{id}` | ویرایش فیلدهای ارسالی کالا، نیازمند `products.manage`. قیمت‌های `wholesalePrice` و `keyAccountPrice` با `null` پاک می‌شوند. SKU تکراری ⇒ `409 SKU_TAKEN`. حذف کالا در UI ارائه نشده تا سفارش‌ها و پروموشن‌های تاریخی آسیب نبینند. |
+ 
+ ## ۸) مسیرها (`/routes`)
+ 
+ | متد | مسیر | توضیح |
+ |---|---|---|
+ | GET | `/routes` | لیست مسیرها (روز، ویزیتور، وضعیت `assigned|in_progress|completed`، مقاصد، فاصله/زمان) |
+-| POST | `/routes` | ایجاد. بدنه: `{ name, visitorId, date, startPoint?, endPoint?, stopCustomerIds: string[], distanceKm?, durationMin? }` → مقاصد به‌صورت `stops:[{customerId,sequence,etaMinutes=45×seq}]` ساخته می‌شوند |
++| POST | `/routes` | ایجاد. بدنه: `{ name, visitorId, date, startPoint?, endPoint?, stopCustomerIds: string[], distanceKm?, durationMin?, simulated? }` → مقاصد به‌صورت `stops:[{customerId,sequence,etaMinutes=45×seq}]` ساخته می‌شوند؛ وضعیت `simulated` مشخص می‌کند مسیر از fallback هندسی آمده یا از شبکهٔ جاده‌ای OSRM. |
+ | GET | `/routes/{id}` | جزئیات مسیر |
+ | PATCH | `/routes/{id}` | تغییر وضعیت (`in_progress` با «شروع مسیر»، `completed` با «تکمیل مسیر») |
+ 
+-> بهینه‌سازی ترتیب مقاصد سمت فرانت‌اند انجام می‌شود (`DemoRoutingProvider`) و نتیجه از طریق همین بدنه ذخیره می‌شود؛ سرویس مسیریابی واقعی (OSRM/Valhalla) بدون تغییر قرارداد قابل جایگزینی است — نگاه کنید به `docs/ARCHITECTURE.md`.
++ > بهینه‌سازی پیش‌فرض با سرویس عمومی و رایگان OSRM انجام می‌شود: ماتریس فاصله/زمان جاده‌ای برای مرتب‌سازی مقصدها و endpoint مسیر برای هندسه و برآورد زمان. کلید لازم نیست؛ سرویس عمومی ترافیک زنده و SLA ندارد. در صورت قطعی، مسیر هندسی دمو به‌وضوح به‌عنوان fallback علامت می‌خورد.
+ 
+ ## ۹) قلمروها (`/territories`)
+ 
+@@ -124,7 +126,8 @@
+ 
+ | متد | مسیر | توضیح |
+ |---|---|---|
+-| GET | `/attendance` | لیست. فیلترها: `visitor_id`، `status(present|late|leave|absent)`، `date`؛ خروجی شامل `checkIn/checkOut`, `breakMinutes`, `gpsVerified` |
++| GET | `/attendance` | نیازمند ورود. مدیران همهٔ رکوردها و ویزیتور فقط رکوردهای خودش را می‌بیند. فیلترها: `user_id`، `mode(fixed_staff|route_visitor)`، `status`، `date`؛ پاسخ علاوه بر فهرست و خلاصه، `self` شامل نوع حضور، شیفت، شعاع مجاز، مقصد ورود/خروج و رکورد امروز است. |
++| POST | `/attendance` | ثبت ورود/خروج با موقعیت واقعی دستگاه: `{ action: "check_in"|"check_out", location: { lat, lng, accuracy } }`. شناسه از نشست گرفته می‌شود. پرسنل ثابت در geofence محل ثابت؛ ویزیتور در اولین/آخرین ویزیت مسیر. شیفت، روزهای کاری، مختصات، شعاع مجاز، دقت GPS و منطقهٔ زمانی از متغیرهای `NEXT_PUBLIC_ATTENDANCE_*` تنظیم می‌شوند؛ نمونه‌های `.env.example` صرفاً پیش‌فرض دمو هستند و باید پیش از استقرار تأیید شوند. تأخیر/خروج زودهنگام محاسبه می‌شود. |
+ 
+ ## ۱۱) وظایف (`/tasks`)
+ 
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index c0e03d1..67163be 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -38,12 +38,13 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
+ - **MapLibre GL**؛ تایل پیش‌فرض OSM (قابل تعویض با `NEXT_PUBLIC_MAP_TILE_URL`). توجه: استفادهٔ سنگین/تجاری نیازمند تایل‌سرور اختصاصی یا سرویس دارای SLA است.
+ - کلاسترینگ مشتریان با `supercluster`-مانند سمت کلاینت؛ نشان ویزیتور با `.visitor-marker` (چرخش ۴۵ درجه + پالس برای `at_customer`).
+ - مسیریابی از طریق `RoutingProvider` (`src/infrastructure/maps/routing.ts`):
+-  - `DemoRoutingProvider` (پیش‌فرض): ماتریس فاصلهٔ هابانی بین نقاط + nearest-neighbor/2-opt ساده؛ خروجی `{ orderedStopIds, totalDistanceKm, totalDurationMin, perLegKm, path }`.
+-  - `OSRMProvider` (اسکلت آماده): فعال‌سازی با `NEXT_PUBLIC_ROUTING_PROVIDER=osrm` و `OSRM_BASE_URL`. بدون کلید در باندل؛ URL فقط در سمت سرور/env.
++  - `OsrmRoutingProvider` پیش‌فرض: سرویس عمومی و رایگان OSRM (`https://router.project-osrm.org`)، بدون کلید؛ ماتریس جاده‌ای distance/time برای ترتیب توقف‌ها + هندسهٔ route واقعی. از `NEXT_PUBLIC_OSRM_BASE_URL` برای نمونهٔ جایگزین استفاده می‌شود.
++  - `DemoRoutingProvider` فقط fallback آفلاین و به‌صورت شفاف برچسب‌خورده است؛ فاصلهٔ هندسی آن نباید با مسافت جاده‌ای اشتباه گرفته شود.
++  - سرویس عمومی OSRM تضمین دسترس‌پذیری یا ترافیک زنده ندارد؛ برای تولید پرترافیک، OSRM را خودتان میزبانی کنید.
+ - قلمروها: چندضلعی‌های نمایشی (octagon) حول مراکز مناطق اصفهان (`ISFAHAN_DISTRICTS`)؛ دادهٔ واقعی نیازمند پلی‌گون GIS است.
+ 
+ ### 5) مجوزها (Permissions)
+-- ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش: `general_manager`، `sales_supervisor`، `operations_manager`.
++- ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش سازمانی و نقش `visitor`. مدیریت کاتالوگ کالا (`products.manage`) به مدیرعامل و مدیر عملیات داده شده و API نیز سمت سرور آن را کنترل می‌کند.
+ - **هشدار امنیتی:** کنترل فعلی سمت کلاینت است و صرفاً UX را شکل می‌دهد؛ در تولید باید در Laravel با **Policy + Gate** اعمال شود و نقش‌ها داخل توکن Sanctum/Claims حمل شوند.
+ 
+ ### 5.5) موتور هدایا و پروموشن‌ها
+diff --git a/docs/LARAVEL.md b/docs/LARAVEL.md
+index 3f5d5d3..a30c7fe 100644
+--- a/docs/LARAVEL.md
++++ b/docs/LARAVEL.md
+@@ -39,7 +39,7 @@ LARAVEL_AUTH_STRATEGY=bearer
+ - `users` (role: enum general_manager|sales_supervisor|operations_manager|visitor; supervisor_id self-FK؛ daily_target int)
+ - `territories` (name, polygon json/`geometry` (MySQL spatial), color, priority tinyint, status)
+ - `customers` (category, contact_person, phones json, address, lat/lng decimal(10,7), territory_id FK, assigned_visitor_id FK, tags json, status, outstanding_balance bigint, total_purchases bigint, last/next_visit_at)
+-- `products` (sku unique, name, category, unit, price bigint, stock int)
++- `products` (sku unique, name, category, brand, unit, price bigint, nullable `wholesale_price`/`key_account_price` bigint, stock int); keep the SKU uniqueness check case-insensitive and store all currency in integer Rials.
+ - `visits` (visitor_id, customer_id, planned_at, check_in/out_at, status, outcome, notes, lat/lng)
+ - `orders` (code unique, customer_id, visitor_id, visit_id nullable, status enum, total bigint, is_draft)
+ - `order_items` (order_id, product_id, qty, unit_price, line_total) ← `totalSpent` و موجودی از اینجا محاسبه/کاهش می‌یابد
+diff --git a/docs/UPGRADE_PLAN.md b/docs/UPGRADE_PLAN.md
+index 7ec2192..1ad44cc 100644
+--- a/docs/UPGRADE_PLAN.md
++++ b/docs/UPGRADE_PLAN.md
+@@ -2,7 +2,7 @@
+ 
+ Audit of the existing codebase (Next.js 15 / React 19 / TS strict / TanStack Query / Zustand / MapLibre / Tailwind) and the phased delivery plan for the enterprise upgrade. **Status legend:** ✅ done · 🟡 delivered as production-usable **demo** (labelled, backend authority pending) · ⬜ planned (not started — no fake buttons shipped).
+ 
+-Last updated: 2026-12-02 (v4 reliability/integration pass) · branch `arena/2dc8cb23-arena` · seed v8
++Last updated: 2026-12-03 (attendance, free OSRM routing, order workflow, and product catalog CRUD pass) · branch `arena/f49cf281-arena` · seed v9
+ 
+ > **v3 deep-audit pass — see [CODE_AUDIT.md](CODE_AUDIT.md) for the authoritative audit.** 16 critical defects found & fixed (server-authoritative orders, atomic demo store, GPS evidence-gap honesty, build-enforced lint); promotion tiers/stacking shipped; 62 tests green. Since then shipped: visit form builder (P9), automation rule engine, report builder (P10/P11), geofence hysteresis engine + stop-review workflow (P5), IndexedDB outbox + sync center. Still ⬜: Playwright, Next 16, repository interfaces, attachments outbox.
+ 
+@@ -16,9 +16,10 @@ Last updated: 2026-12-02 (v4 reliability/integration pass) · branch `arena/2dc8
+ | §5 GPS intelligence | Live sim + route history list; no replay, no stop detection, no quality scoring | ✅/🟡 **Shipped:** Playback tab (play/pause/1–30x/Jalali timeline/stop seek), road-following movement + dwell stops in seed v2, stop detection + trust scoring (pure, unit-tested), nearest-customer hints, explicit "stop ≠ visit" labelling. ~~geofence multi-observation arrival engine, manual stop reclassification~~ **Shipped:** geofence hysteresis engine + stop-review workflow with reviewer history (P5) |
+ | §6 Dynamic fields | Hardcoded customer columns only | ✅ **Shipped end-to-end:** data-driven definitions (2 groups, 12 seeded electrical-shop fields), visual builder in Settings (create/edit/reorder/activate), runtime card on customer profile (grouped, progressive disclosure, filled-count), shared client/server validation, `409 FIELD_IN_USE` delete protection, 22 field types |
+ | §7 Visits | Planned/completed lifecycle + timeline via activities | Kept; unplanned visit flow exists; form-builder for visits = ✅ (P9: versioned definitions, signature/GPS/photo, repeating tables) |
+-| §8 Orders / §9 commercial | Cart + % discount + draft/submit/approve + approval workflow | ✅/🟡 **Shipped:** promotions & free-goods engine (buy-X-get-Y, value-threshold, brand gift, priority/conflict rules, expiry, "N units left" hints) **8 unit tests**, gifts separated from paid totals everywhere (list/detail/submit), server-recomputed gift valuation, **idempotency keys verified end-to-end** (201 → 200 replay), 6 payment methods, live credit-limit panel + over-limit warning, manual gift only for supervisor/GM + mandatory reason. **Pending:** promotions admin UI (writes), stock reservation for gifts — promotions served read-only at `/promotions` |
+-| §10 Routes | OSRM-ready adapter, optimization demo, territories | Kept; consistent with spec's "replaceable engine" |
+-| §11 Attendance | Present/late/break + GPS verified flag | Kept; schedule config = ⬜ |
++| §8 Orders / §9 commercial | Cart + % discount + draft/submit/approve + approval workflow | ✅/🟡 **Shipped:** promotions & free-goods engine (buy-X-get-Y, value-threshold, brand gift, priority/conflict rules, expiry, "N units left" hints) **8 unit tests**, gifts separated from paid totals everywhere (list/detail/submit), server-recomputed gift valuation, **idempotency keys verified end-to-end** (201 → 200 replay), 6 payment methods, live credit-limit panel + over-limit warning, manual gift only for supervisor/GM + mandatory reason; lifecycle includes submit, approve/reject, processing, complete, cancel, and status history. **Pending:** promotions admin UI (writes), stock reservation for gifts — promotions served read-only at `/promotions` |
++| §9 Product catalog | Seeded catalog readable by orders/promotions only; no write UI | ✅ Product list/search/filter with add/edit forms; server validates integer Rials, stock, optional tier prices and case-insensitive unique SKU; writes restricted to GM/operations manager. Products are not deleted to protect order/promotion history. |
++| §10 Routes | Route builder used geometric demo optimization | ✅ Wired to free OSRM by default: road distance/time matrix optimizes stop order, actual road geometry is displayed; clearly-labelled demo fallback if OSRM is unavailable. Public endpoint has no SLA/live traffic. |
++| §11 Attendance | Read-only simulated visitor records | ✅ Two GPS-validated flows: fixed staff at configured fixed-site geofence and visitors at first/last route stop. Shift, working days, site coordinates, radius, GPS accuracy and timezone are environment-configurable; `.env.example` values are demo defaults to confirm before real use. |
+ | §12 Tasks / messaging | Kanban + customers | Messaging **provider boundary documented, not faked** (no "sent" claims without provider) |
+ | §13 Dashboards/reports | Role-based dashboard, 3 report tabs, CSV export | Drill-down from charts = ⬜; report builder = ✅ (metric × dimension × window + saved templates; drill-down to filtered lists still ⬜) |
+ | §14 Alerts/automation | 11 categories + priority + mark-read; rules hardcoded in detection points | Configurable rules engine = ✅ (lazy evaluation, cooldown, Settings «قواعد و هشدارها»); notifications API kept |
+@@ -37,7 +38,7 @@ Last updated: 2026-12-02 (v4 reliability/integration pass) · branch `arena/2dc8
+ - **Phase 1 Foundation** — ✅ visual system + topbar **SyncChip** (offline/pending/failed states), applied this pass.
+ - **Phase 2 Customer & visitor intelligence** — ✅ custom fields end-to-end (builder in Settings, runtime card, validation) · ✅ GPS playback + stops + trust score (this pass). Visit form-builder ✅ (P9).
+ - **Phase 3 Orders & commercial** — ✅ free-goods engine + gifts in API/UI (list/detail/submit), payment methods, credit warnings, idempotency (this pass). Promotions admin UI ⬜ (seeded via `PROMOTIONS`, served read-only at `/promotions`).
+-- **Phase 4 GPS & maps** — ✅ playback + stops + trust scoring + plausible road movement (this pass). Geofence arrival engine ✅ (hysteresis + review workflow).
++- **Phase 4 GPS & maps** — ✅ playback + stops + trust scoring + plausible demo movement; ✅ attendance geofences for fixed staff and route visitors; ✅ free OSRM road routing with explicit geometric fallback.
+ - **Phase 5 Management intelligence** — ✅ rule engine + report builder shipped. Chart drill-down ⬜ (values are aggregates; not yet clickable to filtered lists).
+ - **Phase 6 Reliability & integration** — ✅ outbox hardened (backoff/classification/lease/cross-tab lock) + **IndexedDB persistence with verified legacy migration** + `visit.complete`/`customer.note` kinds + settings «مرکز همگام‌سازی» (per-item retry/discard) + server dedupe (clientRequestId) + honest sync labelling. Playwright E2E ⬜ (browser CDNs unreachable here — `npm run smoke` HTTP suite added as CI-friendly interim, 15 checks green), repository seam ✅ orders slice (rest ⬜), attachments payloads, PWA ⬜.
+ 
+diff --git a/src/app/(app)/attendance/page.tsx b/src/app/(app)/attendance/page.tsx
+index 6a5fc65..17c3a51 100644
+--- a/src/app/(app)/attendance/page.tsx
++++ b/src/app/(app)/attendance/page.tsx
+@@ -1,102 +1,206 @@
+ "use client";
+ import { useMemo, useState } from "react";
+-import { useQuery } from "@tanstack/react-query";
++import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import type { ColumnDef } from "@tanstack/react-table";
+-import { CalendarCheck2, UserCheck, Clock3, MapPin, Coffee, FileDown } from "lucide-react";
++import {
++  BriefcaseBusiness, CalendarCheck2, Clock3, Coffee, FileDown, LogIn, LogOut,
++  MapPin, Route, UserCheck,
++} from "lucide-react";
+ import { api } from "@/infrastructure/api/client";
+ import { DataTable, SortableHeader } from "@/components/DataTable";
+-import { Card, CardHeader, Badge, Select, Input, DemoBadge, useToast } from "@/components/ui";
++import { Badge, Button, Card, CardHeader, DemoBadge, Input, Select, useToast } from "@/components/ui";
++import { useAuth } from "@/lib/store/auth";
++import { ATTENDANCE_STATUS_LABELS, type AttendanceRecord, type AttendanceSelfState } from "@/lib/types";
+ import { formatJalali, formatTime, toFaDigits } from "@/lib/format";
+-import { ATTENDANCE_STATUS_LABELS, type Attendance, type User } from "@/lib/types";
++
++type AttendanceResponse = {
++  items: AttendanceRecord[];
++  summary: { totalRecords: number; todayPresent: number; todayLate: number; gpsVerifiedToday: number };
++  self: AttendanceSelfState;
++};
++
++function readDeviceLocation(): Promise<{ lat: number; lng: number; accuracy: number }> {
++  if (!navigator.geolocation) return Promise.reject(new Error("مرورگر شما دسترسی به GPS را پشتیبانی نمی‌کند"));
++  return new Promise((resolve, reject) => {
++    navigator.geolocation.getCurrentPosition(
++      position => resolve({
++        lat: position.coords.latitude,
++        lng: position.coords.longitude,
++        accuracy: position.coords.accuracy,
++      }),
++      error => reject(new Error(error.code === error.PERMISSION_DENIED
++        ? "اجازهٔ دسترسی به موقعیت مکانی داده نشد"
++        : error.code === error.TIMEOUT ? "دریافت موقعیت GPS بیش از حد طول کشید" : "موقعیت GPS در دسترس نیست")),
++      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
++    );
++  });
++}
++
++function SelfAttendanceCard({ self, name }: { self: AttendanceSelfState; name: string }) {
++  const qc = useQueryClient();
++  const toast = useToast();
++  const record = self.record;
++  const hasCheckedIn = !!record?.checkIn;
++  const hasCheckedOut = !!record?.checkOut;
++  const nextAction = !hasCheckedIn ? "check_in" : !hasCheckedOut ? "check_out" : null;
++  const target = nextAction === "check_in" ? self.checkInTarget : self.checkOutTarget;
++  const actionMutation = useMutation({
++    mutationFn: async (action: "check_in" | "check_out") => {
++      const location = await readDeviceLocation();
++      return api.post<AttendanceRecord>("/attendance", { action, location });
++    },
++    onSuccess: (_result, action) => {
++      toast(action === "check_in" ? "ورود با موقعیت GPS ثبت شد" : "خروج با موقعیت GPS ثبت شد", "success");
++      qc.invalidateQueries({ queryKey: ["attendance-all"] });
++      qc.invalidateQueries({ queryKey: ["dashboard-overview"] });
++    },
++    onError: error => toast(error instanceof Error ? error.message : "ثبت حضور و غیاب انجام نشد", "error"),
++  });
++  const shiftText = self.shift.workingDay
++    ? `${self.shift.start} تا ${self.shift.end} · مهلت تأخیر ${toFaDigits(self.shift.graceMinutes)} دقیقه`
++    : "امروز طبق برنامه، تعطیل است";
++
++  return (
++    <Card className="overflow-hidden border-brand-100">
++      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-l from-brand-50/70 to-white px-4 py-3">
++        <div>
++          <h2 className="flex items-center gap-2 text-[13px] font-extrabold text-slate-800"><CalendarCheck2 size={16} className="text-brand-700" />ثبت حضور امروز</h2>
++          <p className="mt-1 text-[10px] text-slate-500">{name} · {self.modeLabel} · برنامهٔ کاری: {shiftText}</p>
++        </div>
++        <Badge tone={record?.status === "late" ? "amber" : record?.status === "early_departure" ? "rose" : hasCheckedIn ? "green" : "slate"}>
++          {hasCheckedOut ? "شیفت بسته شد" : hasCheckedIn ? "ورود ثبت شد" : "ورود ثبت نشده"}
++        </Badge>
++      </div>
++      <div className="grid gap-3 p-4 md:grid-cols-[1fr_auto] md:items-center">
++        <div className="space-y-2">
++          <div className="flex items-start gap-2 text-[11px] text-slate-600">
++            {self.mode === "route_visitor" ? <Route size={14} className="mt-0.5 shrink-0 text-brand-700" /> : <BriefcaseBusiness size={14} className="mt-0.5 shrink-0 text-brand-700" />}
++            <span>
++              <b>{nextAction === "check_out" ? "مقصد ثبت خروج" : "مقصد ثبت ورود"}:</b>{" "}
++              {target?.label ?? (self.mode === "route_visitor" ? "برای امروز مسیر یا ویزیت دارای مختصات وجود ندارد" : "محل ثابت کار تنظیم نشده است")}
++            </span>
++          </div>
++          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-slate-400">
++            <span className="flex items-center gap-1"><MapPin size={10} />محدودهٔ مجاز {toFaDigits(self.radiusM)} متر</span>
++            <span>خطای GPS حداکثر {toFaDigits(self.maxAccuracyM)} متر</span>
++            {record?.checkIn && <span className="flex items-center gap-1"><LogIn size={10} />ورود: {formatTime(record.checkIn)}</span>}
++            {record?.checkOut && <span className="flex items-center gap-1"><LogOut size={10} />خروج: {formatTime(record.checkOut)}</span>}
++          </div>
++          {self.mode === "route_visitor" && <p className="text-[9px] leading-4 text-slate-400">ورود باید در مختصات اولین ویزیت و خروج در مختصات آخرین ویزیت ثبت شود. مرورگر هنگام فشردن دکمه موقعیت واقعی دستگاه را می‌گیرد.</p>}
++          {self.mode === "fixed_staff" && <p className="text-[9px] leading-4 text-slate-400">ثبت فقط در محدودهٔ محل ثابت و طبق برنامهٔ کاری انجام می‌شود. محل و ساعت‌های فعلی پیش‌فرض دمو هستند؛ پیش از بهره‌برداری، پیکربندی تاییدشدهٔ شرکت را ثبت کنید.</p>}
++        </div>
++        <Button
++          className="min-w-44"
++          disabled={!nextAction || !target || !self.shift.workingDay || actionMutation.isPending}
++          onClick={() => nextAction && actionMutation.mutate(nextAction)}
++        >
++          {actionMutation.isPending ? <Clock3 size={14} className="animate-pulse" /> : nextAction === "check_in" ? <LogIn size={14} /> : <LogOut size={14} />}
++          {actionMutation.isPending ? "در حال دریافت GPS…" : nextAction === "check_in" ? "ثبت ورود با GPS" : nextAction === "check_out" ? "ثبت خروج با GPS" : "حضور امروز کامل شد"}
++        </Button>
++      </div>
++      {record?.simulated && <div className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-[9px] text-amber-800">این رکورد تاریخیِ نمایشی است؛ ثبت جدید از موقعیت واقعی دستگاه استفاده می‌کند.</div>}
++    </Card>
++  );
++}
+ 
+ export default function AttendancePage() {
+   const toast = useToast();
++  const user = useAuth(s => s.user);
+   const [date, setDate] = useState("");
+-  const [visitorId, setVisitorId] = useState("");
+-  const [status, setStatus] = useState("");
++  const [userId, setUserId] = useState("");
++  const [mode, setMode] = useState("");
+ 
+   const { data, isLoading } = useQuery({
+     queryKey: ["attendance-all"],
+-    queryFn: () => api.get<{ items: Attendance[]; summary: { totalRecords: number; todayPresent: number; todayLate: number; gpsVerifiedToday: number } }>("/attendance", { per_page: 100 }).then(r => r.data),
++    queryFn: () => api.get<AttendanceResponse>("/attendance", { per_page: 100 }).then(r => r.data),
+   });
+-  const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
+-  const visitorName = useMemo(() => new Map(visitors.map(v => [v.id, v.name])), [visitors]);
+-  const records = data?.items ?? [];
+-
++  const records = useMemo(() => data?.items ?? [], [data?.items]);
++  const userOptions = useMemo(() => [...new Map(records.map(record => [record.userId, record.userName])).entries()], [records]);
++  const names = useMemo(() => new Map(userOptions), [userOptions]);
+   const filtered = useMemo(() => records.filter(a => {
+     if (date && a.date !== date) return false;
+-    if (visitorId && a.visitorId !== visitorId) return false;
+-    if (status && a.status !== status) return false;
++    if (userId && a.userId !== userId) return false;
++    if (mode && a.mode !== mode) return false;
+     return true;
+-  }), [records, date, visitorId, status]);
++  }), [records, date, userId, mode]);
++  const hoursOf = (a: AttendanceRecord) => a.checkIn && a.checkOut
++    ? Math.max(0, (new Date(a.checkOut).getTime() - new Date(a.checkIn).getTime() - a.breakMinutes * 60_000) / 3_600_000)
++    : null;
++  const totalHours = filtered.reduce((sum, a) => sum + (hoursOf(a) ?? 0), 0);
+ 
+-  const hoursOf = (a: Attendance) => a.checkIn && a.checkOut
+-    ? Math.max(0, (new Date(a.checkOut).getTime() - new Date(a.checkIn).getTime() - a.breakMinutes * 60000) / 3600000) : null;
+-
+-  const totalHours = filtered.reduce((s, a) => s + (hoursOf(a) ?? 0), 0);
+-
+-  const columns: ColumnDef<Attendance>[] = useMemo(() => [
+-    { id: "visitor", header: "ویزیتور", cell: ({ row }) => <span className="text-[11px] font-bold text-slate-700">{visitorName.get(row.original.visitorId)}</span> },
++  const columns: ColumnDef<AttendanceRecord>[] = useMemo(() => [
++    { accessorKey: "userName", header: ({ column }) => <SortableHeader label="پرسنل / ویزیتور" column={column} />, cell: ({ row }) => <span className="text-[11px] font-bold text-slate-700">{row.original.userName || names.get(row.original.userId) || "—"}</span> },
++    { accessorKey: "mode", header: "روش ثبت", cell: ({ row }) => <Badge tone={row.original.mode === "route_visitor" ? "sky" : "violet"}>{row.original.mode === "route_visitor" ? "مسیر ویزیت" : "محل ثابت"}</Badge> },
+     { accessorKey: "date", header: ({ column }) => <SortableHeader label="تاریخ" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{formatJalali(row.original.date)}</span> },
+     { id: "in", header: "ورود", cell: ({ row }) => <span className="font-num text-[11px] text-emerald-700">{formatTime(row.original.checkIn)}</span> },
+     { id: "out", header: "خروج", cell: ({ row }) => <span className="font-num text-[11px] text-rose-600">{formatTime(row.original.checkOut)}</span> },
+-    { id: "hours", header: "ساعات کاری", cell: ({ row }) => { const h = hoursOf(row.original); return <span className="font-num text-[11px] text-slate-700">{h != null ? `${toFaDigits(h.toFixed(1))} h` : "در حال کار"}</span>; } },
++    { id: "hours", header: "ساعات کاری", cell: ({ row }) => { const h = hoursOf(row.original); return <span className="font-num text-[11px] text-slate-700">{h != null ? `${toFaDigits(h.toFixed(1))} ساعت` : "در حال کار"}</span>; } },
+     { accessorKey: "breakMinutes", header: "استراحت", cell: ({ row }) => <span className="flex items-center gap-1 font-num text-[10px] text-slate-500"><Coffee size={10} />{toFaDigits(row.original.breakMinutes)}′</span> },
+-    { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "late" ? "amber" : row.original.status === "absent" ? "rose" : "green"}>{ATTENDANCE_STATUS_LABELS[row.original.status]}</Badge> },
+-    { accessorKey: "gpsVerified", header: "GPS", cell: ({ row }) => row.original.gpsVerified ? <Badge tone="sky">تأیید</Badge> : <Badge tone="slate">ثبت‌نشده</Badge> },
+-  ], [visitorName]);
++    { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "late" ? "amber" : row.original.status === "early_departure" ? "rose" : row.original.status === "absent" ? "rose" : "green"}>{ATTENDANCE_STATUS_LABELS[row.original.status]}</Badge> },
++    { accessorKey: "gpsVerified", header: "GPS", cell: ({ row }) => row.original.simulated
++      ? <Badge tone="amber">دمو</Badge>
++      : row.original.gpsVerified ? <Badge tone="sky" title={`دقت ورود: ${row.original.checkInAccuracyM ?? "—"} متر`}>تأیید</Badge> : <Badge tone="slate">ثبت‌نشده</Badge> },
++  ], [names]);
+ 
+   const exportCsv = () => {
+-    const header = "ویزیتور,تاریخ,ورود,خروج,ساعات کاری,وضعیت,GPS";
+-    const rows = filtered.map(a => [visitorName.get(a.visitorId), formatJalali(a.date), formatTime(a.checkIn), formatTime(a.checkOut), hoursOf(a)?.toFixed(1) ?? "", ATTENDANCE_STATUS_LABELS[a.status], a.gpsVerified ? "بله" : "خیر"].join(","));
+-    const csv = "﻿" + [header, ...rows].join("\n");
++    const header = "نام,نوع ثبت,تاریخ,ورود,خروج,ساعات کاری,وضعیت,GPS";
++    const rows = filtered.map(a => [
++      a.userName || names.get(a.userId) || "", a.mode === "route_visitor" ? "مسیر ویزیت" : "محل ثابت",
++      formatJalali(a.date), formatTime(a.checkIn), formatTime(a.checkOut), hoursOf(a)?.toFixed(1) ?? "",
++      ATTENDANCE_STATUS_LABELS[a.status], a.simulated ? "دمو" : a.gpsVerified ? "بله" : "خیر",
++    ].map(value => `"${String(value).replaceAll('"', '""')}"`).join(","));
++    const csv = "\uFEFF" + [header, ...rows].join("\r\n");
+     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+-    const a = document.createElement("a"); a.href = url; a.download = "cheraghestan-attendance.csv"; a.click(); URL.revokeObjectURL(url);
++    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "cheraghestan-attendance.csv"; anchor.click(); URL.revokeObjectURL(url);
+     toast("فایل CSV دانلود شد", "success");
+   };
+ 
+-  const s = data?.summary;
++  const summary = data?.summary;
++  const isVisitor = user?.role === "visitor";
+ 
+   return (
+     <div className="space-y-4">
+       <div className="flex flex-wrap items-center justify-between gap-3">
+         <div>
+-          <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><CalendarCheck2 size={20} className="text-brand-700" />حضور و غیاب میدانی</h1>
+-          <p className="mt-0.5 text-[11px] text-slate-500">ثبت ورود/خروج با تأیید موقعیت GPS · <DemoBadge className="mr-1" /> دادهٔ شبیه‌سازی‌شده از دستگاه واقعی نیست</p>
++          <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><CalendarCheck2 size={20} className="text-brand-700" />حضور و غیاب</h1>
++          <p className="mt-0.5 text-[11px] text-slate-500">پرسنل ثابت در محل کار؛ ویزیتورها در مختصات اولین/آخرین ویزیت · <DemoBadge className="mr-1" /></p>
+         </div>
+-        <button onClick={exportCsv} className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-bold text-slate-600 shadow-sm hover:bg-slate-50"><FileDown size={15} />خروجی CSV</button>
++        <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
+       </div>
+ 
+-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+-        {[
+-          { label: "حاضر امروز", value: s?.todayPresent ?? 0, icon: UserCheck, cls: "text-emerald-600 bg-emerald-50" },
+-          { label: "تأخیر امروز", value: s?.todayLate ?? 0, icon: Clock3, cls: "text-amber-600 bg-amber-50" },
+-          { label: "تأیید GPS امروز", value: s?.gpsVerifiedToday ?? 0, icon: MapPin, cls: "text-sky-600 bg-sky-50" },
+-          { label: "مجموع ساعات (فیلتر)", value: `${toFaDigits(totalHours.toFixed(1))} h`, icon: CalendarCheck2, cls: "text-brand-700 bg-brand-50" },
+-        ].map(x => (
+-          <Card key={x.label} className="flex items-center gap-3 p-3">
+-            <div className={`grid h-10 w-10 place-items-center rounded-xl ${x.cls}`}><x.icon size={18} /></div>
+-            <div><div className="text-lg font-extrabold text-slate-800 font-num">{typeof x.value === "number" ? toFaDigits(x.value) : x.value}</div><div className="text-[10px] font-semibold text-slate-500">{x.label}</div></div>
+-          </Card>
+-        ))}
+-      </div>
++      {data?.self && <SelfAttendanceCard self={data.self} name={user?.name ?? "کاربر"} />}
++
++      {!isVisitor && (
++        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
++          {[
++            { label: "حاضر امروز", value: summary?.todayPresent ?? 0, icon: UserCheck, cls: "text-emerald-600 bg-emerald-50" },
++            { label: "تأخیر امروز", value: summary?.todayLate ?? 0, icon: Clock3, cls: "text-amber-600 bg-amber-50" },
++            { label: "تأیید GPS امروز", value: summary?.gpsVerifiedToday ?? 0, icon: MapPin, cls: "text-sky-600 bg-sky-50" },
++            { label: "مجموع ساعات (فیلتر)", value: `${toFaDigits(totalHours.toFixed(1))} ساعت`, icon: CalendarCheck2, cls: "text-brand-700 bg-brand-50" },
++          ].map(item => (
++            <Card key={item.label} className="flex items-center gap-3 p-3">
++              <div className={`grid h-10 w-10 place-items-center rounded-xl ${item.cls}`}><item.icon size={18} /></div>
++              <div><div className="text-lg font-extrabold text-slate-800 font-num">{typeof item.value === "number" ? toFaDigits(item.value) : item.value}</div><div className="text-[10px] font-semibold text-slate-500">{item.label}</div></div>
++            </Card>
++          ))}
++        </div>
++      )}
+ 
+       <Card>
+-        <CardHeader title="سوابق تردد" subtitle="مرتب‌سازی و فیلتر پیشرفته" icon={CalendarCheck2} />
++        <CardHeader title={isVisitor ? "سوابق حضور شما" : "سوابق حضور پرسنل و ویزیتورها"} subtitle="فیلتر بر اساس تاریخ، کاربر و نوع ثبت" icon={CalendarCheck2} />
+         <DataTable
+           data={filtered} columns={columns} isLoading={isLoading}
+-          emptyTitle="رکوردی یافت نشد" emptyHint="فیلتر تاریخ یا ویزیتور را تغییر دهید."
++          emptyTitle="رکوردی یافت نشد" emptyHint="فیلتر تاریخ یا کاربر را تغییر دهید."
+           toolbar={
+             <>
+-              <Input type="date" dir="ltr" value={date} onChange={e => setDate(e.target.value)} className="w-40 text-left font-num" aria-label="فیلتر تاریخ" />
+-              <Select value={visitorId} onChange={e => setVisitorId(e.target.value)} className="w-44" aria-label="ویزیتور">
+-                <option value="">همه ویزیتورها</option>
+-                {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+-              </Select>
+-              <Select value={status} onChange={e => setStatus(e.target.value)} className="w-36" aria-label="وضعیت">
+-                <option value="">همه وضعیت‌ها</option>
+-                {Object.entries(ATTENDANCE_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+-              </Select>
++              <Input type="date" dir="ltr" value={date} onChange={event => setDate(event.target.value)} className="w-40 text-left font-num" aria-label="فیلتر تاریخ" />
++              {!isVisitor && <Select value={userId} onChange={event => setUserId(event.target.value)} className="w-44" aria-label="پرسنل یا ویزیتور">
++                <option value="">همه کاربران</option>
++                {userOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
++              </Select>}
++              {!isVisitor && <Select value={mode} onChange={event => setMode(event.target.value)} className="w-36" aria-label="نوع ثبت حضور">
++                <option value="">همه روش‌ها</option><option value="fixed_staff">محل ثابت</option><option value="route_visitor">مسیر ویزیت</option>
++              </Select>}
+             </>
+           }
+         />
+diff --git a/src/app/(app)/orders/[id]/page.tsx b/src/app/(app)/orders/[id]/page.tsx
+index 4650a3f..8bf3171 100644
+--- a/src/app/(app)/orders/[id]/page.tsx
++++ b/src/app/(app)/orders/[id]/page.tsx
+@@ -4,12 +4,12 @@ import { useState } from "react";
+ import Link from "next/link";
+ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+ import {
+-  ArrowRight, ShoppingCart, CheckCircle2, XCircle, UserRound, Building2, Package, ClipboardCheck, Ban, Gift, CreditCard,
++  ArrowRight, ShoppingCart, CheckCircle2, XCircle, UserRound, Building2, Package, ClipboardCheck, Ban, Gift, CreditCard, PackageCheck, History,
+ } from "lucide-react";
+ import { api } from "@/infrastructure/api/client";
+ import { Card, CardHeader, Badge, Button, Modal, Textarea, DemoBadge, Spinner, useToast } from "@/components/ui";
+ import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
+-import { ORDER_STATUS_LABELS, ORDER_PAYMENT_METHOD_LABELS, type Customer, type Order, type OrderGift, type Product, type Visit, type User } from "@/lib/types";
++import { ORDER_STATUS_LABELS, ORDER_PAYMENT_METHOD_LABELS, type Customer, type Order, type OrderGift, type OrderStatus, type Product, type Visit, type User } from "@/lib/types";
+ import { useAuth } from "@/lib/store/auth";
+ import { can } from "@/lib/permissions";
+ 
+@@ -28,6 +28,7 @@ export default function OrderDetailPage() {
+   const toast = useToast();
+   const user = useAuth(s => s.user);
+   const canApprove = can(user?.role, "orders.approve");
++  const canFulfill = can(user?.role, "orders.fulfill");
+   const [rejectOpen, setRejectOpen] = useState(false);
+   const [rejectReason, setRejectReason] = useState("");
+ 
+@@ -36,7 +37,16 @@ export default function OrderDetailPage() {
+   const approve = useMutation({
+     mutationFn: () => api.patch(`/orders/${id}/approve`),
+     onSuccess: () => { toast("سفارش تأیید شد", "success"); qc.invalidateQueries({ queryKey: ["order", id] }); qc.invalidateQueries({ queryKey: ["orders-all"] }); qc.invalidateQueries({ queryKey: ["pending-approval-count"] }); },
+-    onError: () => toast("خطا در تأیید", "error"),
++    onError: (error) => toast(error instanceof Error ? error.message : "خطا در تأیید", "error"),
++  });
++  const transition = useMutation({
++    mutationFn: (status: OrderStatus) => api.patch(`/orders/${id}`, { status }),
++    onSuccess: (_result, status) => {
++      const labels: Partial<Record<OrderStatus, string>> = { pending_approval: "برای تأیید ارسال شد", processing: "آماده‌سازی سفارش شروع شد", completed: "تحویل سفارش ثبت شد", cancelled: "سفارش لغو شد" };
++      toast(labels[status] ?? "وضعیت سفارش به‌روزرسانی شد", status === "cancelled" ? "info" : "success");
++      qc.invalidateQueries({ queryKey: ["order", id] }); qc.invalidateQueries({ queryKey: ["orders-all"] }); qc.invalidateQueries({ queryKey: ["pending-approval-count"] });
++    },
++    onError: (error) => toast(error instanceof Error ? error.message : "تغییر وضعیت سفارش انجام نشد", "error"),
+   });
+   const reject = useMutation({
+     mutationFn: () => api.patch(`/orders/${id}/reject`, { reason: rejectReason }),
+@@ -46,6 +56,7 @@ export default function OrderDetailPage() {
+   const cancel = useMutation({
+     mutationFn: () => api.patch(`/orders/${id}`, { status: "cancelled" }),
+     onSuccess: () => { toast("سفارش لغو شد", "info"); qc.invalidateQueries({ queryKey: ["order", id] }); qc.invalidateQueries({ queryKey: ["orders-all"] }); },
++    onError: (error) => toast(error instanceof Error ? error.message : "لغو سفارش انجام نشد", "error"),
+   });
+ 
+   if (isLoading) return <Spinner label="در حال بارگذاری سفارش…" />;
+@@ -54,6 +65,12 @@ export default function OrderDetailPage() {
+   const tone = o.status === "pending_approval" ? "amber" : ["rejected", "cancelled"].includes(o.status) ? "rose" : ["approved", "completed"].includes(o.status) ? "green" : "sky";
+   const itemsTotal = o.items.reduce((s, it) => s + it.qty * it.unitPrice, 0);
+   const discountTotal = itemsTotal - o.total;
++  const isOwner = user?.id === o.visitorId;
++  const canCancelOrder = !["completed", "cancelled", "rejected"].includes(o.status) && (isOwner || canApprove || canFulfill);
++  const statusEvents = o.statusHistory?.length ? o.statusHistory : [{
++    status: o.status, at: o.approvedAt ?? o.createdAt, userId: o.visitorId,
++    userName: o.visitor?.name ?? "ویزیتور", note: o.rejectedReason,
++  }];
+ 
+   return (
+     <div className="space-y-4">
+@@ -69,7 +86,7 @@ export default function OrderDetailPage() {
+       <div className="grid gap-4 lg:grid-cols-3">
+         {/* Items */}
+         <Card className="lg:col-span-2">
+-          <CardHeader title="اقلام سفارش" subtitle={`${toFaDigits(o.items.length)} ردیف · قیمت‌های نمایشی`} icon={Package} />
++          <CardHeader title="اقلام سفارش" subtitle={`${toFaDigits(o.items.length)} ردیف · قیمت‌های ثبت‌شده در سفارش`} icon={Package} />
+           <div className="overflow-x-auto">
+             <table className="w-full text-right text-[11px]">
+               <thead><tr className="border-b border-slate-100 text-[10px] text-slate-400"><th className="px-3 py-2">محصول</th><th className="px-3 py-2">تعداد</th><th className="px-3 py-2">قیمت واحد</th><th className="px-3 py-2">تخفیف</th><th className="px-3 py-2">جمع</th></tr></thead>
+@@ -137,24 +154,30 @@ export default function OrderDetailPage() {
+             {o.visit && <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500"><ClipboardCheck size={11} />مرتبط با ویزیت {formatJalali(o.visit.plannedAt, true)}</p>}
+           </Card>
+ 
+-          {/* Approval actions */}
+           <Card className="p-4">
+-            <h3 className="text-[12px] font-extrabold text-slate-700">گردش کار تأیید</h3>
+-            <div className="mt-2 space-y-1.5 text-[10.5px] text-slate-500">
+-              <p className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-500" />ثبت سفارش — {formatJalali(o.createdAt, true)}</p>
+-              {o.approvedAt && <p className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-500" />تأیید مدیریت — {formatJalali(o.approvedAt, true)}</p>}
+-              {o.status === "rejected" && <p className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-rose-500" />رد شده توسط مدیریت</p>}
++            <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold text-slate-700"><History size={14} />چرخهٔ سفارش</h3>
++            <div className="mt-2 space-y-2">
++              {statusEvents.map((event, index) => (
++                <div key={`${event.status}-${event.at}-${index}`} className="flex items-start gap-2 text-[10px] text-slate-500">
++                  <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${event.status === "rejected" || event.status === "cancelled" ? "bg-rose-500" : event.status === "completed" ? "bg-emerald-500" : "bg-brand-500"}`} />
++                  <span className="min-w-0 flex-1"><b className="text-slate-700">{ORDER_STATUS_LABELS[event.status]}</b> · {event.userName} · {formatJalali(event.at, true)}{event.note && <span className="mt-0.5 block text-rose-600">{event.note}</span>}</span>
++                </div>
++              ))}
+             </div>
++            {o.status === "draft" || o.status === "submitted" ? (
++              (isOwner || canApprove) && <Button className="mt-3 w-full" onClick={() => transition.mutate("pending_approval")} disabled={transition.isPending}><ClipboardCheck size={14} />ارسال برای تأیید</Button>
++            ) : null}
+             {canApprove && o.status === "pending_approval" && (
+               <div className="mt-3 grid grid-cols-2 gap-2">
+                 <Button variant="success" onClick={() => approve.mutate()} disabled={approve.isPending}><CheckCircle2 size={15} />تأیید سفارش</Button>
+                 <Button variant="danger" onClick={() => setRejectOpen(true)}><XCircle size={15} />رد سفارش</Button>
+               </div>
+             )}
+-            {!["completed", "cancelled", "rejected"].includes(o.status) && (
+-              <Button variant="ghost" size="sm" className="mt-2 w-full text-rose-500 hover:bg-rose-50" onClick={() => cancel.mutate()}><Ban size={13} />لغو سفارش</Button>
+-            )}
+-            {!canApprove && o.status === "pending_approval" && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[10px] text-slate-500">تأیید این سفارش نیازمند نقش مدیر عامل یا سرپرست فروش است.</p>}
++            {canFulfill && o.status === "approved" && <Button className="mt-3 w-full" onClick={() => transition.mutate("processing")} disabled={transition.isPending}><Package size={14} />شروع آماده‌سازی</Button>}
++            {canFulfill && o.status === "processing" && <Button variant="success" className="mt-3 w-full" onClick={() => transition.mutate("completed")} disabled={transition.isPending}><PackageCheck size={14} />ثبت تحویل به مشتری</Button>}
++            {canCancelOrder && <Button variant="ghost" size="sm" className="mt-2 w-full text-rose-500 hover:bg-rose-50" onClick={() => cancel.mutate()} disabled={cancel.isPending}><Ban size={13} />لغو سفارش</Button>}
++            {o.status === "pending_approval" && !canApprove && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[10px] text-slate-500">تأیید این سفارش نیازمند مدیر یا سرپرست فروش است.</p>}
++            {o.status === "approved" && !canFulfill && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[10px] text-slate-500">ادامهٔ گردش سفارش توسط عملیات انجام می‌شود.</p>}
+           </Card>
+         </div>
+       </div>
+diff --git a/src/app/(app)/products/page.tsx b/src/app/(app)/products/page.tsx
+new file mode 100644
+index 0000000..c1f12bd
+--- /dev/null
++++ b/src/app/(app)/products/page.tsx
+@@ -0,0 +1,221 @@
++"use client";
++
++import { useCallback, useMemo, useState, type FormEvent } from "react";
++import type { ColumnDef } from "@tanstack/react-table";
++import { Package, Pencil, Plus, Search } from "lucide-react";
++import { api } from "@/infrastructure/api/client";
++import { DataTable, SortableHeader } from "@/components/DataTable";
++import { Badge, Button, Card, CardHeader, DemoBadge, Input, Label, Modal, Select, useToast } from "@/components/ui";
++import { formatNumber, toFaDigits } from "@/lib/format";
++import { can } from "@/lib/permissions";
++import { useAuth } from "@/lib/store/auth";
++import type { Product } from "@/lib/types";
++import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
++
++type ProductForm = {
++  sku: string;
++  name: string;
++  category: string;
++  unit: string;
++  brand: string;
++  price: string;
++  stock: string;
++  wholesalePrice: string;
++  keyAccountPrice: string;
++};
++
++const EMPTY_FORM: ProductForm = {
++  sku: "", name: "", category: "", unit: "عدد", brand: "", price: "", stock: "0",
++  wholesalePrice: "", keyAccountPrice: "",
++};
++
++const formFromProduct = (product: Product): ProductForm => ({
++  sku: product.sku,
++  name: product.name,
++  category: product.category,
++  unit: product.unit,
++  brand: product.brand,
++  price: String(product.price),
++  stock: String(product.stock),
++  wholesalePrice: product.wholesalePrice == null ? "" : String(product.wholesalePrice),
++  keyAccountPrice: product.keyAccountPrice == null ? "" : String(product.keyAccountPrice),
++});
++
++const optionalInteger = (value: string) => value.trim() === "" ? null : Number(value);
++const validNonNegativeInteger = (value: string) => value.trim() !== "" && Number.isSafeInteger(Number(value)) && Number(value) >= 0;
++
++export default function ProductsPage() {
++  const qc = useQueryClient();
++  const toast = useToast();
++  const user = useAuth(state => state.user);
++  const canManage = can(user?.role, "products.manage");
++  const [search, setSearch] = useState("");
++  const [category, setCategory] = useState("");
++  const [modalOpen, setModalOpen] = useState(false);
++  const [editingId, setEditingId] = useState<string | null>(null);
++  const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
++
++  const productsQuery = useQuery({
++    queryKey: ["products-all"],
++    queryFn: () => api.get<Product[]>("/products", { per_page: 200 }).then(result => result.data),
++  });
++  const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
++  const categories = useMemo(() => [...new Set(products.map(product => product.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fa")), [products]);
++
++  const filteredProducts = useMemo(() => {
++    const needle = search.trim().toLocaleLowerCase("fa-IR");
++    return products.filter(product => {
++      if (category && product.category !== category) return false;
++      if (!needle) return true;
++      return [product.name, product.sku, product.category, product.brand]
++        .some(value => value.toLocaleLowerCase("fa-IR").includes(needle));
++    });
++  }, [products, search, category]);
++
++  const saveMutation = useMutation({
++    mutationFn: ({ id, payload }: { id: string | null; payload: Omit<ProductForm, "price" | "stock" | "wholesalePrice" | "keyAccountPrice"> & { price: number; stock: number; wholesalePrice: number | null; keyAccountPrice: number | null } }) =>
++      id ? api.patch<Product>(`/products/${id}`, payload) : api.post<Product>("/products", payload),
++    onSuccess: (_result, variables) => {
++      toast(variables.id ? "اطلاعات کالا ویرایش شد" : "کالای جدید ثبت شد", "success");
++      setModalOpen(false);
++      setEditingId(null);
++      setForm(EMPTY_FORM);
++      void qc.invalidateQueries({ queryKey: ["products-all"] });
++      void qc.invalidateQueries({ queryKey: ["products", "all"] });
++    },
++    onError: error => toast(error instanceof Error ? error.message : "ذخیرهٔ کالا انجام نشد", "error"),
++  });
++
++  const openCreate = useCallback(() => {
++    setEditingId(null);
++    setForm(EMPTY_FORM);
++    setModalOpen(true);
++  }, []);
++  const openEdit = useCallback((product: Product) => {
++    setEditingId(product.id);
++    setForm(formFromProduct(product));
++    setModalOpen(true);
++  }, []);
++
++  const submitForm = (event: FormEvent<HTMLFormElement>) => {
++    event.preventDefault();
++    saveMutation.mutate({
++      id: editingId,
++      payload: {
++        sku: form.sku,
++        name: form.name,
++        category: form.category,
++        unit: form.unit,
++        brand: form.brand,
++        price: Number(form.price),
++        stock: Number(form.stock),
++        wholesalePrice: optionalInteger(form.wholesalePrice),
++        keyAccountPrice: optionalInteger(form.keyAccountPrice),
++      },
++    });
++  };
++
++  const formValid = form.sku.trim().length > 0 && form.name.trim().length >= 2 &&
++    form.category.trim().length > 0 && form.unit.trim().length > 0 &&
++    validNonNegativeInteger(form.price) && validNonNegativeInteger(form.stock) &&
++    (form.wholesalePrice.trim() === "" || validNonNegativeInteger(form.wholesalePrice)) &&
++    (form.keyAccountPrice.trim() === "" || validNonNegativeInteger(form.keyAccountPrice));
++
++  const columns: ColumnDef<Product, unknown>[] = useMemo(() => [
++    {
++      accessorKey: "sku",
++      header: ({ column }) => <SortableHeader label="کد کالا" column={column} />,
++      cell: ({ row }) => <span className="font-num text-[11px] font-bold text-slate-600" dir="ltr">{row.original.sku}</span>,
++    },
++    {
++      accessorKey: "name",
++      header: ({ column }) => <SortableHeader label="نام کالا" column={column} />,
++      cell: ({ row }) => <div><div className="text-[11px] font-bold text-slate-800">{row.original.name}</div><div className="text-[10px] text-slate-400">{row.original.brand || "بدون برند"}</div></div>,
++    },
++    { accessorKey: "category", header: ({ column }) => <SortableHeader label="دسته‌بندی" column={column} />, cell: ({ row }) => <span className="text-[11px] text-slate-600">{row.original.category}</span> },
++    { accessorKey: "unit", header: "واحد", cell: ({ row }) => <span className="text-[11px] text-slate-500">{row.original.unit}</span> },
++    {
++      accessorKey: "stock",
++      header: ({ column }) => <SortableHeader label="موجودی" column={column} />,
++      cell: ({ row }) => <Badge tone={row.original.stock > 0 ? "sky" : "rose"}>{toFaDigits(row.original.stock)} {row.original.unit}</Badge>,
++    },
++    {
++      accessorKey: "price",
++      header: "قیمت‌ها (ریال)",
++      cell: ({ row }) => <div className="space-y-0.5 font-num text-[10px] leading-4 text-slate-600">
++        <div>پایه: {formatNumber(row.original.price)}</div>
++        {row.original.wholesalePrice != null && <div className="text-slate-400">عمده: {formatNumber(row.original.wholesalePrice)}</div>}
++        {row.original.keyAccountPrice != null && <div className="text-slate-400">کلیدی: {formatNumber(row.original.keyAccountPrice)}</div>}
++      </div>,
++    },
++    {
++      id: "actions",
++      header: "",
++      cell: ({ row }) => canManage
++        ? <Button size="sm" variant="secondary" onClick={() => openEdit(row.original)}><Pencil size={12} />ویرایش</Button>
++        : <span className="text-slate-300">—</span>,
++    },
++  ], [canManage, openEdit]);
++
++  return (
++    <div className="space-y-4">
++      <div className="flex flex-wrap items-center justify-between gap-3">
++        <div>
++          <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><Package size={20} className="text-brand-700" />کالاها و موجودی</h1>
++          <p className="mt-0.5 text-[11px] text-slate-500">{toFaDigits(products.length)} کالا · قیمت‌ها به ریال · <DemoBadge className="mr-1" /></p>
++        </div>
++        {canManage && <Button onClick={openCreate}><Plus size={15} />کالای جدید</Button>}
++      </div>
++
++      <Card>
++        <CardHeader title="فهرست کالاها" subtitle="جستجو، دسته‌بندی و قیمت‌های مصوب" icon={Package} />
++        {productsQuery.isError ? (
++          <div className="px-4 py-8 text-center text-sm text-rose-600">{productsQuery.error instanceof Error ? productsQuery.error.message : "دریافت فهرست کالاها ناموفق بود"}</div>
++        ) : (
++          <DataTable
++            data={filteredProducts}
++            columns={columns}
++            isLoading={productsQuery.isLoading}
++            emptyTitle="کالایی پیدا نشد"
++            emptyHint="عبارت جستجو یا دسته‌بندی را تغییر دهید."
++            toolbar={
++              <>
++                <div className="relative min-w-48 flex-1">
++                  <Search size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
++                  <Input value={search} onChange={event => setSearch(event.target.value)} placeholder="جستجوی نام، کد یا برند..." className="pr-8" aria-label="جستجوی کالا" />
++                </div>
++                <Select value={category} onChange={event => setCategory(event.target.value)} className="w-44" aria-label="دسته‌بندی کالا">
++                  <option value="">همهٔ دسته‌بندی‌ها</option>
++                  {categories.map(item => <option key={item} value={item}>{item}</option>)}
++                </Select>
++              </>
++            }
++          />
++        )}
++      </Card>
++
++      <Modal
++        open={modalOpen}
++        onClose={() => { if (!saveMutation.isPending) setModalOpen(false); }}
++        title={editingId ? "ویرایش کالا" : "ثبت کالای جدید"}
++        size="lg"
++        footer={<><Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saveMutation.isPending}>انصراف</Button><Button type="submit" form="product-form" disabled={!formValid || saveMutation.isPending}>{saveMutation.isPending ? "در حال ذخیره..." : editingId ? "ذخیرهٔ تغییرات" : "ثبت کالا"}</Button></>}
++      >
++        <form id="product-form" onSubmit={submitForm} className="space-y-3">
++          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
++            <div><Label>کد کالا (SKU) *</Label><Input dir="ltr" value={form.sku} onChange={event => setForm(current => ({ ...current, sku: event.target.value }))} placeholder="مثال: LAMP-100" maxLength={64} required /></div>
++            <div><Label>نام کالا *</Label><Input value={form.name} onChange={event => setForm(current => ({ ...current, name: event.target.value }))} maxLength={120} required /></div>
++            <div><Label>دسته‌بندی *</Label><Input value={form.category} onChange={event => setForm(current => ({ ...current, category: event.target.value }))} maxLength={80} required /></div>
++            <div><Label>برند</Label><Input value={form.brand} onChange={event => setForm(current => ({ ...current, brand: event.target.value }))} maxLength={80} /></div>
++            <div><Label>واحد فروش *</Label><Input value={form.unit} onChange={event => setForm(current => ({ ...current, unit: event.target.value }))} placeholder="عدد، بسته، متر..." maxLength={30} required /></div>
++            <div><Label>موجودی فعلی *</Label><Input dir="ltr" type="number" inputMode="numeric" min={0} step={1} value={form.stock} onChange={event => setForm(current => ({ ...current, stock: event.target.value }))} required /></div>
++            <div><Label>قیمت پایه (ریال) *</Label><Input dir="ltr" type="number" inputMode="numeric" min={0} step={1} value={form.price} onChange={event => setForm(current => ({ ...current, price: event.target.value }))} required /></div>
++            <div><Label>قیمت عمده (اختیاری، ریال)</Label><Input dir="ltr" type="number" inputMode="numeric" min={0} step={1} value={form.wholesalePrice} onChange={event => setForm(current => ({ ...current, wholesalePrice: event.target.value }))} /></div>
++            <div className="sm:col-span-2"><Label>قیمت مشتری کلیدی (اختیاری، ریال)</Label><Input dir="ltr" type="number" inputMode="numeric" min={0} step={1} value={form.keyAccountPrice} onChange={event => setForm(current => ({ ...current, keyAccountPrice: event.target.value }))} /></div>
++          </div>
++          <p className="text-[10px] leading-5 text-slate-400">تغییر قیمت و موجودی فقط روی سفارش‌های بعدی اثر می‌گذارد؛ قیمت اقلام سفارش‌های ثبت‌شده محفوظ می‌ماند. کالاها حذف نمی‌شوند تا سابقهٔ سفارش‌ها و پروموشن‌ها خراب نشود.</p>
++        </form>
++      </Modal>
++    </div>
++  );
++}
+diff --git a/src/app/(app)/routes/new/page.tsx b/src/app/(app)/routes/new/page.tsx
+index 06a34e3..179c30a 100644
+--- a/src/app/(app)/routes/new/page.tsx
++++ b/src/app/(app)/routes/new/page.tsx
+@@ -10,8 +10,9 @@ import {
+ import { api } from "@/infrastructure/api/client";
+ import { Button, Card, CardHeader, Badge, Input, Select, Label, useToast, EmptyState, Spinner } from "@/components/ui";
+ import { cn, formatToman, toFaDigits } from "@/lib/format";
+-import { DemoRoutingProvider } from "@/infrastructure/maps/routing";
++import { DemoRoutingProvider, getRoutingProvider, type RoutePlanRequest, type RoutePlanResult } from "@/infrastructure/maps/routing";
+ import { haversineM, type LngLat } from "@/infrastructure/maps/geo";
++import { tehranDateKey } from "@/lib/attendance";
+ import { HQ } from "@/infrastructure/mock/reference-data";
+ import type { Customer, User } from "@/lib/types";
+ 
+@@ -20,17 +21,30 @@ const RoutePreviewMap = dynamic(() => import("@/components/map/RoutePreviewMap")
+   loading: () => <div className="grid h-64 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-[11px] text-slate-400">در حال بارگذاری نقشه…</div>,
+ });
+ 
++type RoutePlanView = RoutePlanResult & { fallbackReason?: string };
++
++async function planRoute(request: RoutePlanRequest): Promise<RoutePlanView> {
++  const provider = getRoutingProvider();
++  try {
++    return await provider.optimize(request);
++  } catch (error) {
++    if (provider.name === "demo") throw error;
++    const fallback = await new DemoRoutingProvider().optimize(request);
++    return { ...fallback, fallbackReason: error instanceof Error ? error.message : "سرویس OSRM در دسترس نیست" };
++  }
++}
++
+ export default function NewRoutePage() {
+   const router = useRouter();
+   const toast = useToast();
+   const [visitorId, setVisitorId] = useState("");
+-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
++  const [date, setDate] = useState(() => tehranDateKey(new Date()));
+   const [name, setName] = useState("");
+   const [q, setQ] = useState("");
+   const [stopIds, setStopIds] = useState<string[]>([]);
+   const [dragIndex, setDragIndex] = useState<number | null>(null);
+   const [optimizing, setOptimizing] = useState(false);
+-  const [plan, setPlan] = useState<{ totalDistanceKm: number; totalDurationMin: number; perLegKm: number[]; path: LngLat[] } | null>(null);
++  const [plan, setPlan] = useState<RoutePlanView | null>(null);
+ 
+   const { data: customers = [] } = useQuery({ queryKey: ["customers-all"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
+   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
+@@ -44,30 +58,37 @@ export default function NewRoutePage() {
+ 
+   const stops = useMemo(() => stopIds.map(id => locatable.find(c => c.id === id)).filter(Boolean) as Customer[], [stopIds, locatable]);
+ 
+-  // Live recomputation of demo geometry when stops change
++  // Recompute the preview from the free OSRM road network after the stop list settles.
+   useEffect(() => {
+     if (stops.length === 0) { setPlan(null); return; }
+-    const provider = new DemoRoutingProvider();
+-    provider.optimize({
+-      start: [HQ.lng, HQ.lat], end: [HQ.lng, HQ.lat],
+-      stops: stops.map(s => ({ id: s.id, point: [s.lng!, s.lat!] as LngLat })),
+-      mode: "manual",
+-    }).then(res => setPlan(res)).catch(() => setPlan(null));
++    let active = true;
++    const timer = window.setTimeout(() => {
++      const request: RoutePlanRequest = {
++        start: [HQ.lng, HQ.lat], end: [HQ.lng, HQ.lat],
++        stops: stops.map(stop => ({ id: stop.id, point: [stop.lng!, stop.lat!] as LngLat })),
++        mode: "manual",
++      };
++      planRoute(request).then(result => { if (active) setPlan(result); }).catch(() => { if (active) setPlan(null); });
++    }, 450);
++    return () => { active = false; window.clearTimeout(timer); };
+   }, [stops]);
+ 
+   const optimize = async (mode: "distance" | "time") => {
+     if (stops.length < 2) { toast("حداقل دو مقصد برای بهینه‌سازی لازم است", "error"); return; }
+     setOptimizing(true);
+     try {
+-      const provider = new DemoRoutingProvider();
+-      const res = await provider.optimize({
++      const result = await planRoute({
+         start: [HQ.lng, HQ.lat], end: [HQ.lng, HQ.lat],
+-        stops: stops.map(s => ({ id: s.id, point: [s.lng!, s.lat!] as LngLat })),
++        stops: stops.map(stop => ({ id: stop.id, point: [stop.lng!, stop.lat!] as LngLat })),
+         mode,
+       });
+-      setStopIds(res.orderedStopIds);
+-      setPlan(res);
+-      toast("ترتیب مقاصد بهینه‌سازی شد (دمو — تقریبی)", "success");
++      setStopIds(result.orderedStopIds);
++      setPlan(result);
++      toast(result.fallbackReason
++        ? "سرویس رایگان OSRM در دسترس نبود؛ ترتیب تقریبی دمو نمایش داده شد"
++        : "مسیر جاده‌ای با سرویس رایگان OSRM بهینه شد", result.fallbackReason ? "info" : "success");
++    } catch (error) {
++      toast(error instanceof Error ? error.message : "بهینه‌سازی مسیر انجام نشد", "error");
+     } finally {
+       setOptimizing(false);
+     }
+@@ -88,6 +109,7 @@ export default function NewRoutePage() {
+       name: name.trim() || `مسیر ${date} — ${visitors.find(v => v.id === visitorId)?.name ?? ""}`,
+       visitorId, date, stopCustomerIds: stopIds,
+       distanceKm: plan?.totalDistanceKm ?? 0, durationMin: plan?.totalDurationMin ?? 0,
++      simulated: plan?.simulated ?? true,
+     }),
+     onSuccess: () => { toast("مسیر ذخیره و تخصیص داده شد (DEMO)", "success"); router.push("/routes"); },
+     onError: (e) => toast(e instanceof Error ? e.message : "خطا در ذخیره مسیر", "error"),
+@@ -97,8 +119,7 @@ export default function NewRoutePage() {
+   const startMinutes = 8 * 60 + 30;
+   const legMinutes = useMemo(() => {
+     if (!plan) return [];
+-    const speedKmh = 32;
+-    return plan.perLegKm.map((km, i) => Math.round((km / speedKmh) * 60) + (i === 0 ? 0 : 30));
++    return plan.perLegKm.map((km, i) => (plan.perLegDurationMin?.[i] ?? Math.round((km / 32) * 60)) + (i === 0 ? 0 : 30));
+   }, [plan]);
+ 
+   return (
+@@ -108,7 +129,9 @@ export default function NewRoutePage() {
+           <button onClick={() => router.push("/routes")} className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-brand-700"><ArrowRight size={14} />مسیرها</button>
+           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><RouteIcon size={20} className="text-brand-700" />ساخت و بهینه‌سازی مسیر</h1>
+         </div>
+-        <span className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[9px] font-bold text-amber-800">مسیریابی DEMO — بر اساس فاصله زمینی تقریبی، نه ترافیک واقعی</span>
++        <span className={cn("rounded-lg border px-2 py-1 text-[9px] font-bold", plan && !plan.simulated ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800")}>
++          {plan?.simulated ? "مسیر تقریبی دمو — سرویس جاده‌ای در دسترس نیست" : "OSRM رایگان — شبکهٔ جاده‌ای، بدون ترافیک زنده"}
++        </span>
+       </div>
+ 
+       <div className="grid gap-4 xl:grid-cols-5">
+@@ -196,6 +219,7 @@ export default function NewRoutePage() {
+           <Card className="p-3">
+             <RoutePreviewMap stops={stops.map(c => ({ id: c.id, name: c.name, lat: c.lat!, lng: c.lng! }))} path={plan?.path} />
+           </Card>
++          {plan?.fallbackReason && <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[9px] leading-5 text-amber-800">سرویس رایگان OSRM پاسخ نداد؛ برای جلوگیری از نمایش نتیجهٔ ساختگی، مسیر تقریبی دمو مشخص شده است. خطا: {plan.fallbackReason}</div>}
+ 
+           <Card className="p-4">
+             <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold text-slate-700"><Milestone size={14} />خلاصه مسیر</h3>
+@@ -220,8 +244,8 @@ export default function NewRoutePage() {
+                 </div>
+               </div>
+             )}
+-            <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50/60 p-2 text-[8.5px] leading-4 text-slate-400">
+-              نقطه شروع و پایان: {HQ.name}. مسیریابی این نسخه شبیه‌سازی‌شده است؛ اتصال به OSRM خود-میزبان یا سرویس مسیریابی سازمان از طریق متغیر محیطی OSRM_BASE_URL قابل فعال‌سازی است.
++            <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50/60 p-2 text-[8.5px] leading-4 text-slate-500">
++              نقطه شروع و پایان: {HQ.name}. مسیرها با سرویس عمومی و رایگان OSRM و شبکهٔ جاده‌ای OpenStreetMap محاسبه می‌شوند؛ کلید API لازم نیست. سرویس عمومی تضمین دسترس‌پذیری ندارد و اطلاعات ترافیک زنده ارائه نمی‌کند.
+             </div>
+             <Button className="mt-3 w-full" disabled={!visitorId || !stops.length || save.isPending} onClick={() => save.mutate()}>
+               <Save size={15} />ذخیره و تخصیص مسیر
+diff --git a/src/app/(app)/routes/page.tsx b/src/app/(app)/routes/page.tsx
+index f4f11de..f2ab7a4 100644
+--- a/src/app/(app)/routes/page.tsx
++++ b/src/app/(app)/routes/page.tsx
+@@ -37,6 +37,7 @@ export default function RoutesPage() {
+     { accessorKey: "date", header: ({ column }) => <SortableHeader label="تاریخ" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-500">{formatJalali(row.original.date)}</span> },
+     { id: "stops", header: "مقاصد", cell: ({ row }) => <span className="flex items-center gap-1 font-num text-[11px] text-slate-600"><MapPinned size={11} className="text-brand-600" />{toFaDigits(row.original.stops.length)}</span> },
+     { accessorKey: "distanceKm", header: ({ column }) => <SortableHeader label="مسافت" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{toFaDigits(row.original.distanceKm)} km</span> },
++    { id: "routingSource", header: "محاسبه", cell: ({ row }) => <Badge tone={row.original.simulated ? "amber" : "green"}>{row.original.simulated ? "تقریبی" : "OSRM"}</Badge> },
+     { accessorKey: "durationMin", header: ({ column }) => <SortableHeader label="زمان تقریبی" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{toFaDigits(row.original.durationMin)} دقیقه</span> },
+     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "completed" ? "green" : row.original.status === "in_progress" ? "sky" : row.original.status === "cancelled" ? "rose" : "amber"}>{ROUTE_STATUS_LABELS[row.original.status]}</Badge> },
+     { id: "actions", header: "اقدام", cell: ({ row }) => {
+diff --git a/src/app/(app)/settings/page.tsx b/src/app/(app)/settings/page.tsx
+index 6f68fb9..95d4527 100644
+--- a/src/app/(app)/settings/page.tsx
++++ b/src/app/(app)/settings/page.tsx
+@@ -52,7 +52,7 @@ const useLocalToggle = (key: string, initial: boolean) => {
+ const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
+   "dashboard.view": "مشاهده داشبورد", "map.view": "نقشه عملیات", "visitors.view": "مشاهده ویزیتورها", "visitors.manage": "مدیریت ویزیتورها",
+   "customers.view": "مشاهده مشتریان", "customers.manage": "مدیریت مشتریان", "visits.view": "مشاهده ویزیت‌ها", "visits.manage": "مدیریت ویزیت‌ها",
+-  "orders.view": "مشاهده سفارشات", "orders.create": "ثبت سفارش", "orders.approve": "تأیید / رد سفارش", "routes.view": "مشاهده مسیرها", "routes.manage": "مدیریت و بهینه‌سازی مسیر",
++  "orders.view": "مشاهده سفارشات", "orders.create": "ثبت سفارش", "orders.approve": "تأیید / رد سفارش", "orders.fulfill": "آماده‌سازی و تحویل سفارش", "routes.view": "مشاهده مسیرها", "routes.manage": "مدیریت و بهینه‌سازی مسیر",
+   "territories.view": "مشاهده قلمروها", "territories.manage": "مدیریت قلمروها", "attendance.view": "مشاهده حضور و غیاب", "attendance.manage": "مدیریت حضور و غیاب",
+   "tasks.view": "مشاهده وظایف", "tasks.manage": "مدیریت وظایف", "reports.view": "گزارش‌ها و تحلیل", "notifications.view": "مرکز اعلان‌ها",
+   "settings.view": "مشاهده تنظیمات", "settings.manage": "مدیریت تنظیمات", "demo.reset": "بازنشانی داده دمو",
+@@ -241,7 +241,7 @@ export default function SettingsPage() {
+                   </tbody>
+                 </table>
+               </div>
+-              <p className="mt-2 text-[9px] text-slate-400">ساعات کاری پیش‌فرض: شنبه تا چهارشنبه ۸:۰۰–۱۷:۰۰، پنج‌شنبه ۸:۰۰–۱۳:۰۰. حضور از طریق اپلیکیشن اندروید ویزیتوری ثبت خواهد شد.</p>
++              <p className="mt-2 text-[9px] text-slate-400">ساعات بالا پیش‌فرض دمو هستند، نه سیاست قطعی شرکت. شیفت‌ها، روزهای کاری و مختصات محل ثابت از تنظیمات محیطی حضور و غیاب تعیین می‌شوند و باید پیش از استقرار با مسئول سامانه تأیید شوند.</p>
+             </Card>
+           )}
+ 
+diff --git a/src/app/api/v1/attendance/route.ts b/src/app/api/v1/attendance/route.ts
+index d7bdd8b..fdf3ead 100644
+--- a/src/app/api/v1/attendance/route.ts
++++ b/src/app/api/v1/attendance/route.ts
+@@ -1,20 +1,187 @@
++import { randomUUID } from "node:crypto";
+ import { NextRequest } from "next/server";
+-import { ok, withErrors, listQuery, apiMeta } from "@/lib/api-helpers";
++import { z } from "zod";
++import { ok, created, fail, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
+ import { demoStore } from "@/infrastructure/mock/store";
++import { requireAuth } from "@/lib/server-auth";
++import {
++  ATTENDANCE_GEOFENCE_RADIUS_M, ATTENDANCE_MAX_GPS_ACCURACY_M,
++  attendanceModeFor, attendanceRecordUserId, classifyAttendanceCheckIn,
++  classifyAttendanceCheckOut, distanceToAttendanceTarget, getAttendanceShift,
++  getAttendanceTarget, tehranDateKey,
++} from "@/lib/attendance";
++import type { Attendance, AttendanceRecord, AttendanceTarget, DemoDataset, User } from "@/lib/types";
++
++const pointSchema = z.object({
++  lat: z.number().finite().min(-90).max(90),
++  lng: z.number().finite().min(-180).max(180),
++  accuracy: z.number().finite().positive().max(10_000),
++});
++const actionSchema = z.object({ action: z.enum(["check_in", "check_out"]), location: pointSchema });
++
++const enrich = (records: Attendance[], users: User[]): AttendanceRecord[] =>
++  records.map(record => {
++    const user = users.find(candidate => candidate.id === attendanceRecordUserId(record));
++    return { ...record, userName: user?.name ?? "کاربر حذف‌شده", userRole: user?.role ?? "visitor" };
++  });
++
++function resolveTargets(ds: DemoDataset, userId: string, now: Date) {
++  const user = ds.users.find(candidate => candidate.id === userId)!;
++  const mode = attendanceModeFor(user);
++  const date = tehranDateKey(now);
++  const shift = getAttendanceShift(now, mode);
++  return {
++    user, mode, date, shift,
++    checkInTarget: getAttendanceTarget(ds, user, "check_in", date),
++    checkOutTarget: getAttendanceTarget(ds, user, "check_out", date),
++    record: ds.attendance.find(record => attendanceRecordUserId(record) === user.id && record.date === date) ?? null,
++  };
++}
+ 
+ export const GET = withErrors(async (req: NextRequest) => {
++  const auth = requireAuth(req);
++  if ("response" in auth) return auth.response;
+   const ds = demoStore.data;
+-  const l = listQuery(ds.attendance as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+-    filter: (a, sp) => {
+-      const v = sp.get("visitor_id"); if (v && a.visitorId !== v) return false;
+-      const d = sp.get("date"); if (d && a.date !== d) return false;
+-      const st = sp.get("status"); if (st && a.status !== st) return false;
++  const now = new Date();
++  const { session } = auth;
++  const selfData = resolveTargets(ds, session.userId, now);
++
++  let visible = ds.attendance;
++  if (session.role === "visitor") {
++    visible = visible.filter(record => attendanceRecordUserId(record) === session.userId);
++  } else {
++    const userId = req.nextUrl.searchParams.get("user_id");
++    const mode = req.nextUrl.searchParams.get("mode");
++    if (userId) visible = visible.filter(record => attendanceRecordUserId(record) === userId);
++    if (mode === "fixed_staff" || mode === "route_visitor") visible = visible.filter(record => record.mode === mode);
++  }
++
++  const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
++    filter: (record, sp) => {
++      const date = sp.get("date"); if (date && record.date !== date) return false;
++      const status = sp.get("status"); if (status && record.status !== status) return false;
++      const visitorId = sp.get("visitor_id"); if (visitorId && record.visitorId !== visitorId) return false;
+       return true;
+     },
+     sortDefault: "date", perPageDefault: 40,
+   });
+-  const todayIso = new Date().toISOString().slice(0, 10);
+-  const today = ds.attendance.filter(a => a.date === todayIso);
+-  const lateCount = today.filter(a => a.status === "late").length;
+-  return ok({ items: l.items, summary: { totalRecords: ds.attendance.length, todayPresent: today.length, todayLate: lateCount, gpsVerifiedToday: today.filter(a => a.gpsVerified).length } }, apiMeta(l));
++  const today = visible.filter(record => record.date === selfData.date && record.checkIn != null);
++  const lateCount = today.filter(record => record.status === "late").length;
++  const self = {
++    mode: selfData.mode,
++    modeLabel: selfData.mode === "route_visitor" ? "ویزیتور مسیرمحور" : "پرسنل ثابت — محل کار مشخص",
++    checkInTarget: selfData.checkInTarget,
++    checkOutTarget: selfData.checkOutTarget,
++    radiusM: ATTENDANCE_GEOFENCE_RADIUS_M,
++    maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
++    shift: selfData.shift,
++    record: selfData.record,
++  };
++  return ok({
++    items: enrich(l.items as unknown as Attendance[], ds.users),
++    summary: {
++      totalRecords: visible.length,
++      todayPresent: today.length,
++      todayLate: lateCount,
++      gpsVerifiedToday: today.filter(record => record.gpsVerified).length,
++    },
++    self,
++  }, apiMeta(l));
++});
++
++export const POST = withErrors(async (req: NextRequest) => {
++  const auth = requireAuth(req);
++  if ("response" in auth) return auth.response;
++  const parsed = await parseBody(req, actionSchema);
++  if ("response" in parsed) return parsed.response;
++  const { session } = auth;
++  const ds = demoStore.data;
++  const now = new Date();
++  const context = resolveTargets(ds, session.userId, now);
++  const { user, mode, date, shift } = context;
++  const { action, location } = parsed.data;
++
++  if (mode === "fixed_staff" && !shift.workingDay) {
++    return fail(409, "ATTENDANCE_NON_WORKDAY", "امروز طبق برنامهٔ کاری، روز تعطیل پرسنل ثابت است");
++  }
++  if (location.accuracy > ATTENDANCE_MAX_GPS_ACCURACY_M) {
++    return fail(422, "GPS_ACCURACY_LOW", `دقت GPS کافی نیست؛ حداکثر خطای مجاز ${ATTENDANCE_MAX_GPS_ACCURACY_M} متر است`, {
++      accuracyM: Math.round(location.accuracy), maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
++    });
++  }
++
++  const target: AttendanceTarget | null = action === "check_in" ? context.checkInTarget : context.checkOutTarget;
++  if (!target) {
++    return fail(409, "ATTENDANCE_LOCATION_NOT_CONFIGURED", mode === "route_visitor"
++      ? "برای امروز مسیر یا ویزیت دارای مختصات ثبت نشده است"
++      : "مختصات محل ثابت کار تنظیم نشده است");
++  }
++  const distanceM = distanceToAttendanceTarget([location.lng, location.lat], target);
++  if (distanceM > ATTENDANCE_GEOFENCE_RADIUS_M) {
++    return fail(422, "OUTSIDE_ATTENDANCE_GEOFENCE", `برای ثبت حضور باید حداکثر ${ATTENDANCE_GEOFENCE_RADIUS_M} متر با «${target.label}» فاصله داشته باشید`, {
++      distanceM, radiusM: ATTENDANCE_GEOFENCE_RADIUS_M, target,
++    });
++  }
++
++  const result = demoStore.mutate(ds2 => {
++    let record = ds2.attendance.find(item => attendanceRecordUserId(item) === user.id && item.date === date);
++    if (action === "check_in") {
++      if (record?.checkIn) return { error: "ALREADY_CHECKED_IN" as const };
++      if (record?.checkOut) return { error: "ATTENDANCE_ALREADY_CLOSED" as const };
++      const checkIn = now.toISOString();
++      const classification = classifyAttendanceCheckIn(now, shift);
++      if (!record) {
++        record = {
++          id: `att-${randomUUID()}`, userId: user.id, visitorId: mode === "route_visitor" ? user.id : null,
++          mode, date, checkIn, checkOut: null, breakMinutes: 0,
++          status: classification.status, gpsVerified: true,
++          checkInLocation: { lat: location.lat, lng: location.lng }, checkOutLocation: null,
++          checkInAccuracyM: Math.round(location.accuracy), checkOutAccuracyM: null,
++          lateMinutes: classification.lateMinutes, earlyDepartureMinutes: 0, simulated: false,
++        };
++        ds2.attendance.push(record);
++      } else {
++        record.checkIn = checkIn;
++        record.status = classification.status;
++        record.gpsVerified = true;
++        record.checkInLocation = { lat: location.lat, lng: location.lng };
++        record.checkInAccuracyM = Math.round(location.accuracy);
++        record.lateMinutes = classification.lateMinutes;
++        record.simulated = false;
++      }
++      ds2.activities.unshift({
++        id: `act-${randomUUID()}`, type: "attendance.checkin",
++        message: `${user.name} ورود را در ${target.label} ثبت کرد${classification.status === "late" ? ` (${classification.lateMinutes} دقیقه پس از شروع شیفت)` : ""}`,
++        visitorId: mode === "route_visitor" ? user.id : null, createdAt: checkIn, demo: true,
++      });
++      return { record };
++    }
++
++    if (!record?.checkIn) return { error: "CHECK_IN_REQUIRED" as const };
++    if (record.checkOut) return { error: "ALREADY_CHECKED_OUT" as const };
++    const checkOut = now.toISOString();
++    const classification = classifyAttendanceCheckOut(now, shift, record.status);
++    record.checkOut = checkOut;
++    record.status = classification.status;
++    record.gpsVerified = true;
++    record.checkOutLocation = { lat: location.lat, lng: location.lng };
++    record.checkOutAccuracyM = Math.round(location.accuracy);
++    record.earlyDepartureMinutes = classification.earlyDepartureMinutes;
++    record.simulated = false;
++    ds2.activities.unshift({
++      id: `act-${randomUUID()}`, type: "attendance.checkout",
++      message: `${user.name} خروج را در ${target.label} ثبت کرد${classification.status === "early_departure" ? ` (${classification.earlyDepartureMinutes} دقیقه زودتر از پایان شیفت)` : ""}`,
++      visitorId: mode === "route_visitor" ? user.id : null, createdAt: checkOut, demo: true,
++    });
++    return { record };
++  });
++
++  if ("error" in result && result.error) {
++    if (result.error === "ALREADY_CHECKED_IN") return fail(409, result.error, "ورود امروز قبلاً ثبت شده است");
++    if (result.error === "ATTENDANCE_ALREADY_CLOSED") return fail(409, result.error, "حضور امروز قبلاً بسته شده است و امکان ثبت ورود مجدد وجود ندارد");
++    if (result.error === "CHECK_IN_REQUIRED") return fail(409, result.error, "ابتدا باید ورود امروز را ثبت کنید");
++    return fail(409, result.error, "خروج امروز قبلاً ثبت شده است");
++  }
++  if (!result.record) return fail(500, "ATTENDANCE_SAVE_FAILED", "ذخیرهٔ حضور و غیاب انجام نشد");
++  return created(enrich([result.record], demoStore.data.users)[0]);
+ });
+diff --git a/src/app/api/v1/orders/[id]/approve/route.ts b/src/app/api/v1/orders/[id]/approve/route.ts
+index 6a1fe3c..a83775a 100644
+--- a/src/app/api/v1/orders/[id]/approve/route.ts
++++ b/src/app/api/v1/orders/[id]/approve/route.ts
+@@ -2,31 +2,54 @@ import { NextRequest } from "next/server";
+ import { ok, withErrors, notFound, fail } from "@/lib/api-helpers";
+ import { demoStore } from "@/infrastructure/mock/store";
+ import { requirePermission } from "@/lib/server-auth";
++import { appendOrderStatusHistory, canTransitionOrder } from "@/lib/order-workflow";
+ 
+ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+   const { id } = await ctx.params;
+   const auth = requirePermission(req, "orders.approve");
+   if ("response" in auth) return auth.response;
+   const { session } = auth;
+-  const current = demoStore.data.orders.find(o => o.id === id);
++  const current = demoStore.data.orders.find(order => order.id === id);
+   if (!current) return notFound("سفارش");
+-  if (current.status === "cancelled" || current.status === "rejected") return fail(409, "INVALID_TRANSITION", "سفارش لغو/رد شده قابل تأیید نیست");
++  if (!canTransitionOrder(current.status, "approved")) {
++    return fail(409, "INVALID_TRANSITION", `سفارش با وضعیت «${current.status}» قابل تأیید نیست`);
++  }
++
++  if (!current.stockCommitted) {
++    const required = new Map<string, number>();
++    for (const item of current.items) required.set(item.productId, (required.get(item.productId) ?? 0) + item.qty);
++    for (const gift of current.gifts ?? []) required.set(gift.productId, (required.get(gift.productId) ?? 0) + gift.qty);
++    for (const [productId, qty] of required) {
++      const product = demoStore.data.products.find(candidate => candidate.id === productId);
++      if (!product || product.stock < qty) {
++        return fail(409, "INSUFFICIENT_STOCK", `موجودی «${product?.name ?? productId}» برای تأیید سفارش کافی نیست`, {
++          productId, available: product?.stock ?? 0, requested: qty,
++        });
++      }
++    }
++  }
++
++  const approvedAt = new Date().toISOString();
+   const updated = demoStore.mutate(ds => {
+-    const o = ds.orders.find(o => o.id === id);
+-    if (!o) return null;
+-    // commit stock on approval if the order was created as a draft flow with no stock committed
+-    if (!o.stockCommitted) {
+-      for (const it of o.items) { const p = ds.products.find(p => p.id === it.productId); if (p) p.stock -= it.qty; }
+-      const giftQty = new Map<string, number>();
+-      for (const g of o.gifts ?? []) giftQty.set(g.productId, (giftQty.get(g.productId) ?? 0) + g.qty);
+-      for (const [productId, qty] of giftQty) { const p = ds.products.find(p => p.id === productId); if (p) p.stock -= qty; }
+-      o.stockCommitted = true;
++    const order = ds.orders.find(candidate => candidate.id === id);
++    if (!order) return null;
++    if (!order.stockCommitted) {
++      for (const item of order.items) { const product = ds.products.find(candidate => candidate.id === item.productId)!; product.stock -= item.qty; }
++      for (const gift of order.gifts ?? []) { const product = ds.products.find(candidate => candidate.id === gift.productId)!; product.stock -= gift.qty; }
++      order.stockCommitted = true;
+     }
+-    o.status = "approved"; o.approvedAt = new Date().toISOString(); o.rejectedReason = null;
+-    const c = ds.customers.find(c => c.id === o.customerId);
+-    if (c) c.totalPurchases += o.total;
+-    ds.activities.unshift({ id: `act-${Date.now().toString(36)}`, type: "order.approved", message: `سفارش ${o.code} توسط ${session.name} تأیید شد`, visitorId: o.visitorId, customerId: o.customerId, createdAt: o.approvedAt, demo: true });
+-    return o;
++    order.statusHistory = appendOrderStatusHistory(order, "approved", { id: session.userId, name: session.name }, approvedAt);
++    order.status = "approved";
++    order.approvedAt = approvedAt;
++    order.rejectedReason = null;
++    const customer = ds.customers.find(candidate => candidate.id === order.customerId);
++    if (customer) customer.totalPurchases += order.total;
++    ds.activities.unshift({
++      id: `act-${Date.now().toString(36)}`, type: "order.approved",
++      message: `سفارش ${order.code} توسط ${session.name} تأیید شد`,
++      visitorId: order.visitorId, customerId: order.customerId, createdAt: approvedAt, demo: true,
++    });
++    return order;
+   });
+   return updated ? ok(updated) : notFound("سفارش");
+ });
+diff --git a/src/app/api/v1/orders/[id]/reject/route.ts b/src/app/api/v1/orders/[id]/reject/route.ts
+index 4bea436..d6e783e 100644
+--- a/src/app/api/v1/orders/[id]/reject/route.ts
++++ b/src/app/api/v1/orders/[id]/reject/route.ts
+@@ -3,28 +3,39 @@ import { z } from "zod";
+ import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+ import { demoStore } from "@/infrastructure/mock/store";
+ import { requirePermission } from "@/lib/server-auth";
++import { appendOrderStatusHistory, canTransitionOrder } from "@/lib/order-workflow";
+ 
+-const schema = z.object({ reason: z.string().min(3, "دلیل رد سفارش الزامی است") });
++const schema = z.object({ reason: z.string().trim().min(3, "دلیل رد سفارش الزامی است").max(500) });
+ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+   const { id } = await ctx.params;
+   const auth = requirePermission(req, "orders.approve");
+   if ("response" in auth) return auth.response;
+   const parsed = await parseBody(req, schema);
+   if ("response" in parsed) return parsed.response;
+-  const current = demoStore.data.orders.find(o => o.id === id);
++  const current = demoStore.data.orders.find(order => order.id === id);
+   if (!current) return notFound("سفارش");
+-  if (current.status === "cancelled" || current.status === "rejected") return fail(409, "INVALID_TRANSITION", "سفارش قبلاً لغو/رد شده است");
++  if (!canTransitionOrder(current.status, "rejected")) {
++    return fail(409, "INVALID_TRANSITION", `سفارش با وضعیت «${current.status}» قابل رد نیست`);
++  }
++
++  const rejectedAt = new Date().toISOString();
+   const updated = demoStore.mutate(ds => {
+-    const o = ds.orders.find(o => o.id === id);
+-    if (!o) return null;
+-    // release committed stock on rejection
+-    if (o.stockCommitted) {
+-      for (const it of o.items) { const p = ds.products.find(p => p.id === it.productId); if (p) p.stock += it.qty; }
+-      for (const g of o.gifts ?? []) { const p = ds.products.find(p => p.id === g.productId); if (p) p.stock += g.qty; }
+-      o.stockCommitted = false;
++    const order = ds.orders.find(candidate => candidate.id === id);
++    if (!order) return null;
++    if (order.stockCommitted) {
++      for (const item of order.items) { const product = ds.products.find(candidate => candidate.id === item.productId); if (product) product.stock += item.qty; }
++      for (const gift of order.gifts ?? []) { const product = ds.products.find(candidate => candidate.id === gift.productId); if (product) product.stock += gift.qty; }
++      order.stockCommitted = false;
+     }
+-    o.status = "rejected"; o.rejectedReason = parsed.data.reason;
+-    return o;
++    order.statusHistory = appendOrderStatusHistory(order, "rejected", { id: auth.session.userId, name: auth.session.name }, rejectedAt, parsed.data.reason);
++    order.status = "rejected";
++    order.rejectedReason = parsed.data.reason;
++    ds.activities.unshift({
++      id: `act-${Date.now().toString(36)}`, type: "order.rejected",
++      message: `سفارش ${order.code} توسط ${auth.session.name} رد شد: ${parsed.data.reason}`,
++      visitorId: order.visitorId, customerId: order.customerId, createdAt: rejectedAt, demo: true,
++    });
++    return order;
+   });
+   return updated ? ok(updated) : notFound("سفارش");
+ });
+diff --git a/src/app/api/v1/orders/[id]/route.ts b/src/app/api/v1/orders/[id]/route.ts
+index cf1baa3..d4f39d8 100644
+--- a/src/app/api/v1/orders/[id]/route.ts
++++ b/src/app/api/v1/orders/[id]/route.ts
+@@ -1,86 +1,104 @@
+-// Order detail: GET (read, enriches with product/customer) and PATCH (status transitions).
+-// PATCH is authorized: the creating visitor may cancel, managers may manage; stock is
+-// committed on submit/approve and released on cancel/reject.
++// Order detail and guarded lifecycle transitions. Financial totals and inventory remain server-owned.
+ import { NextRequest } from "next/server";
+ import { z } from "zod";
+ import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+ import { demoStore } from "@/infrastructure/mock/store";
+-import { requireAuth, isManager } from "@/lib/server-auth";
++import { hasPermission, isManager, requireAuth } from "@/lib/server-auth";
++import { appendOrderStatusHistory, canTransitionOrder } from "@/lib/order-workflow";
++import type { OrderStatus } from "@/lib/types";
+ 
+ export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+   const { id } = await ctx.params;
+   const ds = demoStore.data;
+-  const o = ds.orders.find(o => o.id === id || o.code === id);
+-  if (!o) return notFound("سفارش");
+-  const items = o.items.map(it => ({ ...it, product: ds.products.find(p => p.id === it.productId) ?? null }));
+-  const gifts = (o.gifts ?? []).map(g => ({ ...g, product: ds.products.find(p => p.id === g.productId) ?? null }));
++  const order = ds.orders.find(candidate => candidate.id === id || candidate.code === id);
++  if (!order) return notFound("سفارش");
++  const items = order.items.map(item => ({ ...item, product: ds.products.find(product => product.id === item.productId) ?? null }));
++  const gifts = (order.gifts ?? []).map(gift => ({ ...gift, product: ds.products.find(product => product.id === gift.productId) ?? null }));
+   return ok({
+-    ...o, items, gifts,
+-    customer: ds.customers.find(c => c.id === o.customerId) ?? null,
+-    visitor: ds.users.find(u => u.id === o.visitorId) ?? null,
+-    visit: ds.visits.find(v => v.id === o.visitId) ?? null,
++    ...order, items, gifts,
++    customer: ds.customers.find(customer => customer.id === order.customerId) ?? null,
++    visitor: ds.users.find(user => user.id === order.visitorId) ?? null,
++    visit: ds.visits.find(visit => visit.id === order.visitId) ?? null,
+   });
+ });
+ 
+-const patchSchema = z.object({ status: z.enum(["draft", "submitted", "pending_approval", "processing", "completed", "cancelled"]) });
++const patchSchema = z.object({ status: z.enum(["pending_approval", "processing", "completed", "cancelled"]) });
++const activityTypeFor: Partial<Record<OrderStatus, "order.processing" | "order.completed" | "order.cancelled">> = {
++  processing: "order.processing", completed: "order.completed", cancelled: "order.cancelled",
++};
++
+ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+   const { id } = await ctx.params;
+   const auth = requireAuth(req);
+   if ("response" in auth) return auth.response;
+   const { session } = auth;
+-
+   const parsed = await parseBody(req, patchSchema);
+   if ("response" in parsed) return parsed.response;
+   const nextStatus = parsed.data.status;
+ 
+-  // Pre-checks with the current snapshot (single-process demo; the mutate below applies atomically)
+   const ds = demoStore.data;
+-  const current = ds.orders.find(o => o.id === id);
++  const current = ds.orders.find(order => order.id === id);
+   if (!current) return notFound("سفارش");
++  if (!canTransitionOrder(current.status, nextStatus)) {
++    return fail(409, "INVALID_TRANSITION", `تغییر وضعیت از «${current.status}» به «${nextStatus}» مجاز نیست`);
++  }
++
+   const isOwner = current.visitorId === session.userId;
+   const elevated = isManager(session.role) || session.role === "operations_manager";
+-  if (!elevated && !isOwner) return fail(403, "FORBIDDEN", "فقط ثبت‌کنندهٔ سفارش یا مدیر/سرپرست می‌تواند وضعیت را تغییر دهد");
+-  if (!elevated && nextStatus !== "cancelled")
+-    return fail(403, "FORBIDDEN", "ویزیتور فقط می‌تواند سفارش خود را لغو کند");
+-  if (current.status === "cancelled" || current.status === "rejected")
+-    return fail(409, "INVALID_TRANSITION", "سفارش لغو/رد شده قابل تغییر نیست");
+-  if (current.status === "completed" && nextStatus !== "completed")
+-    return fail(409, "INVALID_TRANSITION", "سفارش تکمیل‌شده قابل تغییر نیست");
++  if (nextStatus === "cancelled") {
++    if (!isOwner && !elevated) return fail(403, "FORBIDDEN", "فقط ثبت‌کننده یا مدیر مجاز به لغو سفارش است");
++  } else if (nextStatus === "pending_approval") {
++    if (!isOwner && !isManager(session.role)) return fail(403, "FORBIDDEN", "ارسال سفارش برای تأیید فقط توسط ثبت‌کننده یا مدیر انجام می‌شود");
++  } else if (nextStatus === "processing" || nextStatus === "completed") {
++    if (!hasPermission(session.role, "orders.fulfill")) return fail(403, "FORBIDDEN", "نقش شما مجاز به تکمیل عملیات تحویل سفارش نیست");
++  }
+ 
+-  // Pre-validate stock for draft→active commits (snapshot is fine: single process, fully synchronous below)
+-  const committing = (nextStatus === "submitted" || nextStatus === "pending_approval" || nextStatus === "processing" || nextStatus === "completed") && !current.stockCommitted;
++  // Draft submission can reserve stock. Validate the complete quantity per product first.
++  const committing = nextStatus === "pending_approval" && !current.stockCommitted;
+   if (committing) {
+-    for (const it of current.items) {
+-      const p = ds.products.find(p => p.id === it.productId);
+-      if (!p || p.stock < it.qty) return fail(409, "INSUFFICIENT_STOCK", `موجودی «${p?.name ?? it.productId}» کافی نیست`, { productId: it.productId, available: p?.stock ?? 0 });
+-    }
+-    const giftQty = new Map<string, number>();
+-    for (const g of current.gifts ?? []) giftQty.set(g.productId, (giftQty.get(g.productId) ?? 0) + g.qty);
+-    for (const [productId, qty] of giftQty) {
+-      const p = ds.products.find(p => p.id === productId);
+-      if (!p || p.stock < qty) return fail(409, "GIFT_STOCK_INSUFFICIENT", `موجودی کالای هدیه «${p?.name ?? productId}» کافی نیست`, { productId, available: p?.stock ?? 0 });
++    const required = new Map<string, number>();
++    for (const item of current.items) required.set(item.productId, (required.get(item.productId) ?? 0) + item.qty);
++    for (const gift of current.gifts ?? []) required.set(gift.productId, (required.get(gift.productId) ?? 0) + gift.qty);
++    for (const [productId, qty] of required) {
++      const product = ds.products.find(candidate => candidate.id === productId);
++      if (!product || product.stock < qty) {
++        return fail(409, "INSUFFICIENT_STOCK", `موجودی «${product?.name ?? productId}» برای ارسال سفارش کافی نیست`, {
++          productId, available: product?.stock ?? 0, requested: qty,
++        });
++      }
+     }
+   }
+ 
++  const changedAt = new Date().toISOString();
+   const updated = demoStore.mutate(ds2 => {
+-    const o = ds2.orders.find(o => o.id === id);
+-    if (!o) return null;
+-    // commit stock when leaving draft into an active state
+-    if (committing && !o.stockCommitted) {
+-      for (const it of o.items) { const p = ds2.products.find(p => p.id === it.productId)!; p.stock -= it.qty; }
+-      const giftQty = new Map<string, number>();
+-      for (const g of o.gifts ?? []) giftQty.set(g.productId, (giftQty.get(g.productId) ?? 0) + g.qty);
+-      for (const [productId, qty] of giftQty) { const p = ds2.products.find(p => p.id === productId)!; p.stock -= qty; }
+-      o.stockCommitted = true;
++    const order = ds2.orders.find(candidate => candidate.id === id);
++    if (!order) return null;
++    const fromStatus = order.status;
++    if (committing && !order.stockCommitted) {
++      for (const item of order.items) { const product = ds2.products.find(candidate => candidate.id === item.productId)!; product.stock -= item.qty; }
++      for (const gift of order.gifts ?? []) { const product = ds2.products.find(candidate => candidate.id === gift.productId)!; product.stock -= gift.qty; }
++      order.stockCommitted = true;
++    }
++    if (nextStatus === "cancelled" && order.stockCommitted) {
++      for (const item of order.items) { const product = ds2.products.find(candidate => candidate.id === item.productId); if (product) product.stock += item.qty; }
++      for (const gift of order.gifts ?? []) { const product = ds2.products.find(candidate => candidate.id === gift.productId); if (product) product.stock += gift.qty; }
++      order.stockCommitted = false;
++    }
++    if (nextStatus === "cancelled" && ["approved", "processing"].includes(fromStatus)) {
++      const customer = ds2.customers.find(candidate => candidate.id === order.customerId);
++      if (customer) customer.totalPurchases = Math.max(0, customer.totalPurchases - order.total);
+     }
+-    // release stock on cancel
+-    if (nextStatus === "cancelled" && o.stockCommitted) {
+-      for (const it of o.items) { const p = ds2.products.find(p => p.id === it.productId); if (p) p.stock += it.qty; }
+-      for (const g of o.gifts ?? []) { const p = ds2.products.find(p => p.id === g.productId); if (p) p.stock += g.qty; }
+-      o.stockCommitted = false;
++    order.statusHistory = appendOrderStatusHistory(order, nextStatus, { id: session.userId, name: session.name }, changedAt);
++    order.status = nextStatus;
++    const activityType = activityTypeFor[nextStatus];
++    if (activityType) {
++      ds2.activities.unshift({
++        id: `act-${Date.now().toString(36)}`, type: activityType,
++        message: `وضعیت سفارش ${order.code} به «${nextStatus === "processing" ? "در حال آماده‌سازی" : nextStatus === "completed" ? "تحویل‌شده" : "لغوشده"}» تغییر کرد — ${session.name}`,
++        visitorId: order.visitorId, customerId: order.customerId, createdAt: changedAt, demo: true,
++      });
+     }
+-    o.status = nextStatus;
+-    return o;
++    return order;
+   });
+   return updated ? ok(updated) : notFound("سفارش");
+ });
+diff --git a/src/app/api/v1/orders/route.ts b/src/app/api/v1/orders/route.ts
+index 6e9f54a..9abfd39 100644
+--- a/src/app/api/v1/orders/route.ts
++++ b/src/app/api/v1/orders/route.ts
+@@ -200,6 +200,8 @@ export const POST = withErrors(async (req: NextRequest) => {
+           p.stock -= qty;
+         }
+       }
++      const createdAt = new Date().toISOString();
++      const initialStatus = isDraft ? "draft" as const : "pending_approval" as const;
+       const o = {
+         id: `order-${Date.now().toString(36)}`, code: `CH-${String(10000 + seq).padStart(5, "0")}`,
+         customerId: d.customerId, visitorId, visitId: d.visitId ?? null,
+@@ -208,8 +210,9 @@ export const POST = withErrors(async (req: NextRequest) => {
+         paymentMethod: d.paymentMethod,
+         clientRequestId: d.clientRequestId ?? null,
+         stockCommitted,
+-        status: (isDraft ? "draft" : "pending_approval") as "draft" | "pending_approval",
+-        createdAt: new Date().toISOString(), approvedAt: null, rejectedReason: null,
++        status: initialStatus,
++        statusHistory: [{ status: initialStatus, at: createdAt, userId: session.userId, userName: session.name }],
++        createdAt, approvedAt: null, rejectedReason: null,
+       };
+       ds2.orders.push(o);
+       if (o.visitId) { const v = ds2.visits.find(v => v.id === o.visitId); if (v) v.orderId = o.id; }
+diff --git a/src/app/api/v1/products/[id]/route.ts b/src/app/api/v1/products/[id]/route.ts
+index 37e2aba..b16b371 100644
+--- a/src/app/api/v1/products/[id]/route.ts
++++ b/src/app/api/v1/products/[id]/route.ts
+@@ -1,9 +1,48 @@
+ import { NextRequest } from "next/server";
+-import { ok, withErrors, notFound } from "@/lib/api-helpers";
++import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+ import { demoStore } from "@/infrastructure/mock/store";
++import { productsManageGate } from "@/lib/server-auth";
++import { normalizeProductSku, updateProductSchema } from "@/lib/products";
+ 
+ export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+   const { id } = await ctx.params;
+-  const p = demoStore.data.products.find(p => p.id === id);
+-  return p ? ok(p) : notFound("محصول");
++  const product = demoStore.data.products.find(product => product.id === id);
++  return product ? ok(product) : notFound("محصول");
++});
++
++export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
++  const gate = productsManageGate(req); if (gate) return gate;
++  const { id } = await ctx.params;
++  const parsed = await parseBody(req, updateProductSchema);
++  if ("response" in parsed) return parsed.response;
++  const d = parsed.data;
++
++  const result = demoStore.mutate(ds => {
++    const product = ds.products.find(product => product.id === id);
++    if (!product) return { kind: "missing" as const };
++    if (d.sku && ds.products.some(other => other.id !== id && normalizeProductSku(other.sku) === d.sku)) {
++      return { kind: "duplicate" as const, sku: d.sku };
++    }
++
++    if (d.sku !== undefined) product.sku = d.sku;
++    if (d.name !== undefined) product.name = d.name;
++    if (d.category !== undefined) product.category = d.category;
++    if (d.unit !== undefined) product.unit = d.unit;
++    if (d.price !== undefined) product.price = d.price;
++    if (d.stock !== undefined) product.stock = d.stock;
++    if (d.brand !== undefined) product.brand = d.brand;
++    if ("wholesalePrice" in d) {
++      if (d.wholesalePrice == null) delete product.wholesalePrice;
++      else product.wholesalePrice = d.wholesalePrice;
++    }
++    if ("keyAccountPrice" in d) {
++      if (d.keyAccountPrice == null) delete product.keyAccountPrice;
++      else product.keyAccountPrice = d.keyAccountPrice;
++    }
++    return { kind: "updated" as const, product };
++  });
++
++  if (result.kind === "missing") return notFound("محصول");
++  if (result.kind === "duplicate") return fail(409, "SKU_TAKEN", `کد کالای «${result.sku}» قبلاً ثبت شده است`);
++  return ok(result.product);
+ });
+diff --git a/src/app/api/v1/products/route.ts b/src/app/api/v1/products/route.ts
+index 2c67516..d7c9006 100644
+--- a/src/app/api/v1/products/route.ts
++++ b/src/app/api/v1/products/route.ts
+@@ -1,13 +1,49 @@
++import { randomUUID } from "node:crypto";
+ import { NextRequest } from "next/server";
+-import { ok, withErrors, listQuery, apiMeta } from "@/lib/api-helpers";
++import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
+ import { demoStore } from "@/infrastructure/mock/store";
++import { productsManageGate } from "@/lib/server-auth";
++import { createProductSchema, normalizeProductSku } from "@/lib/products";
++import type { Product } from "@/lib/types";
+ 
+ export const GET = withErrors(async (req: NextRequest) => {
+   const ds = demoStore.data;
+   const l = listQuery(ds.products as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+-    filter: (p, sp) => { const c = sp.get("category"); return c ? p.category === c : true; },
++    filter: (p, sp) => {
++      const category = sp.get("category"); if (category && p.category !== category) return false;
++      const brand = sp.get("brand"); if (brand && p.brand !== brand) return false;
++      return true;
++    },
+     searchFields: ["name", "sku", "category", "brand"],
+     sortDefault: "name", perPageDefault: 50,
+   });
+   return ok(l.items, apiMeta(l));
+ });
++
++export const POST = withErrors(async (req: NextRequest) => {
++  const gate = productsManageGate(req); if (gate) return gate;
++  const parsed = await parseBody(req, createProductSchema);
++  if ("response" in parsed) return parsed.response;
++  const d = parsed.data;
++
++  const result = demoStore.mutate(ds => {
++    if (ds.products.some(product => normalizeProductSku(product.sku) === d.sku)) return { duplicate: true as const };
++    const product: Product = {
++      id: `prod-${randomUUID()}`,
++      sku: d.sku,
++      name: d.name,
++      category: d.category,
++      unit: d.unit,
++      price: d.price,
++      stock: d.stock,
++      brand: d.brand,
++      ...(d.wholesalePrice == null ? {} : { wholesalePrice: d.wholesalePrice }),
++      ...(d.keyAccountPrice == null ? {} : { keyAccountPrice: d.keyAccountPrice }),
++    };
++    ds.products.push(product);
++    return { duplicate: false as const, product };
++  });
++
++  if (result.duplicate) return fail(409, "SKU_TAKEN", `کد کالای «${d.sku}» قبلاً ثبت شده است`);
++  return created(result.product);
++});
+diff --git a/src/app/api/v1/routes/route.ts b/src/app/api/v1/routes/route.ts
+index 1111ed6..702b285 100644
+--- a/src/app/api/v1/routes/route.ts
++++ b/src/app/api/v1/routes/route.ts
+@@ -28,6 +28,7 @@ const createSchema = z.object({
+   stopCustomerIds: z.array(z.string()).default([]),
+   distanceKm: z.number().min(0).default(0),
+   durationMin: z.number().min(0).default(0),
++  simulated: z.boolean().default(false),
+ });
+ export const POST = withErrors(async (req: NextRequest) => {
+   const gate = routesManageGate(req); if (gate) return gate;
+@@ -42,7 +43,7 @@ export const POST = withErrors(async (req: NextRequest) => {
+       startPoint: d.startPoint, endPoint: d.endPoint,
+       stops: d.stopCustomerIds.map((customerId, i) => ({ customerId, sequence: i + 1, etaMinutes: (i + 1) * 45 })),
+       status: "assigned" as const, distanceKm: d.distanceKm, durationMin: d.durationMin,
+-      simulated: true, createdAt: new Date().toISOString(),
++      simulated: d.simulated, createdAt: new Date().toISOString(),
+     };
+     ds2.routes.push(r);
+     return r;
+diff --git a/src/components/layout/Sidebar.tsx b/src/components/layout/Sidebar.tsx
+index 49c9c78..b0fe195 100644
+--- a/src/components/layout/Sidebar.tsx
++++ b/src/components/layout/Sidebar.tsx
+@@ -2,7 +2,7 @@
+ import Link from "next/link";
+ import { usePathname } from "next/navigation";
+ import {
+-  LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon,
++  LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon, Package,
+   Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift,
+ } from "lucide-react";
+ import { cn } from "@/lib/format";
+@@ -20,6 +20,7 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; pe
+   { href: "/customers", label: "مشتریان (CRM)", icon: Building2, perm: "customers.view", section: "operations" },
+   { href: "/visits", label: "ویزیت‌ها و فعالیت‌ها", icon: ClipboardCheck, perm: "visits.view", section: "operations" },
+   { href: "/orders", label: "سفارشات", icon: ShoppingCart, perm: "orders.view", section: "operations", badgeKey: "orders" },
++  { href: "/products", label: "کالاها و موجودی", icon: Package, perm: "products.manage", section: "operations" },
+   { href: "/routes", label: "برنامه‌ریزی مسیر", icon: RouteIcon, perm: "routes.view", section: "operations" },
+   { href: "/territories", label: "قلمروهای فروش", icon: Shapes, perm: "territories.view", section: "operations" },
+   { href: "/attendance", label: "حضور و غیاب", icon: CalendarCheck2, perm: "attendance.view", section: "operations" },
+diff --git a/src/infrastructure/maps/routing.ts b/src/infrastructure/maps/routing.ts
+index 4ac4440..b79ddf2 100644
+--- a/src/infrastructure/maps/routing.ts
++++ b/src/infrastructure/maps/routing.ts
+@@ -1,5 +1,5 @@
+-// RoutingProvider abstraction — demo provider (deterministic nearest-neighbor + 2-opt)
+-// and an OSRM-compatible adapter. No keys are embedded in the frontend.
++// RoutingProvider abstraction. The default is the free public OSRM demo service (no API key);
++// the deterministic geometric provider remains available as an explicit offline fallback.
+ import { haversineM, buildCurvedPath, type LngLat } from "./geo";
+ 
+ export interface RoutePlanRequest {
+@@ -8,8 +8,13 @@ export interface RoutePlanRequest {
+   averageSpeedKmh?: number;
+ }
+ export interface RoutePlanResult {
+-  orderedStopIds: string[]; perLegKm: number[]; totalDistanceKm: number; totalDurationMin: number;
+-  path: LngLat[]; simulated: boolean;
++  orderedStopIds: string[];
++  perLegKm: number[];
++  perLegDurationMin: number[];
++  totalDistanceKm: number;
++  totalDurationMin: number;
++  path: LngLat[];
++  simulated: boolean;
+ }
+ export interface RoutingProvider {
+   readonly name: string;
+@@ -55,52 +60,140 @@ const twoOpt = (start: LngLat, order: RoutePlanRequest["stops"], end: LngLat, ro
+   return best;
+ };
+ 
+-/** DEMO routing — deterministic geometric optimization over straight-ish demo roads. NOT a real road network. */
++/** DEMO routing — deterministic geometric optimization. It is not a road-network route. */
+ export class DemoRoutingProvider implements RoutingProvider {
+   readonly name = "demo";
+   async optimize(req: RoutePlanRequest): Promise<RoutePlanResult> {
+     const speed = req.averageSpeedKmh ?? 32;
+     let ordered: RoutePlanRequest["stops"];
+-    if (req.mode === "manual" || req.mode === "priority") {
+-      ordered = req.mode === "priority" ? [...req.stops] : [...req.stops];
+-    } else {
+-      ordered = twoOpt(req.start, nearestNeighbor(req.start, req.stops), req.end);
+-    }
++    if (req.mode === "manual" || req.mode === "priority") ordered = [...req.stops];
++    else ordered = twoOpt(req.start, nearestNeighbor(req.start, req.stops), req.end);
+     const perLegKm: number[] = [];
++    const perLegDurationMin: number[] = [];
+     let cur = req.start, totalM = 0;
+-    for (const s of ordered) { const d = haversineM(cur, s.point); perLegKm.push(+(d / 1000).toFixed(2)); totalM += d; cur = s.point; }
++    for (const stop of ordered) {
++      const distanceM = haversineM(cur, stop.point);
++      const distanceKm = distanceM / 1000;
++      perLegKm.push(+distanceKm.toFixed(2));
++      perLegDurationMin.push(Math.round(distanceKm / speed * 60));
++      totalM += distanceM;
++      cur = stop.point;
++    }
+     totalM += haversineM(cur, req.end);
+     const totalDistanceKm = +(totalM / 1000).toFixed(2);
+     const totalDurationMin = Math.round((totalDistanceKm / speed) * 60 + ordered.length * 30);
+-    const path = buildCurvedPath([req.start, ...ordered.map(s => s.point), req.end]);
+-    return { orderedStopIds: ordered.map(s => s.id), perLegKm, totalDistanceKm, totalDurationMin, path, simulated: true };
++    const path = buildCurvedPath([req.start, ...ordered.map(stop => stop.point), req.end]);
++    return { orderedStopIds: ordered.map(stop => stop.id), perLegKm, perLegDurationMin, totalDistanceKm, totalDurationMin, path, simulated: true };
++  }
++}
++
++type OsrmTable = { code?: string; distances?: Array<Array<number | null>>; durations?: Array<Array<number | null>>; message?: string };
++type OsrmRoute = {
++  code?: string; message?: string;
++  routes?: Array<{ distance: number; duration: number; geometry?: { coordinates?: LngLat[] }; legs?: Array<{ distance: number; duration: number }> }>;
++};
++
++const matrixCost = (matrix: Array<Array<number | null>>, from: number, to: number) => {
++  const value = matrix[from]?.[to];
++  return typeof value === "number" && Number.isFinite(value) ? value : Infinity;
++};
++
++/** Nearest-neighbour seed + 2-opt over OSRM's real road distance/duration matrix. */
++function optimizeRoadMatrix(
++  stopCount: number,
++  distances: Array<Array<number | null>>,
++  durations: Array<Array<number | null>>,
++  mode: "distance" | "time",
++): number[] {
++  const matrix = mode === "time" ? durations : distances;
++  const endIndex = stopCount + 1;
++  const remaining = new Set(Array.from({ length: stopCount }, (_, i) => i + 1));
++  const order: number[] = [];
++  let current = 0;
++  while (remaining.size) {
++    let next = -1, bestCost = Infinity;
++    for (const candidate of remaining) {
++      const cost = matrixCost(matrix, current, candidate);
++      if (cost < bestCost) { bestCost = cost; next = candidate; }
++    }
++    if (next < 0 || !Number.isFinite(bestCost)) throw new Error("OSRM could not connect all route stops");
++    remaining.delete(next);
++    order.push(next);
++    current = next;
++  }
++
++  const total = (candidate: number[]) => {
++    let sum = 0, from = 0;
++    for (const to of candidate) { sum += matrixCost(matrix, from, to); from = to; }
++    return sum + matrixCost(matrix, from, endIndex);
++  };
++  let best = [...order];
++  let bestCost = total(best);
++  for (let round = 0; round < 30; round++) {
++    let improved = false;
++    for (let i = 0; i < best.length - 1; i++) {
++      for (let j = i + 1; j < best.length; j++) {
++        const candidate = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
++        const cost = total(candidate);
++        if (cost < bestCost) { best = candidate; bestCost = cost; improved = true; }
++      }
++    }
++    if (!improved) break;
+   }
++  return best;
+ }
+ 
+-/** OSRM-compatible adapter — works against any OSRM route service (self-hosted or public demo server). */
++/**
++ * OSRM-compatible free routing. The default endpoint is the public demo instance and needs no
++ * key. It uses a road-network table for stop ordering, then requests the final route geometry.
++ * Public demo infrastructure has no SLA; production can point NEXT_PUBLIC_OSRM_BASE_URL at a
++ * self-hosted OSRM instance without changing the UI.
++ */
+ export class OsrmRoutingProvider implements RoutingProvider {
+   readonly name = "osrm";
+-  constructor(private baseUrl: string = process.env.OSRM_BASE_URL ?? "https://router.project-osrm.org") {}
++  private readonly baseUrl: string;
++  constructor(baseUrl = process.env.NEXT_PUBLIC_OSRM_BASE_URL ?? "https://router.project-osrm.org") {
++    this.baseUrl = baseUrl.replace(/\/+$/, "");
++  }
++
++  private async getJson<T>(url: string): Promise<T> {
++    const response = await fetch(url, { signal: AbortSignal.timeout(12_000), headers: { accept: "application/json" } });
++    if (!response.ok) throw new Error(`OSRM request failed (${response.status})`);
++    return response.json() as Promise<T>;
++  }
++
+   async optimize(req: RoutePlanRequest): Promise<RoutePlanResult> {
+-    const ordered = req.mode === "manual" ? req.stops : twoOpt(req.start, nearestNeighbor(req.start, req.stops), req.end);
+-    const coords = [req.start, ...ordered.map(s => s.point), req.end].map(p => `${p[0]},${p[1]}`).join(";");
+-    const url = `${this.baseUrl}/route/v1/driving/${coords}?geometries=geojson&overview=full`;
+-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+-    if (!res.ok) throw new Error(`OSRM request failed: ${res.status}`);
+-    const json = await res.json();
+-    const route = json?.routes?.[0];
+-    if (!route) throw new Error("OSRM returned no route");
+-    const legs = (route.legs ?? []) as Array<{ distance: number; duration: number }>;
++    if (req.stops.length > 23) throw new Error("برای سرویس رایگان OSRM حداکثر ۲۳ مقصد در هر مسیر پشتیبانی می‌شود");
++    let ordered = [...req.stops];
++    if (req.mode === "distance" || req.mode === "time") {
++      const allPoints = [req.start, ...req.stops.map(stop => stop.point), req.end];
++      const tableCoordinates = allPoints.map(point => `${point[0]},${point[1]}`).join(";");
++      const table = await this.getJson<OsrmTable>(`${this.baseUrl}/table/v1/driving/${tableCoordinates}?annotations=distance,duration`);
++      if (table.code !== "Ok" || !table.distances || !table.durations) {
++        throw new Error(table.message ?? "سرویس OSRM ماتریس مسیر را برنگرداند");
++      }
++      const orderIndexes = optimizeRoadMatrix(req.stops.length, table.distances, table.durations, req.mode);
++      ordered = orderIndexes.map(index => req.stops[index - 1]);
++    }
++
++    const orderedPoints = [req.start, ...ordered.map(stop => stop.point), req.end];
++    const routeCoordinates = orderedPoints.map(point => `${point[0]},${point[1]}`).join(";");
++    const route = await this.getJson<OsrmRoute>(`${this.baseUrl}/route/v1/driving/${routeCoordinates}?overview=full&geometries=geojson&steps=false`);
++    const result = route.routes?.[0];
++    if (route.code !== "Ok" || !result) throw new Error(route.message ?? "OSRM مسیر جاده‌ای پیدا نکرد");
++    const legs = result.legs ?? [];
+     return {
+-      orderedStopIds: ordered.map(s => s.id),
+-      perLegKm: legs.slice(0, -1).map(l => +(l.distance / 1000).toFixed(2)),
+-      totalDistanceKm: +(route.distance / 1000).toFixed(2),
+-      totalDurationMin: Math.round(route.duration / 60 + ordered.length * 30),
+-      path: (route.geometry?.coordinates ?? []) as LngLat[],
++      orderedStopIds: ordered.map(stop => stop.id),
++      // The final leg returns to the depot; the list in the UI corresponds to each visit stop.
++      perLegKm: legs.slice(0, ordered.length).map(leg => +(leg.distance / 1000).toFixed(2)),
++      perLegDurationMin: legs.slice(0, ordered.length).map(leg => Math.round(leg.duration / 60)),
++      totalDistanceKm: +(result.distance / 1000).toFixed(2),
++      totalDurationMin: Math.round(result.duration / 60 + ordered.length * 30),
++      path: result.geometry?.coordinates ?? [],
+       simulated: false,
+     };
+   }
+ }
+ 
+ export const getRoutingProvider = (): RoutingProvider =>
+-  process.env.NEXT_PUBLIC_ROUTING_PROVIDER === "osrm" ? new OsrmRoutingProvider() : new DemoRoutingProvider();
++  process.env.NEXT_PUBLIC_ROUTING_PROVIDER === "demo" ? new DemoRoutingProvider() : new OsrmRoutingProvider();
+diff --git a/src/infrastructure/mock/generator.ts b/src/infrastructure/mock/generator.ts
+index 5f91eb2..8e89db9 100644
+--- a/src/infrastructure/mock/generator.ts
++++ b/src/infrastructure/mock/generator.ts
+@@ -4,9 +4,10 @@ import { mulberry32 } from "@/lib/format";
+ import type {
+   DemoDataset, User, Territory, Customer, Product, Visit, Order, SalesRoute, Task,
+   Attendance, AppNotification, ActivityEvent, LocationRecord, VisitStatus, OrderStatus, TaskPriority,
+-  CustomFieldValue, AutomationRule, VisitFormDefinition,
++  CustomFieldValue, AutomationRule, VisitFormDefinition, OrderStatusHistoryEntry,
+ } from "@/lib/types";
+ import { DEMO_SEED_VERSION } from "./seed-version";
++import { tehranDateKey } from "@/lib/attendance";
+ import { haversineM } from "@/infrastructure/maps/geo";
+ import {
+   ISFAHAN_DISTRICTS, TERRITORY_DEFS, FIRST_NAMES, LAST_NAMES, SHOP_PREFIXES, SHOP_SUFFIXES,
+@@ -241,17 +242,26 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
+     });
+     const total = items.reduce((s, it) => s + it.qty * it.unitPrice * (1 - it.discountPct / 100), 0);
+     const created = daysAgo(now, daysBack, hour, Math.floor(rnd() * 60));
++    const createdAt = iso(created);
+     let st: OrderStatus = status ?? (daysBack === 0 ? "pending_approval" : "completed");
+     if (!status && daysBack > 0 && rnd() < 0.25) st = "approved";
++    const approvedAt = st === "approved" || st === "completed" ? iso(new Date(created.getTime() + 3600_000)) : null;
++    const firstStatus: OrderStatus = st === "submitted" ? "submitted" : "pending_approval";
++    const statusHistory: OrderStatusHistoryEntry[] = [{ status: firstStatus, at: createdAt, userId: visitorId, userName: "ویزیتور" }];
++    if (approvedAt) statusHistory.push({ status: "approved", at: approvedAt, userId: "user-gm-01", userName: "مدیر عامل" });
++    if (st === "completed") {
++      const processingAt = iso(new Date(new Date(approvedAt!).getTime() + 30 * 60_000));
++      statusHistory.push({ status: "processing", at: processingAt, userId: "user-ops-01", userName: "مدیر عملیات" });
++      statusHistory.push({ status: "completed", at: iso(new Date(new Date(processingAt).getTime() + 90 * 60_000)), userId: "user-ops-01", userName: "مدیر عملیات" });
++    }
+     return {
+       id: `order-${pad(orderSeq, 4)}`, code: `CH-${pad(10000 + orderSeq, 5)}`,
+       customerId, visitorId, visitId, items, total: Math.round(total), status: st,
+-      notes: "", createdAt: iso(created),
++      notes: "", createdAt,
+       gifts: [],
+       paymentMethod: pick(rnd, ["cash", "card", "transfer", "credit", "transfer", "card"] as const),
+-      clientRequestId: null,
+-      approvedAt: st === "approved" || st === "completed" ? iso(new Date(created.getTime() + 3600_000)) : null,
+-      rejectedReason: null,
++      clientRequestId: null, statusHistory,
++      approvedAt, rejectedReason: null,
+     };
+   };
+   // ~36 orders linked to visits spread over last 30 days + 6 today
+@@ -267,15 +277,25 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
+     const c = myCustomers[Math.floor(rnd() * myCustomers.length)] ?? customers[0];
+     orders.push(mkOrder(v.id, c.id, null, 0, 9 + Math.floor(rnd() * 8), i < 3 ? "pending_approval" : i === 3 ? "submitted" : "approved"));
+   }
+-  // A couple of rejected/cancelled for realism
++  // A couple of rejected/cancelled examples for the lifecycle timeline.
+   if (orders.length > 6) {
+-    orders[2].status = "rejected"; orders[2].rejectedReason = "موجودی انبار کافی نیست";
+-    orders[5].status = "cancelled";
++    const rejected = orders[2];
++    rejected.status = "rejected"; rejected.approvedAt = null; rejected.rejectedReason = "موجودی انبار کافی نیست";
++    rejected.statusHistory = [
++      { status: "pending_approval", at: rejected.createdAt, userId: rejected.visitorId, userName: "ویزیتور" },
++      { status: "rejected", at: iso(new Date(new Date(rejected.createdAt).getTime() + 30 * 60_000)), userId: "user-gm-01", userName: "مدیر عامل", note: rejected.rejectedReason },
++    ];
++    const cancelled = orders[5];
++    cancelled.status = "cancelled"; cancelled.approvedAt = null;
++    cancelled.statusHistory = [
++      { status: "pending_approval", at: cancelled.createdAt, userId: cancelled.visitorId, userName: "ویزیتور" },
++      { status: "cancelled", at: iso(new Date(new Date(cancelled.createdAt).getTime() + 20 * 60_000)), userId: cancelled.visitorId, userName: "ویزیتور" },
++    ];
+   }
+ 
+   // Back-fill customer derived stats from orders
+   const totals = new Map<string, number>();
+-  for (const o of orders) if (o.status !== "cancelled" && o.status !== "rejected") totals.set(o.customerId, (totals.get(o.customerId) ?? 0) + o.total);
++  for (const o of orders) if (["approved", "processing", "completed"].includes(o.status)) totals.set(o.customerId, (totals.get(o.customerId) ?? 0) + o.total);
+   for (const c of customers) c.totalPurchases = totals.get(c.id) ?? 0;
+   for (const v of visits) {
+     const c = customers.find(c => c.id === v.customerId)!;
+@@ -298,7 +318,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
+     }
+     return {
+       id: `route-${pad(i + 1)}`, name: `مسیر ${pad(i + 1)} — ${v.name.split(" ")[0]}`,
+-      visitorId: v.id, date: iso(now).slice(0, 10),
++      visitorId: v.id, date: tehranDateKey(now),
+       startPoint: HQ.name, endPoint: "انبار مرکزی چراغستان",
+       stops, status: v.status === "shift_completed" ? "completed" : v.status === "not_started" ? "assigned" : "in_progress",
+       distanceKm: Math.round(dist * 10) / 10, durationMin: Math.round(stops.length * 48 + dist * 2.2),
+@@ -325,22 +345,36 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
+     });
+   }
+ 
+-  // ─── Attendance (12 visitors × last 5 workdays) ───
++  // ─── Attendance (fixed staff + route visitors, historical days only) ───
++  // Keep today clear so the signed-in demo user can exercise real browser-GPS check-in/out.
+   const attendance: Attendance[] = [];
+   let attSeq = 0;
+-  for (const v of visitors) {
+-    for (let d = 4; d >= 0; d--) {
++  for (const person of users) {
++    for (let d = 4; d >= 1; d--) {
+       attSeq += 1;
+       const late = rnd() < 0.18;
+       const checkIn = daysAgo(now, d, late ? 9 : 8, late ? 25 + Math.floor(rnd() * 20) : Math.floor(rnd() * 30));
+-      const checkOut = d === 0 ? null : new Date(checkIn.getTime() + (8 * 60 + Math.floor(rnd() * 90)) * 60000);
++      const checkOut = new Date(checkIn.getTime() + (8 * 60 + Math.floor(rnd() * 90)) * 60000);
++      const isVisitor = person.role === "visitor";
++      const route = isVisitor ? routes.find(r => r.visitorId === person.id) : undefined;
++      const firstStop = route?.stops
++        .slice()
++        .sort((a, b) => a.sequence - b.sequence)
++        .map(stop => customers.find(c => c.id === stop.customerId))
++        .find(c => c?.lat != null && c.lng != null);
++      const target = firstStop?.lat != null && firstStop.lng != null
++        ? { lat: firstStop.lat, lng: firstStop.lng }
++        : { lat: HQ.lat, lng: HQ.lng };
++      const jitter = () => (rnd() - 0.5) * 0.0004;
+       attendance.push({
+-        id: `att-${pad(attSeq, 4)}`, visitorId: v.id, date: iso(checkIn).slice(0, 10),
+-        checkIn: iso(checkIn), checkOut: checkOut ? iso(checkOut) : null,
+-        breakMinutes: 30 + Math.floor(rnd() * 30),
+-        status: late ? "late" : "present", gpsVerified: rnd() < 0.85,
+-        checkInLocation: { lat: HQ.lat + (rnd() - 0.5) * 0.004, lng: HQ.lng + (rnd() - 0.5) * 0.004 },
+-        checkOutLocation: checkOut ? { lat: HQ.lat + (rnd() - 0.5) * 0.004, lng: HQ.lng + (rnd() - 0.5) * 0.004 } : null,
++        id: `att-${pad(attSeq, 4)}`, userId: person.id, visitorId: isVisitor ? person.id : null,
++        mode: isVisitor ? "route_visitor" : "fixed_staff", date: iso(checkIn).slice(0, 10),
++        checkIn: iso(checkIn), checkOut: iso(checkOut), breakMinutes: 30 + Math.floor(rnd() * 30),
++        status: late ? "late" : "present", gpsVerified: true,
++        checkInLocation: { lat: target.lat + jitter(), lng: target.lng + jitter() },
++        checkOutLocation: { lat: target.lat + jitter(), lng: target.lng + jitter() },
++        checkInAccuracyM: 10 + Math.floor(rnd() * 35), checkOutAccuracyM: 10 + Math.floor(rnd() * 35),
++        lateMinutes: late ? 15 + Math.floor(rnd() * 20) : 0, earlyDepartureMinutes: 0,
+         simulated: true,
+       });
+     }
+diff --git a/src/infrastructure/mock/seed-version.ts b/src/infrastructure/mock/seed-version.ts
+index 752e1ed..092e74d 100644
+--- a/src/infrastructure/mock/seed-version.ts
++++ b/src/infrastructure/mock/seed-version.ts
+@@ -1,2 +1,2 @@
+ // Single source of truth for the demo seed version — bump whenever the seed shape changes.
+-export const DEMO_SEED_VERSION = 8;
++export const DEMO_SEED_VERSION = 9;
+diff --git a/src/infrastructure/mock/stats.ts b/src/infrastructure/mock/stats.ts
+index 92c64a4..8b04a7d 100644
+--- a/src/infrastructure/mock/stats.ts
++++ b/src/infrastructure/mock/stats.ts
+@@ -1,5 +1,6 @@
+ // Pure analytics functions over the demo dataset — shared by API routes, dashboard and tests.
+ import type { DemoDataset, Order, Visit } from "@/lib/types";
++import { tehranDateKey } from "@/lib/attendance";
+ 
+ export type RangeKey = "today" | "yesterday" | "7d" | "30d";
+ 
+@@ -112,8 +113,8 @@ export function computeDashboard(ds: DemoDataset, filters: DashboardFilters = {}
+   }).sort((a, b) => b.sales - a.sales).slice(0, 6);
+ 
+   // Attendance overview (today)
+-  const todayIso = now.toISOString().slice(0, 10);
+-  const todayAttendance = ds.attendance.filter(a => a.date === todayIso && visitorIds.has(a.visitorId));
++  const todayIso = tehranDateKey(now);
++  const todayAttendance = ds.attendance.filter(a => a.date === todayIso && a.mode === "route_visitor" && visitorIds.has(a.userId));
+   const attendanceOverview = {
+     present: todayAttendance.filter(a => a.status === "present").length,
+     late: todayAttendance.filter(a => a.status === "late").length,
+diff --git a/src/lib/attendance.ts b/src/lib/attendance.ts
+new file mode 100644
+index 0000000..c255e53
+--- /dev/null
++++ b/src/lib/attendance.ts
+@@ -0,0 +1,164 @@
++import { haversineM, type LngLat } from "@/infrastructure/maps/geo";
++import { HQ } from "@/infrastructure/mock/reference-data";
++import type {
++  Attendance, AttendanceMode, AttendanceShift, AttendanceTarget, DemoDataset, User,
++} from "@/lib/types";
++
++const configuredTimezone = process.env.NEXT_PUBLIC_ATTENDANCE_TIMEZONE;
++export const ATTENDANCE_TIMEZONE = (() => {
++  if (!configuredTimezone) return "Asia/Tehran";
++  try { new Intl.DateTimeFormat("en-US", { timeZone: configuredTimezone }); return configuredTimezone; }
++  catch { return "Asia/Tehran"; }
++})();
++export const ATTENDANCE_GEOFENCE_RADIUS_M = positiveInteger(process.env.NEXT_PUBLIC_ATTENDANCE_GEOFENCE_RADIUS_M, 150);
++export const ATTENDANCE_MAX_GPS_ACCURACY_M = positiveInteger(process.env.NEXT_PUBLIC_ATTENDANCE_MAX_GPS_ACCURACY_M, 150);
++export const ATTENDANCE_GRACE_MINUTES = nonNegativeInteger(process.env.NEXT_PUBLIC_ATTENDANCE_GRACE_MINUTES, 15);
++
++const clockValue = (value: string | undefined, fallback: string) => {
++  if (!value || !/^\d{2}:\d{2}$/.test(value)) return fallback;
++  const [hours, minutes] = value.split(":").map(Number);
++  return hours <= 23 && minutes <= 59 ? value : fallback;
++};
++const coordinateValue = (value: string | undefined, fallback: number, min: number, max: number) => {
++  if (!value?.trim()) return fallback;
++  const parsed = Number(value);
++  return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
++};
++function positiveInteger(value: string | undefined, fallback: number): number {
++  if (!value?.trim()) return fallback;
++  const parsed = Number(value);
++  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
++}
++function nonNegativeInteger(value: string | undefined, fallback: number): number {
++  if (!value?.trim()) return fallback;
++  const parsed = Number(value);
++  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : fallback;
++}
++
++const FIXED_SHIFT_START = clockValue(process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_SHIFT_START, "08:00");
++const FIXED_SHIFT_END = clockValue(process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_SHIFT_END, "17:00");
++const FIXED_SHORT_DAY = process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_SHORT_DAY || "Thu";
++const FIXED_SHORT_DAY_END = clockValue(process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_SHORT_DAY_END, "13:00");
++const VISITOR_SHIFT_START = clockValue(process.env.NEXT_PUBLIC_ATTENDANCE_VISITOR_SHIFT_START, "08:30");
++const VISITOR_SHIFT_END = clockValue(process.env.NEXT_PUBLIC_ATTENDANCE_VISITOR_SHIFT_END, "17:00");
++const WEEKDAY_KEYS = new Set(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
++const FIXED_WORKING_DAYS = new Set(
++  (process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_WORKDAYS || "Sat,Sun,Mon,Tue,Wed,Thu")
++    .split(",").map(day => day.trim()).filter(day => WEEKDAY_KEYS.has(day)),
++);
++
++export const ATTENDANCE_FIXED_HQ: AttendanceTarget = {
++  label: process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_NAME || HQ.name,
++  lat: coordinateValue(process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_LAT, HQ.lat, -90, 90),
++  lng: coordinateValue(process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_LNG, HQ.lng, -180, 180),
++};
++
++const datePartsFormatter = new Intl.DateTimeFormat("en-CA", {
++  timeZone: ATTENDANCE_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
++});
++const weekdayFormatter = new Intl.DateTimeFormat("en-US", {
++  timeZone: ATTENDANCE_TIMEZONE, weekday: "short",
++});
++const clockFormatter = new Intl.DateTimeFormat("en-GB", {
++  timeZone: ATTENDANCE_TIMEZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
++});
++
++export function tehranDateKey(value: Date): string {
++  const parts = Object.fromEntries(datePartsFormatter.formatToParts(value).map(p => [p.type, p.value]));
++  return `${parts.year}-${parts.month}-${parts.day}`;
++}
++
++export function tehranMinutesOfDay(value: Date): number {
++  const parts = Object.fromEntries(clockFormatter.formatToParts(value).map(p => [p.type, p.value]));
++  return Number(parts.hour) * 60 + Number(parts.minute);
++}
++
++export function attendanceModeFor(user: Pick<User, "role">): AttendanceMode {
++  return user.role === "visitor" ? "route_visitor" : "fixed_staff";
++}
++
++export function getAttendanceShift(now: Date, mode: AttendanceMode): AttendanceShift {
++  const weekday = weekdayFormatter.format(now);
++  if (mode === "route_visitor") {
++    return { start: VISITOR_SHIFT_START, end: VISITOR_SHIFT_END, workingDay: true, graceMinutes: ATTENDANCE_GRACE_MINUTES, timezone: ATTENDANCE_TIMEZONE };
++  }
++  const workingDay = FIXED_WORKING_DAYS.has(weekday);
++  return {
++    start: FIXED_SHIFT_START,
++    end: weekday === FIXED_SHORT_DAY ? FIXED_SHORT_DAY_END : FIXED_SHIFT_END,
++    workingDay,
++    graceMinutes: ATTENDANCE_GRACE_MINUTES,
++    timezone: ATTENDANCE_TIMEZONE,
++  };
++}
++
++const asMinutes = (hhmm: string) => {
++  const [hours, minutes] = hhmm.split(":").map(Number);
++  return hours * 60 + minutes;
++};
++
++export function classifyAttendanceCheckIn(now: Date, shift: AttendanceShift): { status: "present" | "late"; lateMinutes: number } {
++  const lateMinutes = Math.max(0, tehranMinutesOfDay(now) - asMinutes(shift.start));
++  return { status: lateMinutes > shift.graceMinutes ? "late" : "present", lateMinutes };
++}
++
++export function classifyAttendanceCheckOut(
++  now: Date,
++  shift: AttendanceShift,
++  priorStatus: Attendance["status"],
++): { status: Attendance["status"]; earlyDepartureMinutes: number } {
++  const earlyDepartureMinutes = Math.max(0, asMinutes(shift.end) - tehranMinutesOfDay(now));
++  return {
++    status: earlyDepartureMinutes > shift.graceMinutes ? "early_departure" : priorStatus === "late" ? "late" : "present",
++    earlyDepartureMinutes,
++  };
++}
++
++function targetFromCustomer(ds: DemoDataset, customerId: string, labelPrefix: string): AttendanceTarget | null {
++  const customer = ds.customers.find(c => c.id === customerId);
++  if (!customer || customer.lat == null || customer.lng == null) return null;
++  return { label: `${labelPrefix}: ${customer.name}`, lat: customer.lat, lng: customer.lng };
++}
++
++export function getAttendanceTarget(
++  ds: DemoDataset,
++  user: User,
++  action: "check_in" | "check_out",
++  dateKey: string,
++): AttendanceTarget | null {
++  if (user.role !== "visitor") return ATTENDANCE_FIXED_HQ;
++
++  const route = ds.routes
++    .filter(r => r.visitorId === user.id && r.date.slice(0, 10) === dateKey && r.status !== "cancelled")
++    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
++  const routeStops = route
++    ? [...route.stops].sort((a, b) => a.sequence - b.sequence)
++    : [];
++  const routeCustomers = routeStops
++    .map(stop => ds.customers.find(c => c.id === stop.customerId))
++    .filter((c): c is NonNullable<typeof c> => !!c && c.lat != null && c.lng != null);
++
++  if (routeCustomers.length) {
++    const customer = action === "check_in" ? routeCustomers[0] : routeCustomers[routeCustomers.length - 1];
++    return { label: `${action === "check_in" ? "اولین ویزیت" : "آخرین ویزیت"}: ${customer.name}`, lat: customer.lat!, lng: customer.lng! };
++  }
++
++  // A visitor may have today's planned visits without a route record. Use their first/last geocoded visit.
++  const visits = ds.visits
++    .filter(v => v.visitorId === user.id && v.status !== "cancelled" && tehranDateKey(new Date(v.plannedAt)) === dateKey)
++    .sort((a, b) => a.plannedAt.localeCompare(b.plannedAt));
++  const orderedVisits = action === "check_in" ? visits : [...visits].reverse();
++  for (const visit of orderedVisits) {
++    const target = targetFromCustomer(ds, visit.customerId, action === "check_in" ? "اولین ویزیت" : "آخرین ویزیت");
++    if (target) return target;
++  }
++  return null;
++}
++
++export function distanceToAttendanceTarget(point: LngLat, target: AttendanceTarget): number {
++  return Math.round(haversineM(point, [target.lng, target.lat]));
++}
++
++export function attendanceRecordUserId(record: Pick<Attendance, "userId" | "visitorId">): string {
++  return record.userId || record.visitorId || "";
++}
+diff --git a/src/lib/order-workflow.ts b/src/lib/order-workflow.ts
+new file mode 100644
+index 0000000..cc72565
+--- /dev/null
++++ b/src/lib/order-workflow.ts
+@@ -0,0 +1,30 @@
++import type { Order, OrderStatus, OrderStatusHistoryEntry } from "@/lib/types";
++
++export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
++  draft: ["pending_approval", "submitted", "cancelled"],
++  submitted: ["pending_approval", "cancelled"],
++  pending_approval: ["approved", "rejected", "cancelled"],
++  approved: ["processing", "cancelled"],
++  processing: ["completed", "cancelled"],
++  completed: [],
++  rejected: [],
++  cancelled: [],
++};
++
++export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean {
++  return ORDER_TRANSITIONS[from].includes(to);
++}
++
++export function appendOrderStatusHistory(
++  order: Pick<Order, "status" | "createdAt" | "visitorId" | "statusHistory">,
++  nextStatus: OrderStatus,
++  actor: { id: string; name: string },
++  at: string,
++  note?: string | null,
++): OrderStatusHistoryEntry[] {
++  const history = order.statusHistory?.length
++    ? [...order.statusHistory]
++    : [{ status: order.status, at: order.createdAt, userId: order.visitorId, userName: "ثبت‌کنندهٔ سفارش" }];
++  history.push({ status: nextStatus, at, userId: actor.id, userName: actor.name, note: note?.trim() || null });
++  return history;
++}
+diff --git a/src/lib/permissions.ts b/src/lib/permissions.ts
+index 5140285..75c3236 100644
+--- a/src/lib/permissions.ts
++++ b/src/lib/permissions.ts
+@@ -4,14 +4,14 @@ import type { Role } from "./types";
+ export type Permission =
+   | "dashboard.view" | "map.view" | "visitors.view" | "visitors.manage"
+   | "customers.view" | "customers.manage" | "visits.view" | "visits.manage"
+-  | "orders.view" | "orders.create" | "orders.approve"
+-  | "routes.view" | "routes.manage" | "territories.view" | "territories.manage"
++  | "orders.view" | "orders.create" | "orders.approve" | "orders.fulfill"
++  | "products.manage" | "routes.view" | "routes.manage" | "territories.view" | "territories.manage"
+   | "attendance.view" | "attendance.manage" | "tasks.view" | "tasks.manage"
+   | "reports.view" | "notifications.view" | "settings.view" | "settings.manage" | "demo.reset";
+ 
+ const ALL: Permission[] = [
+   "dashboard.view","map.view","visitors.view","visitors.manage","customers.view","customers.manage",
+-  "visits.view","visits.manage","orders.view","orders.create","orders.approve","routes.view","routes.manage",
++  "visits.view","visits.manage","orders.view","orders.create","orders.approve","orders.fulfill","products.manage","routes.view","routes.manage",
+   "territories.view","territories.manage","attendance.view","attendance.manage","tasks.view","tasks.manage",
+   "reports.view","notifications.view","settings.view","settings.manage","demo.reset",
+ ];
+@@ -20,15 +20,15 @@ export const PERMISSION_MATRIX: Record<Role, Permission[]> = {
+   general_manager: ALL,
+   sales_supervisor: [
+     "dashboard.view","map.view","visitors.view","customers.view","customers.manage",
+-    "visits.view","visits.manage","orders.view","orders.create","orders.approve",
+-    "routes.view","tasks.view","tasks.manage","reports.view","notifications.view","settings.view",
++    "visits.view","visits.manage","orders.view","orders.create","orders.approve","orders.fulfill",
++    "routes.view","attendance.view","tasks.view","tasks.manage","reports.view","notifications.view","settings.view",
+   ],
+   operations_manager: [
+     "dashboard.view","map.view","visitors.view","visitors.manage","customers.view",
+-    "visits.view","orders.view","routes.view","routes.manage","territories.view","territories.manage",
++    "visits.view","orders.view","orders.fulfill","products.manage","routes.view","routes.manage","territories.view","territories.manage",
+     "attendance.view","attendance.manage","tasks.view","tasks.manage","reports.view","notifications.view","settings.view",
+   ],
+-  visitor: ["dashboard.view","customers.view","visits.view","orders.view","orders.create","tasks.view","notifications.view"],
++  visitor: ["dashboard.view","customers.view","visits.view","orders.view","orders.create","attendance.view","tasks.view","notifications.view"],
+ };
+ 
+ export const can = (role: Role | null | undefined, perm: Permission): boolean =>
+@@ -39,4 +39,5 @@ export const DEMO_ACCOUNTS = [
+   { username: "gm@cheraghestan.ir", password: "demo1234", userId: "user-gm-01", label: "مدیر عامل (دسترسی کامل)" },
+   { username: "supervisor@cheraghestan.ir", password: "demo1234", userId: "user-sup-01", label: "سرپرست فروش (تیم تحت پوشش)" },
+   { username: "ops@cheraghestan.ir", password: "demo1234", userId: "user-ops-01", label: "مدیر عملیات (نقشه، مسیرها، حضور و غیاب)" },
++  { username: "visitor@cheraghestan.ir", password: "demo1234", userId: "user-vis-01", label: "ویزیتور نمونه (ثبت حضور در مسیر)" },
+ ] as const;
+diff --git a/src/lib/products.ts b/src/lib/products.ts
+new file mode 100644
+index 0000000..88f4e8a
+--- /dev/null
++++ b/src/lib/products.ts
+@@ -0,0 +1,36 @@
++import { z } from "zod";
++
++const integerAmount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
++const productSku = z.string().trim().min(1, "کد کالا الزامی است").max(64)
++  .regex(/^[\p{L}\p{N}._/-]+$/u, "کد کالا فقط می‌تواند شامل حروف، عدد، نقطه، خط تیره و / باشد")
++  .transform(value => value.toLocaleUpperCase("en-US"));
++
++const productFields = {
++  sku: productSku,
++  name: z.string().trim().min(2).max(120),
++  category: z.string().trim().min(1).max(80),
++  unit: z.string().trim().min(1).max(30),
++  price: integerAmount,
++  stock: integerAmount,
++  brand: z.string().trim().max(80).optional(),
++  wholesalePrice: integerAmount.nullable().optional(),
++  keyAccountPrice: integerAmount.nullable().optional(),
++};
++
++export const createProductSchema = z.object(productFields).transform(data => ({
++  ...data,
++  brand: data.brand ?? "",
++  wholesalePrice: data.wholesalePrice ?? null,
++  keyAccountPrice: data.keyAccountPrice ?? null,
++}));
++
++export const updateProductSchema = z.object(productFields).partial().superRefine((data, ctx) => {
++  if (Object.keys(data).length === 0) {
++    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "حداقل یک فیلد برای ویرایش ارسال کنید" });
++  }
++});
++
++export const normalizeProductSku = (sku: string) => sku.trim().toLocaleUpperCase("en-US");
++
++export type CreateProductInput = z.infer<typeof createProductSchema>;
++export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+diff --git a/src/lib/server-auth.ts b/src/lib/server-auth.ts
+index 0d55eaf..ceeb456 100644
+--- a/src/lib/server-auth.ts
++++ b/src/lib/server-auth.ts
+@@ -96,6 +96,7 @@ const gateFor = (perm: Permission) => (req: NextRequest): GateResult => {
+ };
+ export const settingsManageGate = gateFor("settings.manage");
+ export const visitorsManageGate = gateFor("visitors.manage");
++export const productsManageGate = gateFor("products.manage");
+ export const territoriesManageGate = gateFor("territories.manage");
+ export const routesManageGate = gateFor("routes.manage");
+ export const tasksManageGate = gateFor("tasks.manage");
+diff --git a/src/lib/types.ts b/src/lib/types.ts
+index e5cb647..3af75ac 100644
+--- a/src/lib/types.ts
++++ b/src/lib/types.ts
+@@ -73,6 +73,14 @@ export interface OrderGift {
+   unitPrice: number; totalValue: number;
+ }
+ 
++export interface OrderStatusHistoryEntry {
++  status: OrderStatus;
++  at: string;
++  userId: string;
++  userName: string;
++  note?: string | null;
++}
++
+ export interface Order {
+   id: string; code: string; customerId: string; visitorId: string; visitId: string | null;
+   items: OrderItem[]; total: number; status: OrderStatus; notes: string;
+@@ -81,6 +89,8 @@ export interface Order {
+   clientRequestId?: string | null;
+   /** true once stock has been committed for this order (released on cancel/reject) */
+   stockCommitted?: boolean;
++  /** Append-only lifecycle history for submit/approve/prepare/deliver/cancel/reject actions. */
++  statusHistory?: OrderStatusHistoryEntry[];
+   createdAt: string; approvedAt: string | null; rejectedReason: string | null;
+ }
+ 
+@@ -239,12 +249,36 @@ export interface Task {
+   priority: TaskPriority; dueDate: string; status: TaskStatus; createdAt: string; completedAt: string | null;
+ }
+ 
++export type AttendanceMode = "fixed_staff" | "route_visitor";
++export interface AttendanceTarget {
++  label: string; lat: number; lng: number;
++}
++export interface AttendanceShift {
++  start: string; end: string; workingDay: boolean; graceMinutes: number; timezone: string;
++}
++export interface AttendanceSelfState {
++  mode: AttendanceMode;
++  modeLabel: string;
++  checkInTarget: AttendanceTarget | null;
++  checkOutTarget: AttendanceTarget | null;
++  radiusM: number;
++  maxAccuracyM: number;
++  shift: AttendanceShift;
++  record: Attendance | null;
++}
++export interface AttendanceRecord extends Attendance {
++  userName: string;
++  userRole: Role;
++}
+ export interface Attendance {
+-  id: string; visitorId: string; date: string;
++  id: string; userId: string; visitorId: string | null; mode: AttendanceMode; date: string;
+   checkIn: string | null; checkOut: string | null; breakMinutes: number;
+   status: AttendanceStatus; gpsVerified: boolean;
+   checkInLocation: { lat: number; lng: number } | null;
+-  checkOutLocation: { lat: number; lng: number } | null; simulated: true;
++  checkOutLocation: { lat: number; lng: number } | null;
++  checkInAccuracyM?: number | null; checkOutAccuracyM?: number | null;
++  lateMinutes?: number; earlyDepartureMinutes?: number;
++  simulated: boolean;
+ }
+ 
+ export type NotificationCategory =
+@@ -296,7 +330,7 @@ export interface AppNotification {
+ export type ActivityType =
+   | "visitor.moving" | "visitor.arrived" | "visit.started" | "visit.completed" | "visit.missed"
+   | "order.created" | "customer.created" | "visitor.offline" | "visitor.online"
+-  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "task.completed" | "order.approved" | "shift.completed" | "route.created";
++  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "attendance.checkout" | "task.completed" | "order.approved" | "order.rejected" | "order.processing" | "order.completed" | "order.cancelled" | "shift.completed" | "route.created";
+ 
+ export interface ActivityEvent {
+   id: string; type: ActivityType; message: string;
+@@ -355,7 +389,7 @@ export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
+ 
+ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+   draft: "پیش‌نویس", submitted: "ثبت‌شده", pending_approval: "در انتظار تأیید", approved: "تأیید شده",
+-  rejected: "رد شده", processing: "در حال پردازش", completed: "تکمیل شده", cancelled: "لغو شده",
++  rejected: "رد شده", processing: "در حال آماده‌سازی", completed: "تحویل‌شده", cancelled: "لغو شده",
+ };
+ 
+ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+diff --git a/tests/attendance.test.ts b/tests/attendance.test.ts
+new file mode 100644
+index 0000000..c642f8a
+--- /dev/null
++++ b/tests/attendance.test.ts
+@@ -0,0 +1,44 @@
++import { describe, expect, it } from "vitest";
++import { generateDataset } from "@/infrastructure/mock/generator";
++import { HQ } from "@/infrastructure/mock/reference-data";
++import {
++  attendanceModeFor, classifyAttendanceCheckIn, classifyAttendanceCheckOut,
++  distanceToAttendanceTarget, getAttendanceShift, getAttendanceTarget, tehranDateKey,
++} from "@/lib/attendance";
++
++describe("attendance policy", () => {
++  it("uses Iran-local dates even when UTC has crossed midnight", () => {
++    expect(tehranDateKey(new Date("2026-12-04T21:00:00.000Z"))).toBe("2026-12-05");
++  });
++
++  it("assigns the fixed-staff weekly schedule and a route-day schedule", () => {
++    const saturdayMorning = new Date("2026-12-05T04:10:00.000Z"); // 07:40 in Tehran
++    expect(getAttendanceShift(saturdayMorning, "fixed_staff")).toMatchObject({ start: "08:00", end: "17:00", workingDay: true });
++    expect(getAttendanceShift(saturdayMorning, "route_visitor")).toMatchObject({ start: "08:30", end: "17:00", workingDay: true });
++    expect(getAttendanceShift(new Date("2026-12-04T08:00:00.000Z"), "fixed_staff").workingDay).toBe(false); // Friday in Tehran
++  });
++
++  it("marks late arrivals after the grace period and early departures before shift end", () => {
++    const shift = getAttendanceShift(new Date("2026-12-05T04:10:00.000Z"), "fixed_staff");
++    expect(classifyAttendanceCheckIn(new Date("2026-12-05T04:45:00.000Z"), shift)).toEqual({ status: "present", lateMinutes: 15 });
++    expect(classifyAttendanceCheckIn(new Date("2026-12-05T04:46:00.000Z"), shift)).toEqual({ status: "late", lateMinutes: 16 });
++    expect(classifyAttendanceCheckOut(new Date("2026-12-05T12:30:00.000Z"), shift, "present")).toEqual({ status: "early_departure", earlyDepartureMinutes: 60 });
++  });
++
++  it("uses the depot for staff and the first/last geocoded route stop for visitors", () => {
++    const ds = generateDataset();
++    const staff = ds.users.find(user => user.role !== "visitor")!;
++    const visitor = ds.users.find(user => user.role === "visitor")!;
++    const date = tehranDateKey(new Date());
++    expect(attendanceModeFor(staff)).toBe("fixed_staff");
++    expect(getAttendanceTarget(ds, staff, "check_in", date)).toMatchObject({ lat: HQ.lat, lng: HQ.lng });
++    expect(attendanceModeFor(visitor)).toBe("route_visitor");
++    const first = getAttendanceTarget(ds, visitor, "check_in", date);
++    const last = getAttendanceTarget(ds, visitor, "check_out", date);
++    expect(first?.label).toContain("اولین ویزیت");
++    expect(last?.label).toContain("آخرین ویزیت");
++    expect(first).not.toBeNull();
++    expect(last).not.toBeNull();
++    expect(distanceToAttendanceTarget([first!.lng, first!.lat], first!)).toBe(0);
++  });
++});
+diff --git a/tests/order-workflow.test.ts b/tests/order-workflow.test.ts
+new file mode 100644
+index 0000000..da1ae87
+--- /dev/null
++++ b/tests/order-workflow.test.ts
+@@ -0,0 +1,31 @@
++import { describe, expect, it } from "vitest";
++import { appendOrderStatusHistory, canTransitionOrder } from "@/lib/order-workflow";
++import type { Order } from "@/lib/types";
++
++const baseOrder: Pick<Order, "status" | "createdAt" | "visitorId" | "statusHistory"> = {
++  status: "pending_approval", createdAt: "2026-12-01T08:00:00.000Z", visitorId: "user-vis-01", statusHistory: undefined,
++};
++
++describe("order lifecycle", () => {
++  it("allows the intended submit, approve, prepare and deliver sequence", () => {
++    expect(canTransitionOrder("draft", "pending_approval")).toBe(true);
++    expect(canTransitionOrder("pending_approval", "approved")).toBe(true);
++    expect(canTransitionOrder("approved", "processing")).toBe(true);
++    expect(canTransitionOrder("processing", "completed")).toBe(true);
++  });
++
++  it("does not allow skipping approval/fulfillment stages or reopening terminal orders", () => {
++    expect(canTransitionOrder("pending_approval", "processing")).toBe(false);
++    expect(canTransitionOrder("approved", "completed")).toBe(false);
++    expect(canTransitionOrder("completed", "cancelled")).toBe(false);
++    expect(canTransitionOrder("rejected", "approved")).toBe(false);
++    expect(canTransitionOrder("cancelled", "pending_approval")).toBe(false);
++  });
++
++  it("appends an actor and note while preserving an existing history", () => {
++    const first = appendOrderStatusHistory(baseOrder, "approved", { id: "user-gm-01", name: "مدیر عامل" }, "2026-12-01T09:00:00.000Z");
++    const next = appendOrderStatusHistory({ ...baseOrder, status: "approved", statusHistory: first }, "processing", { id: "user-ops-01", name: "مدیر عملیات" }, "2026-12-01T10:00:00.000Z", "آماده‌سازی شد");
++    expect(next.map(event => event.status)).toEqual(["pending_approval", "approved", "processing"]);
++    expect(next[2]).toMatchObject({ userId: "user-ops-01", userName: "مدیر عملیات", note: "آماده‌سازی شد" });
++  });
++});
+diff --git a/tests/permissions.test.ts b/tests/permissions.test.ts
+index 64ac677..48bceb8 100644
+--- a/tests/permissions.test.ts
++++ b/tests/permissions.test.ts
+@@ -10,9 +10,12 @@ describe("permission matrix", () => {
+     expect(can("sales_supervisor", "routes.manage")).toBe(false);
+     expect(can("sales_supervisor", "orders.approve")).toBe(true);
+   });
+-  it("operations manager manages operations but not orders approval", () => {
++  it("operations manager manages operations and products but not orders approval", () => {
+     expect(can("operations_manager", "routes.manage")).toBe(true);
+     expect(can("operations_manager", "attendance.manage")).toBe(true);
++    expect(can("operations_manager", "products.manage")).toBe(true);
++    expect(can("sales_supervisor", "products.manage")).toBe(false);
++    expect(can("visitor", "products.manage")).toBe(false);
+     expect(can("operations_manager", "orders.approve")).toBe(false);
+   });
+   it("null role has no permissions", () => {
+diff --git a/tests/products-api.test.ts b/tests/products-api.test.ts
+new file mode 100644
+index 0000000..194ad82
+--- /dev/null
++++ b/tests/products-api.test.ts
+@@ -0,0 +1,68 @@
++import { afterEach, describe, expect, it } from "vitest";
++import { NextRequest } from "next/server";
++import { POST as createProduct } from "@/app/api/v1/products/route";
++import { PATCH as updateProduct } from "@/app/api/v1/products/[id]/route";
++import { demoStore } from "@/infrastructure/mock/store";
++import { __clearDemoTokens, issueDemoToken } from "@/lib/server-auth";
++
++const createdIds: string[] = [];
++afterEach(() => {
++  if (createdIds.length) {
++    const ids = new Set(createdIds.splice(0));
++    demoStore.mutate(ds => { ds.products = ds.products.filter(product => !ids.has(product.id)); });
++  }
++  __clearDemoTokens();
++});
++
++function postRequest(token: string | null, body: unknown) {
++  return new NextRequest("http://localhost/api/v1/products", {
++    method: "POST",
++    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json" },
++    body: JSON.stringify(body),
++  });
++}
++
++describe("product management API", () => {
++  it("requires the catalog-management permission and creates a product for operations", async () => {
++    const body = { sku: "ARENA-TEST-PRODUCT", name: "کالای آزمایشی", category: "آزمایش", unit: "عدد", brand: "", price: 25_000, stock: 7, wholesalePrice: null, keyAccountPrice: null };
++    const unauthenticated = await createProduct(postRequest(null, body));
++    expect(unauthenticated.status).toBe(401);
++
++    const visitorToken = issueDemoToken("user-vis-01");
++    const forbidden = await createProduct(postRequest(visitorToken, body));
++    expect(forbidden.status).toBe(403);
++
++    const operationsToken = issueDemoToken("user-ops-01");
++    const created = await createProduct(postRequest(operationsToken, body));
++    expect(created.status).toBe(201);
++    const payload = await created.json() as { data: { id: string; sku: string; stock: number } };
++    createdIds.push(payload.data.id);
++    expect(payload.data).toMatchObject({ sku: "ARENA-TEST-PRODUCT", stock: 7 });
++  });
++
++  it("rejects duplicate SKU (case-insensitive) and patches product fields", async () => {
++    const token = issueDemoToken("user-gm-01");
++    const existing = demoStore.data.products[0];
++    const duplicate = await createProduct(postRequest(token, {
++      sku: existing.sku.toLowerCase(), name: "کالای تکراری", category: "آزمایش", unit: "عدد", price: 1, stock: 0,
++    }));
++    expect(duplicate.status).toBe(409);
++
++    const created = await createProduct(postRequest(token, {
++      sku: "ARENA-PATCH-TEST", name: "کالای قابل ویرایش", category: "آزمایش", unit: "عدد", price: 5_000, stock: 2, wholesalePrice: 4_500,
++    }));
++    const createdPayload = await created.json() as { data: { id: string } };
++    createdIds.push(createdPayload.data.id);
++
++    const patchRequest = new NextRequest(`http://localhost/api/v1/products/${createdPayload.data.id}`, {
++      method: "PATCH",
++      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
++      body: JSON.stringify({ stock: 8, wholesalePrice: null }),
++    });
++    const patched = await updateProduct(patchRequest, { params: Promise.resolve({ id: createdPayload.data.id }) });
++    expect(patched.status).toBe(200);
++    const patchedPayload = await patched.json() as { data: { stock: number; wholesalePrice?: number } };
++    expect(patchedPayload.data.stock).toBe(8);
++    expect(patchedPayload.data.wholesalePrice).toBeUndefined();
++  });
++});
+diff --git a/tests/products.test.ts b/tests/products.test.ts
+new file mode 100644
+index 0000000..6cfac04
+--- /dev/null
++++ b/tests/products.test.ts
+@@ -0,0 +1,32 @@
++import { describe, expect, it } from "vitest";
++import { createProductSchema, normalizeProductSku, updateProductSchema } from "@/lib/products";
++
++describe("product master validation", () => {
++  it("trims names and normalizes SKU while accepting integer Rial prices", () => {
++    const result = createProductSchema.parse({
++      sku: "  lamp-100 ", name: "  لامپ LED  ", category: " روشنایی ", unit: " عدد ",
++      price: 125_000, stock: 12, brand: " چراغستان ", wholesalePrice: 112_000, keyAccountPrice: null,
++    });
++    expect(result).toMatchObject({
++      sku: "LAMP-100", name: "لامپ LED", category: "روشنایی", unit: "عدد", brand: "چراغستان",
++      price: 125_000, stock: 12, wholesalePrice: 112_000, keyAccountPrice: null,
++    });
++  });
++
++  it("rejects blank identifiers, negative stock and fractional currency", () => {
++    const base = { sku: "X-1", name: "محصول", category: "دسته", unit: "عدد", price: 100, stock: 0 };
++    expect(createProductSchema.safeParse({ ...base, sku: " " }).success).toBe(false);
++    expect(createProductSchema.safeParse({ ...base, stock: -1 }).success).toBe(false);
++    expect(createProductSchema.safeParse({ ...base, price: 12.5 }).success).toBe(false);
++    expect(createProductSchema.safeParse({ ...base, wholesalePrice: Number.MAX_SAFE_INTEGER + 1 }).success).toBe(false);
++  });
++
++  it("allows clearing optional tier prices and rejects an empty patch", () => {
++    expect(updateProductSchema.parse({ wholesalePrice: null })).toEqual({ wholesalePrice: null });
++    expect(updateProductSchema.safeParse({}).success).toBe(false);
++  });
++
++  it("compares SKU values case-insensitively", () => {
++    expect(normalizeProductSku(" Lamp-100 ")).toBe(normalizeProductSku("lamp-100"));
++  });
++});
+diff --git a/tests/routing.test.ts b/tests/routing.test.ts
+index 343cbf2..4d0aad8 100644
+--- a/tests/routing.test.ts
++++ b/tests/routing.test.ts
+@@ -1,5 +1,5 @@
+-import { describe, it, expect } from "vitest";
+-import { DemoRoutingProvider } from "@/infrastructure/maps/routing";
++import { afterEach, describe, it, expect, vi } from "vitest";
++import { DemoRoutingProvider, OsrmRoutingProvider } from "@/infrastructure/maps/routing";
+ import { pointInPolygon, buildCurvedPath } from "@/infrastructure/maps/geo";
+ 
+ describe("route optimization adapter (demo)", () => {
+@@ -22,6 +22,45 @@ describe("route optimization adapter (demo)", () => {
+   });
+ });
+ 
++describe("free OSRM road routing", () => {
++  afterEach(() => vi.unstubAllGlobals());
++
++  it("optimizes stop order with road costs and returns actual road geometry", async () => {
++    const fetchMock = vi.fn()
++      .mockResolvedValueOnce(new Response(JSON.stringify({
++        code: "Ok",
++        distances: [[0, 100_000, 10_000, 20_000], [100_000, 0, 50_000, 10_000], [10_000, 5_000, 0, 10_000], [20_000, 10_000, 10_000, 0]],
++        durations: [[0, 900, 100, 200], [900, 0, 500, 100], [100, 50, 0, 100], [200, 100, 100, 0]],
++      }), { status: 200 }))
++      .mockResolvedValueOnce(new Response(JSON.stringify({
++        code: "Ok",
++        routes: [{
++          distance: 30_000, duration: 1_020,
++          geometry: { coordinates: [[51.7, 32.67], [51.71, 32.68]] },
++          legs: [{ distance: 1_200, duration: 300 }, { distance: 2_300, duration: 600 }, { distance: 26_500, duration: 120 }],
++        }],
++      }), { status: 200 }));
++    vi.stubGlobal("fetch", fetchMock);
++
++    const result = await new OsrmRoutingProvider("https://osrm.test").optimize({
++      start: [51.7, 32.67], end: [51.7, 32.67],
++      stops: [{ id: "a", point: [51.71, 32.68] }, { id: "b", point: [51.72, 32.69] }],
++      mode: "distance",
++    });
++
++    expect(result.orderedStopIds).toEqual(["b", "a"]);
++    expect(result.perLegKm).toEqual([1.2, 2.3]);
++    expect(result.perLegDurationMin).toEqual([5, 10]);
++    expect(result.totalDistanceKm).toBe(30);
++    expect(result.totalDurationMin).toBe(77);
++    expect(result.path).toEqual([[51.7, 32.67], [51.71, 32.68]]);
++    expect(result.simulated).toBe(false);
++    expect(fetchMock).toHaveBeenCalledTimes(2);
++    expect(String(fetchMock.mock.calls[0][0])).toContain("/table/v1/driving/");
++    expect(String(fetchMock.mock.calls[1][0])).toContain("/route/v1/driving/");
++  });
++});
++
+ describe("geo primitives", () => {
+   it("point-in-polygon works for a square", () => {
+     const square: [number, number][] = [[0, 0], [10, 0], [10, 10], [0, 10]];

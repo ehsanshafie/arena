@@ -39,7 +39,7 @@ LARAVEL_AUTH_STRATEGY=bearer
 - `users` (role: enum general_manager|sales_supervisor|operations_manager|visitor; supervisor_id self-FK؛ daily_target int)
 - `territories` (name, polygon json/`geometry` (MySQL spatial), color, priority tinyint, status)
 - `customers` (category, contact_person, phones json, address, lat/lng decimal(10,7), territory_id FK, assigned_visitor_id FK, tags json, status, outstanding_balance bigint, total_purchases bigint, last/next_visit_at)
-- `products` (sku unique, name, category, unit, price bigint, stock int)
+- `products` (sku unique, name, category, brand, unit, price bigint, nullable `wholesale_price`/`key_account_price` bigint, stock int); keep the SKU uniqueness check case-insensitive and store all currency in integer Rials.
 - `visits` (visitor_id, customer_id, planned_at, check_in/out_at, status, outcome, notes, lat/lng)
 - `orders` (code unique, customer_id, visitor_id, visit_id nullable, status enum, total bigint, is_draft)
 - `order_items` (order_id, product_id, qty, unit_price, line_total) ← `totalSpent` و موجودی از اینجا محاسبه/کاهش می‌یابد

@@ -96,6 +96,7 @@ const gateFor = (perm: Permission) => (req: NextRequest): GateResult => {
 };
 export const settingsManageGate = gateFor("settings.manage");
 export const visitorsManageGate = gateFor("visitors.manage");
+export const productsManageGate = gateFor("products.manage");
 export const territoriesManageGate = gateFor("territories.manage");
 export const routesManageGate = gateFor("routes.manage");
 export const tasksManageGate = gateFor("tasks.manage");

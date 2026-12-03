@@ -10,8 +10,9 @@ import {
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, CardHeader, Badge, Input, Select, Label, useToast, EmptyState, Spinner } from "@/components/ui";
 import { cn, formatToman, toFaDigits } from "@/lib/format";
-import { DemoRoutingProvider } from "@/infrastructure/maps/routing";
+import { DemoRoutingProvider, getRoutingProvider, type RoutePlanRequest, type RoutePlanResult } from "@/infrastructure/maps/routing";
 import { haversineM, type LngLat } from "@/infrastructure/maps/geo";
+import { tehranDateKey } from "@/lib/attendance";
 import { HQ } from "@/infrastructure/mock/reference-data";
 import type { Customer, User } from "@/lib/types";
 
@@ -20,17 +21,30 @@ const RoutePreviewMap = dynamic(() => import("@/components/map/RoutePreviewMap")
   loading: () => <div className="grid h-64 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-[11px] text-slate-400">در حال بارگذاری نقشه…</div>,
 });
 
+type RoutePlanView = RoutePlanResult & { fallbackReason?: string };
+
+async function planRoute(request: RoutePlanRequest): Promise<RoutePlanView> {
+  const provider = getRoutingProvider();
+  try {
+    return await provider.optimize(request);
+  } catch (error) {
+    if (provider.name === "demo") throw error;
+    const fallback = await new DemoRoutingProvider().optimize(request);
+    return { ...fallback, fallbackReason: error instanceof Error ? error.message : "سرویس OSRM در دسترس نیست" };
+  }
+}
+
 export default function NewRoutePage() {
   const router = useRouter();
   const toast = useToast();
   const [visitorId, setVisitorId] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => tehranDateKey(new Date()));
   const [name, setName] = useState("");
   const [q, setQ] = useState("");
   const [stopIds, setStopIds] = useState<string[]>([]);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [optimizing, setOptimizing] = useState(false);
-  const [plan, setPlan] = useState<{ totalDistanceKm: number; totalDurationMin: number; perLegKm: number[]; path: LngLat[] } | null>(null);
+  const [plan, setPlan] = useState<RoutePlanView | null>(null);
 
   const { data: customers = [] } = useQuery({ queryKey: ["customers-all"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
@@ -44,30 +58,37 @@ export default function NewRoutePage() {
 
   const stops = useMemo(() => stopIds.map(id => locatable.find(c => c.id === id)).filter(Boolean) as Customer[], [stopIds, locatable]);
 
-  // Live recomputation of demo geometry when stops change
+  // Recompute the preview from the free OSRM road network after the stop list settles.
   useEffect(() => {
     if (stops.length === 0) { setPlan(null); return; }
-    const provider = new DemoRoutingProvider();
-    provider.optimize({
-      start: [HQ.lng, HQ.lat], end: [HQ.lng, HQ.lat],
-      stops: stops.map(s => ({ id: s.id, point: [s.lng!, s.lat!] as LngLat })),
-      mode: "manual",
-    }).then(res => setPlan(res)).catch(() => setPlan(null));
+    let active = true;
+    const timer = window.setTimeout(() => {
+      const request: RoutePlanRequest = {
+        start: [HQ.lng, HQ.lat], end: [HQ.lng, HQ.lat],
+        stops: stops.map(stop => ({ id: stop.id, point: [stop.lng!, stop.lat!] as LngLat })),
+        mode: "manual",
+      };
+      planRoute(request).then(result => { if (active) setPlan(result); }).catch(() => { if (active) setPlan(null); });
+    }, 450);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [stops]);
 
   const optimize = async (mode: "distance" | "time") => {
     if (stops.length < 2) { toast("حداقل دو مقصد برای بهینه‌سازی لازم است", "error"); return; }
     setOptimizing(true);
     try {
-      const provider = new DemoRoutingProvider();
-      const res = await provider.optimize({
+      const result = await planRoute({
         start: [HQ.lng, HQ.lat], end: [HQ.lng, HQ.lat],
-        stops: stops.map(s => ({ id: s.id, point: [s.lng!, s.lat!] as LngLat })),
+        stops: stops.map(stop => ({ id: stop.id, point: [stop.lng!, stop.lat!] as LngLat })),
         mode,
       });
-      setStopIds(res.orderedStopIds);
-      setPlan(res);
-      toast("ترتیب مقاصد بهینه‌سازی شد (دمو — تقریبی)", "success");
+      setStopIds(result.orderedStopIds);
+      setPlan(result);
+      toast(result.fallbackReason
+        ? "سرویس رایگان OSRM در دسترس نبود؛ ترتیب تقریبی دمو نمایش داده شد"
+        : "مسیر جاده‌ای با سرویس رایگان OSRM بهینه شد", result.fallbackReason ? "info" : "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "بهینه‌سازی مسیر انجام نشد", "error");
     } finally {
       setOptimizing(false);
     }
@@ -88,6 +109,7 @@ export default function NewRoutePage() {
       name: name.trim() || `مسیر ${date} — ${visitors.find(v => v.id === visitorId)?.name ?? ""}`,
       visitorId, date, stopCustomerIds: stopIds,
       distanceKm: plan?.totalDistanceKm ?? 0, durationMin: plan?.totalDurationMin ?? 0,
+      simulated: plan?.simulated ?? true,
     }),
     onSuccess: () => { toast("مسیر ذخیره و تخصیص داده شد (DEMO)", "success"); router.push("/routes"); },
     onError: (e) => toast(e instanceof Error ? e.message : "خطا در ذخیره مسیر", "error"),
@@ -97,8 +119,7 @@ export default function NewRoutePage() {
   const startMinutes = 8 * 60 + 30;
   const legMinutes = useMemo(() => {
     if (!plan) return [];
-    const speedKmh = 32;
-    return plan.perLegKm.map((km, i) => Math.round((km / speedKmh) * 60) + (i === 0 ? 0 : 30));
+    return plan.perLegKm.map((km, i) => (plan.perLegDurationMin?.[i] ?? Math.round((km / 32) * 60)) + (i === 0 ? 0 : 30));
   }, [plan]);
 
   return (
@@ -108,7 +129,9 @@ export default function NewRoutePage() {
           <button onClick={() => router.push("/routes")} className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-brand-700"><ArrowRight size={14} />مسیرها</button>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><RouteIcon size={20} className="text-brand-700" />ساخت و بهینه‌سازی مسیر</h1>
         </div>
-        <span className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[9px] font-bold text-amber-800">مسیریابی DEMO — بر اساس فاصله زمینی تقریبی، نه ترافیک واقعی</span>
+        <span className={cn("rounded-lg border px-2 py-1 text-[9px] font-bold", plan && !plan.simulated ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800")}>
+          {plan?.simulated ? "مسیر تقریبی دمو — سرویس جاده‌ای در دسترس نیست" : "OSRM رایگان — شبکهٔ جاده‌ای، بدون ترافیک زنده"}
+        </span>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-5">
@@ -196,6 +219,7 @@ export default function NewRoutePage() {
           <Card className="p-3">
             <RoutePreviewMap stops={stops.map(c => ({ id: c.id, name: c.name, lat: c.lat!, lng: c.lng! }))} path={plan?.path} />
           </Card>
+          {plan?.fallbackReason && <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[9px] leading-5 text-amber-800">سرویس رایگان OSRM پاسخ نداد؛ برای جلوگیری از نمایش نتیجهٔ ساختگی، مسیر تقریبی دمو مشخص شده است. خطا: {plan.fallbackReason}</div>}
 
           <Card className="p-4">
             <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold text-slate-700"><Milestone size={14} />خلاصه مسیر</h3>
@@ -220,8 +244,8 @@ export default function NewRoutePage() {
                 </div>
               </div>
             )}
-            <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50/60 p-2 text-[8.5px] leading-4 text-slate-400">
-              نقطه شروع و پایان: {HQ.name}. مسیریابی این نسخه شبیه‌سازی‌شده است؛ اتصال به OSRM خود-میزبان یا سرویس مسیریابی سازمان از طریق متغیر محیطی OSRM_BASE_URL قابل فعال‌سازی است.
+            <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50/60 p-2 text-[8.5px] leading-4 text-slate-500">
+              نقطه شروع و پایان: {HQ.name}. مسیرها با سرویس عمومی و رایگان OSRM و شبکهٔ جاده‌ای OpenStreetMap محاسبه می‌شوند؛ کلید API لازم نیست. سرویس عمومی تضمین دسترس‌پذیری ندارد و اطلاعات ترافیک زنده ارائه نمی‌کند.
             </div>
             <Button className="mt-3 w-full" disabled={!visitorId || !stops.length || save.isPending} onClick={() => save.mutate()}>
               <Save size={15} />ذخیره و تخصیص مسیر

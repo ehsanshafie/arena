@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon,
+  LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon, Package,
   Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift,
 } from "lucide-react";
 import { cn } from "@/lib/format";
@@ -20,6 +20,7 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; pe
   { href: "/customers", label: "مشتریان (CRM)", icon: Building2, perm: "customers.view", section: "operations" },
   { href: "/visits", label: "ویزیت‌ها و فعالیت‌ها", icon: ClipboardCheck, perm: "visits.view", section: "operations" },
   { href: "/orders", label: "سفارشات", icon: ShoppingCart, perm: "orders.view", section: "operations", badgeKey: "orders" },
+  { href: "/products", label: "کالاها و موجودی", icon: Package, perm: "products.manage", section: "operations" },
   { href: "/routes", label: "برنامه‌ریزی مسیر", icon: RouteIcon, perm: "routes.view", section: "operations" },
   { href: "/territories", label: "قلمروهای فروش", icon: Shapes, perm: "territories.view", section: "operations" },
   { href: "/attendance", label: "حضور و غیاب", icon: CalendarCheck2, perm: "attendance.view", section: "operations" },
