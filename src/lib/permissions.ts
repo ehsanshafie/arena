@@ -28,7 +28,7 @@ export const PERMISSION_MATRIX: Record<Role, Permission[]> = {
     "visits.view","orders.view","orders.fulfill","products.manage","routes.view","routes.manage","territories.view","territories.manage",
     "attendance.view","attendance.manage","tasks.view","tasks.manage","reports.view","notifications.view","settings.view",
   ],
-  visitor: ["dashboard.view","customers.view","visits.view","orders.view","orders.create","attendance.view","tasks.view","notifications.view"],
+  visitor: ["dashboard.view","map.view","customers.view","visits.view","orders.view","orders.create","attendance.view","tasks.view","notifications.view"],
 };
 
 export const can = (role: Role | null | undefined, perm: Permission): boolean =>

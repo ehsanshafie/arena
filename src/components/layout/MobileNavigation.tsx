@@ -12,6 +12,7 @@ const VISITOR_ITEMS = [
   { href: "/visit-planner", label: "برنامهٔ ویزیت", icon: ClipboardCheck, permission: "visits.view" as const },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, permission: "orders.view" as const },
   { href: "/my-route", label: "مسیر من", icon: Map, permission: "dashboard.view" as const },
+  { href: "/map", label: "نقشه", icon: Map, permission: "map.view" as const },
 ];
 const MANAGER_ITEMS = [
   { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard, permission: "dashboard.view" as const },

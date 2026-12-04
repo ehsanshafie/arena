@@ -2,7 +2,7 @@
 // Historical GPS playback: review a visitor's day on the map with play/pause/seek,
 // stop detection and a transparent location-quality score. DEMO-labelled simulation.
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import * as maplibregl from "maplibre-gl";
+import * as maplibregl from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {

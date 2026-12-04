@@ -1,7 +1,7 @@
 "use client";
 // Small preview map for the route builder: HQ + stops + demo polyline.
 import { useEffect, useRef } from "react";
-import * as maplibregl from "maplibre-gl";
+import * as maplibregl from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { HQ } from "@/infrastructure/mock/reference-data";
 import { buildCurvedPath, type LngLat } from "@/infrastructure/maps/geo";

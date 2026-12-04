@@ -2,10 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Search, Bell, LogOut, UserRound, Settings, ChevronDown, CalendarDays, Radio, Menu } from "lucide-react";
+import { Search, Bell, LogOut, UserRound, Settings, ChevronDown, CalendarDays, Map, Menu } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth, useSidebar } from "@/lib/store/auth";
-import { useSimulation } from "@/lib/store/simulation";
 import { cn, formatJalali, timeAgoFa, toFaDigits } from "@/lib/format";
 import { api, setDemoAuthUserId } from "@/infrastructure/api/client";
 import { Avatar, Badge } from "@/components/ui";
@@ -13,7 +12,7 @@ import { SyncChip } from "./SyncChip";
 import type { AppNotification } from "@/lib/types";
 
 const CRUMBS: Record<string, string> = {
-  dashboard: "داشبورد مدیریتی", "my-route": "مسیر امروز من", map: "نقشه عملیات زنده", visitors: "ویزیتورها", customers: "مشتریان",
+  dashboard: "داشبورد مدیریتی", "my-route": "مسیر امروز من", map: "نقشه ۳۶۰ درجه", visitors: "ویزیتورها", customers: "مشتریان",
   visits: "ویزیت‌ها و فعالیت‌ها", "visit-planner": "تقویم و برنامهٔ ویزیت", orders: "سفارشات", routes: "برنامه‌ریزی مسیر", territories: "قلمروهای فروش",
   attendance: "حضور و غیاب", tasks: "وظایف و پیگیری‌ها", reports: "گزارش‌ها و تحلیل", notifications: "مرکز اعلان‌ها", settings: "تنظیمات", products: "کالاها و موجودی",
 };
@@ -21,7 +20,6 @@ const CRUMBS: Record<string, string> = {
 export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void; onOpenMenu: () => void }) {
   const { user, logout } = useAuth();
   const { collapsed } = useSidebar();
-  const simStatus = useSimulation(s => s.status);
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -76,12 +74,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
         {formatJalali(today, true)}
       </div>
 
-      {/* Live indicator */}
-      {user.role !== "visitor" && <Link href="/map" title="وضعیت شبیه‌ساز زنده"
-        className="hidden items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-extrabold text-rose-600 transition-colors hover:bg-rose-100 sm:flex">
-        <Radio size={13} className={simStatus === "running" ? "animate-pulse" : ""} />
-        {simStatus === "running" ? "شبیه‌سازی زنده فعال" : simStatus === "paused" ? "شبیه‌سازی متوقف" : "شبیه‌ساز آماده"}
-      </Link>}
+      <Link href="/map" title="نقشه ۳۶۰ درجه" className="hidden items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-extrabold text-emerald-800 hover:bg-emerald-100 sm:flex"><Map size={13} />نقشه ۳۶۰ درجه</Link>
 
       <SyncChip />
 

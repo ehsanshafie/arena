@@ -4,7 +4,7 @@ import nextTypescript from 'eslint-config-next/typescript';
 export default [
   ...nextVitals,
   ...nextTypescript,
-  { ignores: ['.next/**', 'node_modules/**', 'out/**', 'data/**', 'next-env.d.ts', 'cheraghestan-panel-src.zip'] },
+  { ignores: ['.next/**', 'node_modules/**', 'out/**', 'data/**', 'public/maplibre/**', 'next-env.d.ts', 'cheraghestan-panel-src.zip'] },
   {
     rules: {
       // Existing code predates the React Compiler rules; keep these visible while migrating.

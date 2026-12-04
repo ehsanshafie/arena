@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import * as maplibregl from "maplibre-gl";
+import * as maplibregl from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { toFaDigits } from "@/lib/format";
 

@@ -2,8 +2,8 @@
 // Live Operations Map — MapLibre GL + OSM tiles + GeoJSON sources.
 // Visitor markers move from the centralized simulation store; nothing else creates timers.
 import { useEffect, useMemo, useRef, useState } from "react";
-import * as maplibregl from "maplibre-gl";
-import type { Map as MlMap, Marker } from "maplibre-gl";
+import * as maplibregl from "@/lib/maplibre-client";
+import type { Map as MlMap, Marker } from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";

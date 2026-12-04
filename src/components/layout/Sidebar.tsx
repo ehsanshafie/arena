@@ -15,7 +15,7 @@ import { api } from "@/infrastructure/api/client";
 const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; perm: Permission; section: string; visitorOnly?: boolean; live?: boolean; badgeKey?: "orders" }> = [
   { href: "/dashboard", label: "داشبورد مدیریتی", icon: LayoutDashboard, perm: "dashboard.view", section: "overview" },
   { href: "/my-route", label: "مسیر امروز من", icon: RouteIcon, perm: "dashboard.view", section: "overview", visitorOnly: true },
-  { href: "/map", label: "نقشه عملیات زنده", icon: Map, perm: "map.view", section: "overview", live: true },
+  { href: "/map", label: "نقشه ۳۶۰ درجه", icon: Map, perm: "map.view", section: "overview" },
   { href: "/visitors", label: "ویزیتورها", icon: Users, perm: "visitors.view", section: "operations" },
   { href: "/customers", label: "مشتریان (CRM)", icon: Building2, perm: "customers.view", section: "operations" },
   { href: "/visit-planner", label: "تقویم و برنامهٔ ویزیت", icon: CalendarCheck2, perm: "visits.view", section: "operations" },
