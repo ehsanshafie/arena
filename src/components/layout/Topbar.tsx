@@ -103,7 +103,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
             </div>
             <div className="max-h-96 overflow-y-auto">
               {(notifData?.items ?? []).map(n => (
-                <Link key={n.id} href="/notifications" onClick={() => setNotifOpen(false)}
+                <Link key={n.id} href={n.relatedHref ?? "/notifications"} onClick={() => setNotifOpen(false)}
                   className={`flex items-start gap-2 border-b border-slate-50 px-4 py-2.5 text-right transition-colors hover:bg-slate-50 ${n.read ? "opacity-60" : ""}`}>
                   <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${n.priority === "high" ? "bg-rose-500" : n.priority === "medium" ? "bg-amber-400" : "bg-sky-400"}`} />
                   <span className="min-w-0">

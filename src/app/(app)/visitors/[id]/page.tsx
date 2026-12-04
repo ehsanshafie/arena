@@ -2,6 +2,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, Phone, Mail, Target, Users, Route as RouteIcon, ClipboardCheck, ShoppingCart,
@@ -93,7 +94,7 @@ export default function VisitorProfilePage() {
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-2 text-center">
-              <div className="text-[9px] text-slate-400">میانگین فروش هر سفارش</div>
+              <div className="text-[9px] text-slate-400">میانگین سفارش تأییدشده</div>
               <div className="text-base font-extrabold text-slate-800 font-num">{formatToman(v.stats.avgOrderValue, true)}</div>
             </div>
             {editingTarget ? (
@@ -111,6 +112,7 @@ export default function VisitorProfilePage() {
         </div>
       </Card>
 
+      <RelatedDocuments kind="visitor" id={id} />
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       {/* ── Tabs ── */}
@@ -162,7 +164,7 @@ export default function VisitorProfilePage() {
             {routes.map(r => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div>
-                  <div className="text-[12px] font-bold text-slate-700">{r.name}</div>
+                  <div className="text-[12px] font-bold text-slate-700"><Link href={`/routes/${r.id}`} className="text-brand-700 hover:underline">{r.name}</Link></div>
                   <div className="text-[10px] text-slate-400 font-num">{formatJalali(r.date)} · {toFaDigits(r.stops.length)} مقصد · {toFaDigits(r.distanceKm)} km · ~{toFaDigits(r.durationMin)} دقیقه</div>
                 </div>
                 <div className="flex items-center gap-2"><Badge tone="slate">{r.status === "completed" ? "تکمیل‌شده" : r.status === "in_progress" ? "در جریان" : "تخصیص‌یافته"}</Badge>{r.simulated && <DemoBadge />}</div>
@@ -180,7 +182,7 @@ export default function VisitorProfilePage() {
             <thead><tr className="border-b border-slate-100 text-[10px] text-slate-400"><th className="px-3 py-2">تاریخ</th><th className="px-3 py-2">هدف</th><th className="px-3 py-2">وضعیت</th><th className="px-3 py-2">نتیجه</th></tr></thead>
             <tbody>{visits.slice(0, 30).map(x => (
               <tr key={x.id} className="border-b border-slate-50 hover:bg-slate-50">
-                <td className="px-3 py-2 font-num text-slate-500">{formatJalali(x.plannedAt, true)}</td>
+                <td className="px-3 py-2 font-num text-slate-500"><Link href={`/visits/${x.id}`} className="font-bold text-brand-700 hover:underline">{formatJalali(x.plannedAt, true)}</Link></td>
                 <td className="px-3 py-2 text-slate-600">{x.purpose}</td>
                 <td className="px-3 py-2"><Badge tone={x.status === "completed" ? "green" : x.status === "missed" ? "rose" : "amber"}>{VISIT_STATUS_LABELS[x.status]}</Badge></td>
                 <td className="px-3 py-2 text-slate-500">{x.result ?? "—"}</td>
@@ -246,7 +248,7 @@ export default function VisitorProfilePage() {
             <CardHeader title="شاخص‌های عملکرد" icon={BarChart3} />
             <div className="space-y-3 p-4">
               {[
-                { label: "نرخ تبدیل ویزیت به سفارش", pct: v.stats.conversionRate },
+                { label: "ویزیت تکمیل‌شده با سفارش تأییدشده", pct: v.stats.conversionRate },
                 { label: "نسبت ویزیت موفق", pct: v.stats.totalVisits ? Math.round((v.stats.completedVisits / v.stats.totalVisits) * 100) : 0 },
                 { label: "نسبت عدم مراجعه", pct: v.stats.totalVisits ? Math.round((v.stats.missedVisits / v.stats.totalVisits) * 100) : 0 },
               ].map(x => (
@@ -258,7 +260,7 @@ export default function VisitorProfilePage() {
             </div>
           </Card>
           <Card>
-            <CardHeader title="جمع‌بندی مالی" icon={Wallet} />
+            <CardHeader title="جمع‌بندی مالی" subtitle="فروش و میانگین فقط سفارش‌های تأییدشده، در آماده‌سازی یا تحویل‌شده؛ تعداد شامل همهٔ وضعیت‌ها" icon={Wallet} />
             <div className="grid grid-cols-2 gap-3 p-4">
               <div className="rounded-xl bg-emerald-50 p-4 text-center"><div className="text-[10px] text-emerald-700">مجموع فروش</div><div className="mt-1 text-base font-extrabold text-emerald-800 font-num">{formatToman(v.stats.totalSales, true)}</div></div>
               <div className="rounded-xl bg-sky-50 p-4 text-center"><div className="text-[10px] text-sky-700">میانگین سفارش</div><div className="mt-1 text-base font-extrabold text-sky-800 font-num">{formatToman(v.stats.avgOrderValue, true)}</div></div>
@@ -275,7 +277,7 @@ export default function VisitorProfilePage() {
           <div className="divide-y divide-slate-50">
             {tasks.map(t => (
               <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <div className="min-w-0"><p className="truncate text-[11px] font-semibold text-slate-700">{t.title}</p><p className="text-[9px] text-slate-400 font-num">سررسید: {formatJalali(t.dueDate)}</p></div>
+                <div className="min-w-0"><Link href={`/tasks/${t.id}`} className="text-[11px] font-semibold text-brand-700 hover:underline">{t.title}</Link><p className="text-[9px] text-slate-400 font-num">سررسید: {formatJalali(t.dueDate)}</p></div>
                 <Badge tone={t.status === "done" ? "green" : t.status === "overdue" ? "rose" : "amber"}>{TASK_STATUS_LABELS[t.status]}</Badge>
               </div>
             ))}

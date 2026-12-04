@@ -4,12 +4,8 @@ import type {
   Attendance, AttendanceMode, AttendanceShift, AttendanceTarget, DemoDataset, User,
 } from "@/lib/types";
 
-const configuredTimezone = process.env.NEXT_PUBLIC_ATTENDANCE_TIMEZONE;
-export const ATTENDANCE_TIMEZONE = (() => {
-  if (!configuredTimezone) return "Asia/Tehran";
-  try { new Intl.DateTimeFormat("en-US", { timeZone: configuredTimezone }); return configuredTimezone; }
-  catch { return "Asia/Tehran"; }
-})();
+export { ATTENDANCE_TIMEZONE } from "@/lib/timezone";
+import { ATTENDANCE_TIMEZONE } from "@/lib/timezone";
 export const ATTENDANCE_GEOFENCE_RADIUS_M = positiveInteger(process.env.NEXT_PUBLIC_ATTENDANCE_GEOFENCE_RADIUS_M, 150);
 export const ATTENDANCE_MAX_GPS_ACCURACY_M = positiveInteger(process.env.NEXT_PUBLIC_ATTENDANCE_MAX_GPS_ACCURACY_M, 150);
 export const ATTENDANCE_GRACE_MINUTES = nonNegativeInteger(process.env.NEXT_PUBLIC_ATTENDANCE_GRACE_MINUTES, 15);

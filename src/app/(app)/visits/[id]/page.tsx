@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { businessTimeToIso } from "@/lib/visit-planning";
+import { tehranDateKey } from "@/lib/attendance";
+import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CalendarClock, CheckCircle2, ClipboardCheck, MapPin, Phone, PlayCircle, ShoppingCart, UserRound } from "lucide-react";
@@ -45,6 +48,7 @@ export default function VisitDetailPage() {
   const canStart = visit.status === "planned" || visit.status === "assigned";
   const inProgress = visit.status === "in_progress";
   const completed = visit.status === "completed";
+  const followUpDueAt = dueDate ? businessTimeToIso(dueDate, "12:00") : null;
   const orderLink = `/orders/new?customer=${encodeURIComponent(visit.customerId)}&visit=${encodeURIComponent(visit.id)}&visitor=${encodeURIComponent(visit.visitorId)}`;
   return <div className="mx-auto max-w-5xl space-y-4 pb-4">
     <div className="flex items-center justify-between"><Link href="/dashboard" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-slate-600 hover:text-brand-700"><ArrowRight size={16} />برنامهٔ روز</Link><DemoBadge /></div>
@@ -75,7 +79,7 @@ export default function VisitDetailPage() {
             <label className="block text-xs font-bold text-slate-700">یادداشت <span className="font-normal text-slate-400">(اختیاری)</span><Textarea className="mt-1" maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} placeholder="نیاز مشتری یا توافق انجام‌شده…" /></label>
             <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={followUp} onChange={e => setFollowUp(e.target.checked)} className="h-4 w-4 accent-emerald-700" />این مشتری نیاز به پیگیری دارد</label>
             {followUp && <label className="block text-xs font-bold text-slate-700">تاریخ پیگیری *<Input type="date" className="mt-1" dir="ltr" value={dueDate} onChange={e => setDueDate(e.target.value)} /><span className="mt-1 block font-normal leading-5 text-slate-500">با پایان ویزیت، یک وظیفهٔ پیگیری برای شما ساخته می‌شود.</span></label>}
-            <Button className="w-full sm:w-auto" disabled={!result || (followUp && !dueDate) || update.isPending} onClick={() => update.mutate({ status: "completed", result, notes: notes.trim(), followUpRequired: followUp, ...(followUp && dueDate ? { followUpDueAt: new Date(`${dueDate}T12:00:00`).toISOString() } : {}) })}><CheckCircle2 size={16} />ثبت نتیجه و پایان ویزیت</Button>
+            <Button className="w-full sm:w-auto" disabled={!result || (followUp && !followUpDueAt) || update.isPending} onClick={() => update.mutate({ status: "completed", result, notes: notes.trim(), followUpRequired: followUp, ...(followUp && followUpDueAt ? { followUpDueAt } : {}) })}><CheckCircle2 size={16} />ثبت نتیجه و پایان ویزیت</Button>
           </div>}
           {completed && <div className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-900"><p><b>نتیجه:</b> {visit.result || "ثبت نشده"}</p>{visit.notes && <p className="mt-1"><b>یادداشت:</b> {visit.notes}</p>}{visit.followUpRequired && <p className="mt-1">این مراجعه نیاز به پیگیری دارد. <Link className="font-bold underline" href="/tasks">مشاهدهٔ وظایف</Link></p>}<Link href="/my-route" className="mt-3 inline-flex min-h-11 items-center font-bold text-brand-800 underline">بازگشت به مسیر امروز</Link></div>}
           {!inProgress && !completed && <p className="mt-3 text-xs text-slate-400">پس از شروع ویزیت، فرم ثبت نتیجه فعال می‌شود.</p>}
@@ -86,6 +90,8 @@ export default function VisitDetailPage() {
         <Card className="p-4"><h2 className="text-sm font-extrabold text-slate-800">گزارش تکمیلی</h2><p className="mt-2 text-xs leading-6 text-slate-500">در صورت نیاز، فرم جزئیات ویزیت را جداگانه تکمیل کنید.</p><Button variant="secondary" className="mt-3 w-full" disabled={!inProgress && !completed} onClick={() => setFormOpen(true)}>باز کردن فرم گزارش</Button></Card>
       </div>
     </div>
+    <Link href={`/visit-planner?date=${tehranDateKey(new Date(visit.plannedAt))}`} className="inline-flex min-h-11 items-center text-xs font-bold text-brand-700 underline">مشاهدهٔ این روز در تقویم جامع</Link>
+    <RelatedDocuments kind="visit" id={id} />
     <Modal open={missedOpen} onClose={() => setMissedOpen(false)} title="ثبت عدم مراجعه" footer={<><Button variant="secondary" onClick={() => setMissedOpen(false)}>انصراف</Button><Button variant="danger" disabled={update.isPending} onClick={() => update.mutate({ status: "missed" })}>ثبت عدم مراجعه</Button></>}><p className="text-sm leading-6 text-slate-600">این ویزیت به‌عنوان مراجعه‌نشده ثبت شود؟ اگر مراجعه انجام شده، از گزینهٔ شروع ویزیت استفاده کنید.</p></Modal>
     <VisitFormFillModal onClose={() => setFormOpen(false)} visit={formOpen ? { id: visit.id, customerId: visit.customerId, customerName: customer?.name } : null} />
   </div>;

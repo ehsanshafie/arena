@@ -16,9 +16,10 @@ export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ 
     const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
     if (!visitor || !canPlanCustomer(visitor, c)) return notFound("مشتری");
   }
-  const visits = ds.visits.filter(v => v.customerId === id).sort((a, b) => b.plannedAt.localeCompare(a.plannedAt));
-  const orders = ds.orders.filter(o => o.customerId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const tasks = ds.tasks.filter(t => t.customerId === id);
+  const ownRecord = (visitorId: string) => auth.session.role !== "visitor" || visitorId === auth.session.userId;
+  const visits = ds.visits.filter(v => v.customerId === id && ownRecord(v.visitorId)).sort((a, b) => b.plannedAt.localeCompare(a.plannedAt));
+  const orders = ds.orders.filter(o => o.customerId === id && ownRecord(o.visitorId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const tasks = ds.tasks.filter(t => t.customerId === id && ownRecord(t.visitorId));
   return ok({
     ...c,
     assignedVisitor: ds.users.find(u => u.id === c.assignedVisitorId) ?? null,

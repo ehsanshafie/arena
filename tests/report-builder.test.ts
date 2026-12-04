@@ -60,6 +60,13 @@ describe("report builder", () => {
     const count = buildCustomReport(withVisits, { metric: "visits", dimension: "visitor", days: 30 }, NOW);
     expect(count[0].value).toBe(2);
   });
+  it("counts every order but sales exclude unconfirmed and future orders", () => {
+    const base=ds({}); const draft={...base.orders[0],id:"draft",status:"draft" as const,total:99999};
+    const future={...base.orders[0],id:"future",createdAt:new Date(NOW.getTime()+86400000).toISOString(),total:88888};
+    const data=ds({orders:[...base.orders,draft,future]});
+    expect(buildCustomReport(data,{metric:"sales",dimension:"visitor",days:30},NOW)[0].value).toBe(4800);
+    expect(buildCustomReport(data,{metric:"orders",dimension:"visitor",days:30},NOW)[0].value).toBe(3);
+  });
   it("paymentMethod and priceTier groupings work", () => {
     const byMethod = buildCustomReport(ds({}), { metric: "orders", dimension: "paymentMethod", days: 30 }, NOW);
     expect(byMethod.find(r => r.key === "cash")!.value).toBe(1);

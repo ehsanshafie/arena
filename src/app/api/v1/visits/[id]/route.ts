@@ -85,7 +85,7 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
         c.nextVisitAt = ds.visits.filter(other => other.id !== v.id && other.customerId === v.customerId && ["planned", "assigned"].includes(other.status) && other.plannedAt >= v.completedAt!).map(other => other.plannedAt).sort()[0] ?? null;
       }
       if (d.followUpRequired && d.followUpDueAt) {
-        ds.tasks.push({ id: `task-${crypto.randomUUID()}`, title: `پیگیری ${c?.name ?? "مشتری"}`, description: d.notes ?? "پیگیری پس از ویزیت", visitorId: v.visitorId, customerId: v.customerId, priority: "medium", dueDate: d.followUpDueAt, status: "open", createdAt: v.completedAt, completedAt: null });
+        ds.tasks.push({ id: `task-${crypto.randomUUID()}`, title: `پیگیری ${c?.name ?? "مشتری"}`, description: d.notes ?? "پیگیری پس از ویزیت", visitorId: v.visitorId, customerId: v.customerId, visitId: v.id, priority: "medium", dueDate: d.followUpDueAt, status: "open", createdAt: v.completedAt, completedAt: null });
       }
       ds.activities.unshift({ id: `act-${Date.now().toString(36)}`, type: "visit.completed", message: "ویزیت با موفقیت تکمیل شد", visitorId: v.visitorId, customerId: v.customerId, createdAt: v.completedAt, demo: true });
     }

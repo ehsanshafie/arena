@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -131,7 +132,7 @@ export default function AttendancePage() {
   const columns: ColumnDef<AttendanceRecord>[] = useMemo(() => [
     { accessorKey: "userName", header: ({ column }) => <SortableHeader label="پرسنل / ویزیتور" column={column} />, cell: ({ row }) => <span className="text-[11px] font-bold text-slate-700">{row.original.userName || names.get(row.original.userId) || "—"}</span> },
     { accessorKey: "mode", header: "روش ثبت", cell: ({ row }) => <Badge tone={row.original.mode === "route_visitor" ? "sky" : "violet"}>{row.original.mode === "route_visitor" ? "مسیر ویزیت" : "محل ثابت"}</Badge> },
-    { accessorKey: "date", header: ({ column }) => <SortableHeader label="تاریخ" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{formatJalali(row.original.date)}</span> },
+    { accessorKey: "date", header: ({ column }) => <SortableHeader label="تاریخ" column={column} />, cell: ({ row }) => <Link href={`/visit-planner?date=${encodeURIComponent(row.original.date)}`} className="font-num text-[11px] font-bold text-brand-700 hover:underline">{formatJalali(row.original.date)}</Link> },
     { id: "in", header: "ورود", cell: ({ row }) => <span className="font-num text-[11px] text-emerald-700">{formatTime(row.original.checkIn)}</span> },
     { id: "out", header: "خروج", cell: ({ row }) => <span className="font-num text-[11px] text-rose-600">{formatTime(row.original.checkOut)}</span> },
     { id: "hours", header: "ساعات کاری", cell: ({ row }) => { const h = hoursOf(row.original); return <span className="font-num text-[11px] text-slate-700">{h != null ? `${toFaDigits(h.toFixed(1))} ساعت` : "در حال کار"}</span>; } },

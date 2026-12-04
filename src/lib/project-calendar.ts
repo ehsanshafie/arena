@@ -1,4 +1,5 @@
 import { ATTENDANCE_TIMEZONE, attendanceRecordUserId, tehranDateKey } from "@/lib/attendance";
+import { notificationTarget } from "@/lib/document-links";
 import { notificationBelongsToVisitor } from "@/lib/notification-scope";
 import { can } from "@/lib/permissions";
 import { canPlanCustomer, isDateKey } from "@/lib/visit-planning";
@@ -43,13 +44,13 @@ export function buildProjectCalendar(ds: DemoDataset, session: ServerSession, fr
     if (o.approvedAt && !(o.statusHistory ?? []).some(h => h.status === "approved")) emit({ ...common, id: `order-approved-${o.id}`, at: o.approvedAt, title: `تأیید سفارش ${o.code} · ${customerName(o.customerId)}`, detail: "زمان ثبت‌شدهٔ تأیید سفارش" });
   }
   for (const t of ds.tasks) if (owner(t.visitorId) && customerAllowed(t.customerId)) {
-    const common = { kind: "task" as const, actorId: t.visitorId, href: "/tasks" };
+    const common = { kind: "task" as const, actorId: t.visitorId, href: `/tasks/${t.id}` };
     emit({ ...common, id: `task-created-${t.id}`, at: t.createdAt, title: `ایجاد وظیفه · ${t.title}`, detail: "زمان ثبت وظیفه" });
     emit({ ...common, id: `task-due-${t.id}`, at: t.dueDate, title: `سررسید · ${t.title}`, detail: `وضعیت فعلی: ${TASK_STATUS_LABELS[t.status]}` });
     if (t.completedAt) emit({ ...common, id: `task-done-${t.id}`, at: t.completedAt, title: `انجام وظیفه · ${t.title}`, detail: "زمان ثبت‌شدهٔ تکمیل" });
   }
   for (const r of ds.routes) if (owner(r.visitorId)) {
-    const common = { kind: "route" as const, actorId: r.visitorId, href: session.role === "visitor" ? "/my-route" : "/routes" };
+    const common = { kind: "route" as const, actorId: r.visitorId, href: `/routes/${r.id}` };
     emit({ ...common, id: `route-${r.id}`, date: r.date.slice(0, 10), title: `مسیر روز · ${r.name}`, detail: `${ROUTE_STATUS_LABELS[r.status]} · ${r.stops.filter(stop => customerAllowed(stop.customerId)).length} مقصد قابل مشاهده` });
     emit({ ...common, id: `route-created-${r.id}`, at: r.createdAt, title: `ثبت مسیر · ${r.name}`, detail: "زمان ایجاد مسیر" });
   }
@@ -78,7 +79,7 @@ export function buildProjectCalendar(ds: DemoDataset, session: ServerSession, fr
     if (n.entityType === "order") relatedCustomer = ds.orders.find(o => o.id === n.entityId)?.customerId;
     if (n.entityType === "task") relatedCustomer = ds.tasks.find(t => t.id === n.entityId)?.customerId ?? undefined;
     if (!customerAllowed(relatedCustomer)) continue;
-    emit({ id: `notification-${n.id}`, kind: "notification", at: n.createdAt, title: n.title, detail: n.body, actorId: match?.id ?? null, href: "/notifications" });
+    emit({ id: `notification-${n.id}`, kind: "notification", at: n.createdAt, title: n.title, detail: n.body, actorId: match?.id ?? null, href: notificationTarget(ds, session, n) ?? "/notifications" });
   }
   if (!personId && can(session.role, "settings.view")) for (const p of ds.promotions) {
     if (p.startsAt) emit({ id: `promotion-start-${p.id}`, kind: "promotion", at: p.startsAt, title: `آغاز کمپین · ${p.name}`, detail: p.active ? "فعال" : "غیرفعال", actorId: null, href: "/promotions" });

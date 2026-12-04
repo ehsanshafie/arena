@@ -4,6 +4,7 @@ import { ok, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers
 import { demoStore } from "@/infrastructure/mock/store";
 import { requireAuth } from "@/lib/server-auth";
 import { visibleNotifications } from "@/lib/notification-scope";
+import { notificationTarget } from "@/lib/document-links";
 import { runRuleEvaluation } from "@/lib/rule-runtime";
 
 export const GET = withErrors(async (req: NextRequest) => {
@@ -26,7 +27,7 @@ export const GET = withErrors(async (req: NextRequest) => {
     sortDefault: "createdAt", perPageDefault: 30,
   });
   const unreadCount = visible.filter(n => !n.read).length;
-  return ok({ items: l.items, unreadCount }, apiMeta(l));
+  return ok({ items: (l.items as unknown as import("@/lib/types").AppNotification[]).map(n => ({...n, relatedHref: notificationTarget(ds, auth.session, n)})), unreadCount }, apiMeta(l));
 });
 
 const schema = z.object({ action: z.literal("mark_all_read") });

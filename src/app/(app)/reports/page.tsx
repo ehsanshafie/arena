@@ -20,7 +20,7 @@ interface SalesReport {
   byVisitor: Array<{ visitorId: string; name: string; orders: number; sales: number }>;
   byCustomer: Array<{ customerId: string; name: string; orders: number; sales: number }>;
   productBreakdown: Array<{ category: string; revenue: number; qty: number }>;
-  conversion: { totalOrders: number; avgOrderValue: number };
+  conversion: { totalOrders: number; avgOrderValue: number; visitConversionRate: number | null };
 }
 interface VisitorsReport { visitors: Array<{ visitorId: string; name: string; status: VisitorStatus; visits: number; completed: number; missed: number; conversionRate: number; orders: number; sales: number; avgOrderValue: number; distanceKm: number; workingHours: number }> }
 interface CustomReportResult { metric: string; dimension: string; days: number; metricLabel: string; dimensionLabel: string; rows: Array<{ key: string; label: string; value: number; orders: number }> }
@@ -90,7 +90,7 @@ export default function ReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><BarChart3 size={20} className="text-brand-700" />گزارش‌ها و تحلیل‌ها</h1>
-          <p className="mt-0.5 text-[11px] text-slate-500">تحلیل فروش، عملکرد ویزیتورها و پوشش جغرافیایی — محاسبه‌شده از دادهٔ نمایشی</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">تحلیل دادهٔ نمایشی؛ فروش و میانگین بر اساس سفارش تأییدشده، در آماده‌سازی یا تحویل‌شده و تاریخ ثبت است، نه وصول وجه. تعداد سفارش و تعداد قلم در گزارش سفارشی همهٔ وضعیت‌ها را شامل می‌شوند.</p>
         </div>
         {tab === "sales" && (
           <div className="flex items-center gap-2">
@@ -119,9 +119,9 @@ export default function ReportsPage() {
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {[
               { label: `فروش ${toFaDigits(sales.days)} روز اخیر`, value: formatToman(sales.totalSales, true), icon: Banknote, cls: "text-emerald-700 bg-emerald-50" },
-              { label: "تعداد سفارشات", value: toFaDigits(sales.totalOrders), icon: Receipt, cls: "text-violet-700 bg-violet-50" },
+              { label: "تعداد سفارش‌های تأییدشده", value: toFaDigits(sales.totalOrders), icon: Receipt, cls: "text-violet-700 bg-violet-50" },
               { label: "میانگین ارزش سفارش", value: formatToman(sales.conversion.avgOrderValue, true), icon: Gauge, cls: "text-sky-700 bg-sky-50" },
-              { label: "نرخ تبدیل ویزیت ← سفارش", value: "—", icon: ShoppingCart, cls: "text-amber-700 bg-amber-50" },
+              { label: "تبدیل ویزیت تکمیل‌شده به سفارش تأییدشده", value: sales.conversion.visitConversionRate == null ? "—" : `${toFaDigits(sales.conversion.visitConversionRate)}٪`, icon: ShoppingCart, cls: "text-amber-700 bg-amber-50" },
             ].map(x => (
               <Card key={x.label} className="flex items-center gap-3 p-3">
                 <div className={`grid h-11 w-11 place-items-center rounded-xl ${x.cls}`}><x.icon size={19} /></div>
@@ -132,7 +132,7 @@ export default function ReportsPage() {
 
           <div className="grid gap-4 xl:grid-cols-5">
             <Card className="xl:col-span-3">
-              <CardHeader title="فروش روزانه" subtitle="روند مبلغ سفارشات ثبت‌شده" icon={Banknote} />
+              <CardHeader title="فروش روزانه" subtitle="تاریخ ثبت سفارش‌های تأییدشده؛ زمان محلی سازمان" icon={Banknote} />
               <div className="p-3" dir="ltr">
                 <ResponsiveContainer width="100%" height={230}>
                   <AreaChart data={sales.byDay}>
@@ -177,7 +177,7 @@ export default function ReportsPage() {
             </Card>
 
             <Card>
-              <CardHeader title="مشتریان برتر (۳۰ روز)" icon={Building2} />
+              <CardHeader title={`مشتریان برتر (${toFaDigits(sales.days)} روز)`} icon={Building2} />
               <div className="overflow-x-auto"><table className="w-full text-right text-[11px]">
                 <thead><tr className="border-b border-slate-100 text-[10px] text-slate-400"><th className="px-3 py-2">#</th><th className="px-3 py-2">مشتری</th><th className="px-3 py-2">سفارش</th><th className="px-3 py-2">فروش</th></tr></thead>
                 <tbody>{sales.byCustomer.map((c, i) => (
@@ -198,7 +198,7 @@ export default function ReportsPage() {
       {tab === "visitors" && (visitorsQ.isLoading || !visitorsQ.data ? <Spinner label="در حال محاسبه عملکرد ویزیتورها…" /> : (
         <div className="space-y-4">
           <Card>
-            <CardHeader title="فروش ویزیتورها" subtitle="مجموع مبلغ سفارشات معتبر" icon={Users} />
+            <CardHeader title="فروش ویزیتورها" subtitle="سفارش‌های تأییدشده، در آماده‌سازی یا تحویل‌شده" icon={Users} />
             <div className="p-3" dir="ltr">
               <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={visitorsQ.data.visitors} margin={{ left: 0 }}>
@@ -214,7 +214,7 @@ export default function ReportsPage() {
             </div>
           </Card>
           <Card>
-            <CardHeader title="جدول عملکرد ویزیتورها" subtitle="ویزیت، تبدیل، فروش و ساعات کاری" icon={BarChart3} />
+            <CardHeader title="جدول عملکرد ویزیتورها" subtitle="تبدیل: درصد ویزیت‌های تکمیل‌شده با سفارش تأییدشده؛ تعداد سفارش شامل همهٔ وضعیت‌هاست" icon={BarChart3} />
             <div className="overflow-x-auto">
               <table className="w-full text-right text-[10.5px]">
                 <thead><tr className="border-b border-slate-100 text-[9.5px] text-slate-400"><th className="px-3 py-2">ویزیتور</th><th className="px-3 py-2">وضعیت</th><th className="px-3 py-2">ویزیت</th><th className="px-3 py-2">تکمیل</th><th className="px-3 py-2">از دست رفته</th><th className="px-3 py-2">نرخ تبدیل</th><th className="px-3 py-2">سفارش</th><th className="px-3 py-2">فروش</th><th className="px-3 py-2">مسافت</th><th className="px-3 py-2">ساعات</th></tr></thead>
@@ -329,13 +329,14 @@ export default function ReportsPage() {
                 ? <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-6 text-center text-[10.5px] text-slate-400">در این بازه داده‌ای ثبت نشده است.</p>
                 : <div className="mt-2 overflow-x-auto">
                     <table className="w-full text-right text-[10.5px]">
-                      <thead><tr className="border-b border-slate-100 text-slate-400"><th className="py-1.5 font-bold">{cbResult.dimensionLabel}</th><th className="py-1.5 font-bold">سفارش</th><th className="py-1.5 font-bold">{cbResult.metricLabel}</th><th className="w-40" /></tr></thead>
+                      <thead><tr className="border-b border-slate-100 text-slate-400"><th className="py-1.5 font-bold">{cbResult.dimensionLabel}</th><th className="py-1.5 font-bold">{cbResult.metric === "visits" || cbResult.metric === "visitCompletionRate" ? "ویزیت" : "سفارش"}</th><th className="py-1.5 font-bold">{cbResult.metricLabel}</th><th className="w-40" /></tr></thead>
                       <tbody>
                         {cbResult.rows.map(r => {
                           const max = Math.max(1, ...cbResult.rows.map(x => Math.abs(x.value)));
+                          const href = cbResult.dimension === "visitor" && r.key !== "all" ? `/visitors/${encodeURIComponent(r.key)}` : cbResult.dimension === "customer" && r.key !== "all" ? `/customers/${encodeURIComponent(r.key)}` : cbResult.dimension === "day" ? `/visit-planner?date=${encodeURIComponent(r.key)}` : null;
                           return (
                             <tr key={r.key} className="border-b border-slate-50">
-                              <td className="py-1.5 font-semibold text-slate-700">{r.label}</td>
+                              <td className="py-1.5 font-semibold text-slate-700">{href ? <Link className="text-brand-700 hover:underline" href={href}>{cbResult.dimension === "day" ? formatJalali(r.label) : r.label}</Link> : r.label}</td>
                               <td className="py-1.5 font-num text-slate-500">{toFaDigits(r.orders)}</td>
                               <td className="py-1.5 font-num font-bold text-slate-800">{cbResult.metric === "sales" || cbResult.metric === "avgOrderValue" ? formatToman(r.value, true) : toFaDigits(r.value)}{cbResult.metric === "visitCompletionRate" ? "٪" : ""}</td>
                               <td className="py-1.5"><div className="h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-600" style={{ width: `${(Math.abs(r.value) / max) * 100}%` }} /></div></td>

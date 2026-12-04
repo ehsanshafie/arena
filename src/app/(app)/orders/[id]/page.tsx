@@ -2,6 +2,8 @@
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
+import { tehranDateKey } from "@/lib/attendance";
+import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, ShoppingCart, CheckCircle2, XCircle, UserRound, Building2, Package, ClipboardCheck, Ban, Gift, CreditCard, PackageCheck, History,
@@ -146,10 +148,10 @@ export default function OrderDetailPage() {
             ) : <p className="mt-2 text-[11px] text-slate-400">—</p>}
             <h3 className="mt-3 flex items-center gap-1.5 text-[12px] font-extrabold text-slate-700"><UserRound size={14} />ویزیتور</h3>
             {o.visitor ? (
-              <Link href={`/visitors/${o.visitor.id}`} className="mt-2 flex items-center gap-2 rounded-xl border border-slate-100 p-3 transition-colors hover:border-brand-300">
+              <div className="mt-2 flex items-center gap-2 rounded-xl border border-slate-100 p-3">
                 <div className="grid h-9 w-9 place-items-center rounded-full text-[11px] font-bold text-white" style={{ background: o.visitor.avatarColor }}>{o.visitor.initials}</div>
-                <div><div className="text-[11px] font-bold text-slate-800">{o.visitor.name}</div><div className="font-num text-[9.5px] text-slate-400" dir="ltr">{o.visitor.phone}</div></div>
-              </Link>
+                <div><div className="text-[11px] font-bold text-slate-800">{can(user?.role, "visitors.view") ? <Link href={`/visitors/${o.visitor.id}`} className="text-brand-700 hover:underline">{o.visitor.name}</Link> : o.visitor.name}</div><div className="font-num text-[9.5px] text-slate-400" dir="ltr">{o.visitor.phone}</div></div>
+              </div>
             ) : <p className="mt-2 text-[11px] text-slate-400">—</p>}
             <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500"><CreditCard size={11} />شیوهٔ پرداخت: <b>{o.paymentMethod ? ORDER_PAYMENT_METHOD_LABELS[o.paymentMethod] : "—"}</b></p>
             {o.clientRequestId && <p className="mt-1 text-[8px] text-slate-400" dir="ltr">idempotency: {o.clientRequestId}</p>}
@@ -184,6 +186,8 @@ export default function OrderDetailPage() {
         </div>
       </div>
 
+      <Link href={`/visit-planner?date=${tehranDateKey(new Date(o.createdAt))}`} className="inline-flex min-h-11 items-center text-xs font-bold text-brand-700 underline">مشاهدهٔ این روز در تقویم جامع</Link>
+      <RelatedDocuments kind="order" id={id} />
       {/* Reject reason modal */}
       <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title="رد سفارش"
         footer={<><Button variant="secondary" onClick={() => setRejectOpen(false)}>انصراف</Button><Button variant="danger" onClick={() => reject.mutate()} disabled={rejectReason.trim().length < 3 || reject.isPending}>ثبت رد سفارش</Button></>}>

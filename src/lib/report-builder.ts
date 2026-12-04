@@ -1,6 +1,8 @@
 // Report builder — pure aggregation over the demo dataset (deterministic, unit-tested).
 // A metric × dimension cube with a time window. Not a general OLAP engine and never a
 // substitute for server-side SQL in production — Laravel should compute these with GROUP BY.
+import { tehranDateKey } from "@/lib/attendance";
+import { isConfirmedSale } from "@/lib/report-scope";
 import type { DemoDataset } from "./types";
 
 export type ReportMetric = "sales" | "orders" | "avgOrderValue" | "items" | "visits" | "visitCompletionRate";
@@ -18,7 +20,7 @@ export const REPORT_DIMENSION_LABELS: Record<ReportDimension, string> = {
 
 export interface ReportRow { key: string; label: string; value: number; orders: number; }
 
-const dayKey = (iso: string) => iso.slice(0, 10);
+const dayKey = (iso: string) => tehranDateKey(new Date(iso));
 
 /** Aggregated custom report. `now` injectable for tests; window = trailing `days` days. */
 export function buildCustomReport(
@@ -27,7 +29,7 @@ export function buildCustomReport(
   now: Date = new Date(),
 ): ReportRow[] {
   const since = new Date(now.getTime() - opts.days * 86_400_000);
-  const inWindow = (iso: string) => Date.parse(iso) >= since.getTime();
+  const inWindow = (iso: string) => Date.parse(iso) >= since.getTime() && Date.parse(iso) <= now.getTime();
   const { metric, dimension } = opts;
 
   if (metric === "visits" || metric === "visitCompletionRate") {
@@ -60,7 +62,7 @@ export function buildCustomReport(
     })).sort((a, b) => dimension === "day" ? a.key.localeCompare(b.key) : b.value - a.value);
   }
 
-  const orders = ds.orders.filter(o => inWindow(o.createdAt));
+  const orders = ds.orders.filter(o => inWindow(o.createdAt) && (metric !== "sales" && metric !== "avgOrderValue" || isConfirmedSale(o)));
   const productById = new Map(ds.products.map(p => [p.id, p]));
   const customerById = new Map(ds.customers.map(c => [c.id, c]));
 

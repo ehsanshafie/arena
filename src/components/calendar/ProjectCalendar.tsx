@@ -8,7 +8,7 @@ import { tehranDateKey } from "@/lib/attendance";
 import { formatNumber, formatToman, toFaDigits } from "@/lib/format";
 import { normalizeOrderSearch } from "@/lib/order-entry";
 import { CALENDAR_LABELS, type CalendarData, type CalendarEvent, type CalendarKind } from "@/lib/project-calendar";
-import { jalaliMonth, jalaliMonthDays } from "@/lib/visit-planning";
+import { isDateKey, jalaliMonth, jalaliMonthDays } from "@/lib/visit-planning";
 import { Button, Modal, Spinner } from "@/components/ui";
 import type { AuthUser } from "@/lib/store/auth";
 
@@ -20,10 +20,11 @@ const dots: Record<CalendarKind, string> = { visit:"bg-emerald-500", order:"bg-b
 const dateTitle = (date: string) => { const j = jalaliMonth(date); return `${toFaDigits(j.jd)} ${months[j.jm-1]} ${toFaDigits(j.jy)}`; };
 const clock = (at: string | null, zone: string) => at ? new Intl.DateTimeFormat("fa-IR", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at)) : "تمام روز";
 
-export function ProjectCalendar({ user }: { user: AuthUser }) {
+export function ProjectCalendar({ user, initialDate }: { user: AuthUser; initialDate?: string }) {
   const today = tehranDateKey(new Date());
-  const [month, setMonth] = useState(() => { const j = jalaliMonth(today); return { year:j.jy, month:j.jm }; });
-  const [selected, setSelected] = useState<string | null>(null), [person, setPerson] = useState(""), [search, setSearch] = useState("");
+  const safeDate = (() => { if (!initialDate || !isDateKey(initialDate)) return null; try { const j=jalaliMonth(initialDate); jalaliMonthDays(j.jy,j.jm); return initialDate; } catch { return null; } })();
+  const [month, setMonth] = useState(() => { const j = jalaliMonth(safeDate ?? today); return { year:j.jy, month:j.jm }; });
+  const [selected, setSelected] = useState<string | null>(safeDate), [person, setPerson] = useState(""), [search, setSearch] = useState("");
   const [enabled, setEnabled] = useState<CalendarKind[]>(kinds), [issuesOnly, setIssuesOnly] = useState(false), [filtersOpen, setFiltersOpen] = useState(false);
   const grid = useMemo(() => jalaliMonthDays(month.year,month.month), [month]);
   const query = useQuery({ queryKey:["calendar-overview",user.id,grid.cells[0],grid.cells[grid.cells.length-1],person], queryFn:() => api.get<CalendarData>("/calendar",{from:grid.cells[0],to:grid.cells[grid.cells.length-1],personId:person}).then(r=>r.data), staleTime:0, refetchOnMount:"always", refetchOnWindowFocus:true, refetchInterval:60_000 });

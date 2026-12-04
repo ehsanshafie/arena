@@ -111,9 +111,7 @@ export default function NotificationsPage() {
                   <p className="mt-0.5 text-[11px] leading-5 text-slate-600">{n.body}</p>
                   <p className="mt-1 flex flex-wrap items-center gap-3 text-[9px] text-slate-400">
                     <span className="font-num">{formatJalali(n.createdAt, true)}</span>
-                    {n.entityType === "order" && <Link href="/orders?status=pending_approval" className="font-bold text-brand-700 hover:underline">مشاهده سفارش مرتبط ←</Link>}
-                    {n.entityType === "visitor" && <Link href="/visitors" className="font-bold text-brand-700 hover:underline">مشاهده ویزیتور ←</Link>}
-                    {n.entityType === "customer" && <Link href="/customers" className="font-bold text-brand-700 hover:underline">مشاهده مشتری ←</Link>}
+                    {n.relatedHref && <Link href={n.relatedHref} className="font-bold text-brand-700 hover:underline">مشاهدهٔ سند مرتبط ←</Link>}
                   </p>
                 </div>
                 <button onClick={() => markOne.mutate({ id: n.id, read: !n.read })}

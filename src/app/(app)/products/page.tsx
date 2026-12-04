@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Package, Pencil, Plus, Search } from "lucide-react";
@@ -131,7 +132,7 @@ export default function ProductsPage() {
       accessorKey: "name",
       header: ({ column }) => <SortableHeader label="نام کالا" column={column} />,
       meta: { mobilePrimary: true },
-      cell: ({ row }) => <div><div className="text-[11px] font-bold text-slate-800">{row.original.name}</div><div className="text-[10px] text-slate-400">{row.original.brand || "بدون برند"}</div></div>,
+      cell: ({ row }) => <div><Link href={`/products/${row.original.id}`} className="text-[11px] font-bold text-brand-700 hover:underline">{row.original.name}</Link><div className="text-[10px] text-slate-400">{row.original.brand || "بدون برند"}</div></div>,
     },
     { accessorKey: "category", header: ({ column }) => <SortableHeader label="دسته‌بندی" column={column} />, cell: ({ row }) => <span className="text-[11px] text-slate-600">{row.original.category}</span> },
     { accessorKey: "unit", header: "واحد", cell: ({ row }) => <span className="text-[11px] text-slate-500">{row.original.unit}</span> },

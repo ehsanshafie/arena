@@ -253,6 +253,8 @@ export interface SalesRoute {
 export interface Task {
   id: string; title: string; description: string; visitorId: string; customerId: string | null;
   priority: TaskPriority; dueDate: string; status: TaskStatus; createdAt: string; completedAt: string | null;
+  /** Explicit source visit for follow-ups created on completion; absent in older records. */
+  visitId?: string | null;
 }
 
 export type AttendanceMode = "fixed_staff" | "route_visitor";
@@ -329,6 +331,8 @@ export interface AppNotification {
   id: string; category: NotificationCategory; title: string; body: string;
   priority: "low" | "medium" | "high"; createdAt: string; read: boolean;
   entityType?: string; entityId?: string; demo: true;
+  /** Resolved per-request only when the target is visible to the current user. */
+  relatedHref?: string | null;
   /** set when created by the automation rule engine (suppresses duplicates by rule+entity+cooldown) */
   ruleId?: string | null;
 }

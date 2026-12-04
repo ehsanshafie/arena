@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { demoStore } from "@/infrastructure/mock/store";
 import { PATCH as patchVisit, GET as getVisit } from "@/app/api/v1/visits/[id]/route";
 import { POST as createOrder } from "@/app/api/v1/orders/route";
+import { GET as getRelated } from "@/app/api/v1/related/[kind]/[id]/route";
 import { GET as getPromotions } from "@/app/api/v1/promotions/route";
 import type { Visit } from "@/lib/types";
 
@@ -39,7 +40,10 @@ describe("visitor workflow", () => {
     expect(finish.status).toBe(200);
     const detail = await (await getVisit(request(`/visits/${visit.id}`), ctx(visit.id))).json();
     expect(detail.data).toMatchObject({ status: "completed", result: "سفارش ثبت شد", order: { id: orderBody.data.id } });
-    expect(demoStore.data.tasks.filter(t => t.customerId === visit.customerId && t.description === "تماس فردا")).toHaveLength(1);
+    const tasks = demoStore.data.tasks.filter(t => t.customerId === visit.customerId && t.description === "تماس فردا");
+    expect(tasks).toHaveLength(1); expect(tasks[0].visitId).toBe(visit.id);
+    const related = await (await getRelated(request(`/related/visit/${visit.id}`), {params: Promise.resolve({kind:"visit",id:visit.id})})).json();
+    expect(related.data.groups.find((g: {kind:string}) => g.kind === "task").items[0].href).toBe(`/tasks/${tasks[0].id}`);
     expect((await patchVisit(request(`/visits/${visit.id}`, "PATCH", { status: "completed", followUpRequired: true, followUpDueAt: due }), ctx(visit.id))).status).toBe(409);
     expect(demoStore.data.tasks.filter(t => t.customerId === visit.customerId && t.description === "تماس فردا")).toHaveLength(1);
   });

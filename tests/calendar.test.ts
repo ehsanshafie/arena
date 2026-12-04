@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { iranianWeekDays } from "@/lib/calendar";
+import { iranianWeekDays, businessWeekDays } from "@/lib/calendar";
 
 describe("Iranian week calendar", () => {
+  it("uses the Tehran business day at UTC midnight boundaries", () => {
+    expect(businessWeekDays(new Date("2026-12-04T21:00:00Z"))[0]).toBe("2026-12-05");
+    expect(businessWeekDays(new Date("2026-12-04T20:00:00Z"))[0]).toBe("2026-11-28");
+  });
   it("starts on the Saturday at or before a mid-week date", () => {
     const days = iranianWeekDays(new Date(2026, 11, 3, 12)); // Thursday, 3 December
     expect(days).toHaveLength(7);

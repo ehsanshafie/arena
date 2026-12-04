@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { visitorMetrics } from "@/lib/report-scope";
 import { visitorsManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
@@ -9,20 +10,9 @@ export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{
   const v = demoStore.data.users.find(u => u.id === id && u.role === "visitor");
   if (!v) return notFound("ویزیتور");
   const ds = demoStore.data;
-  const myVisits = ds.visits.filter(x => x.visitorId === id);
-  const myOrders = ds.orders.filter(o => o.visitorId === id && o.status !== "cancelled" && o.status !== "rejected");
-  const completed = myVisits.filter(x => x.status === "completed").length;
-  const missed = myVisits.filter(x => x.status === "missed").length;
-  const sales = myOrders.reduce((s, o) => s + o.total, 0);
   return ok({
     ...v,
-    stats: {
-      totalVisits: myVisits.length, completedVisits: completed, missedVisits: missed,
-      conversionRate: myVisits.length ? Math.round((completed / myVisits.length) * 100) : 0,
-      totalOrders: myOrders.length, totalSales: sales,
-      avgOrderValue: myOrders.length ? Math.round(sales / myOrders.length) : 0,
-      newCustomers: ds.customers.filter(c => c.createdBy === id).length,
-    },
+    stats: visitorMetrics(ds,id),
     territory: ds.territories.filter(t => v.territoryIds.includes(t.id)),
     supervisor: ds.users.find(u => u.id === v.supervisorId) ?? null,
   });

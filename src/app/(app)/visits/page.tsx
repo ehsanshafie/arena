@@ -9,8 +9,10 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
+import { businessTimeToIso } from "@/lib/visit-planning";
+import { tehranDateKey } from "@/lib/attendance";
 import { outbox } from "@/lib/offline-outbox";
-import { iranianWeekDays } from "@/lib/calendar";
+import { businessWeekDays } from "@/lib/calendar";
 import { VisitFormFillModal, type FillVisitRef } from "@/components/visits/VisitFormFillModal";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, Input, Modal, Label, DemoBadge, useToast } from "@/components/ui";
@@ -31,7 +33,7 @@ function VisitsPageInner() {
   const [visitorId, setVisitorId] = useState("");
   const [newOpen, setNewOpen] = useState(Boolean(searchParams.get("new")));
   const [fillVisit, setFillVisit] = useState<FillVisitRef | null>(null);
-  const [form, setForm] = useState({ visitorId: "", customerId: searchParams.get("new") ?? "", plannedAt: new Date().toISOString().slice(0, 10) + "T09:30", purpose: "بازدید روزانه" });
+  const [form, setForm] = useState({ visitorId: "", customerId: searchParams.get("new") ?? "", plannedAt: tehranDateKey(new Date()) + "T09:30", purpose: "بازدید روزانه" });
 
   const { data: visits = [], isLoading } = useQuery({ queryKey: ["visits-all", isVisitor ? user?.id : "all"], queryFn: () => api.get<Visit[]>("/visits", { per_page: 200, visitor_id: isVisitor ? user?.id : undefined }).then(r => r.data) });
   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
@@ -57,9 +59,13 @@ function VisitsPageInner() {
   }), [visits]);
 
   const createMutation = useMutation({
-    mutationFn: () => api.post("/visits", { ...form, visitorId: isVisitor ? user!.id : form.visitorId, plannedAt: new Date(form.plannedAt).toISOString() }),
+    mutationFn: () => {
+      const plannedAt = businessTimeToIso(form.plannedAt.slice(0,10), form.plannedAt.slice(11,16));
+      if (!plannedAt) throw new Error("تاریخ یا ساعت مراجعه معتبر نیست");
+      return api.post("/visits", { ...form, visitorId: isVisitor ? user!.id : form.visitorId, plannedAt });
+    },
     onSuccess: () => { toast("ویزیت برنامه‌ریزی شد", "success"); setNewOpen(false); qc.invalidateQueries({ queryKey: ["visits-all"] }); qc.invalidateQueries({ queryKey: ["visitor-dashboard"] }); },
-    onError: (e) => toast(e instanceof ApiError ? e.message : "خطا در ثبت ویزیت", "error"),
+    onError: (e) => toast(e instanceof Error ? e.message : "خطا در ثبت ویزیت", "error"),
   });
   const patchMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/visits/${id}`, { status }),
@@ -87,7 +93,7 @@ function VisitsPageInner() {
     { accessorKey: "plannedAt", header: ({ column }) => <SortableHeader label="زمان برنامه" column={column} />,
       cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{formatJalali(row.original.plannedAt, true)}</span> },
     { id: "customer", header: "مشتری", meta: { mobilePrimary: true }, cell: ({ row }) => <Link href={`/visits/${row.original.id}`} className="text-[11px] font-bold text-slate-700 hover:text-brand-700">{customerName.get(row.original.customerId) ?? row.original.customerId}</Link> },
-    { id: "visitor", header: "ویزیتور", cell: ({ row }) => <Link href={`/visitors/${row.original.visitorId}`} className="text-[11px] text-slate-600 hover:text-brand-700">{visitorName.get(row.original.visitorId)}</Link> },
+    { id: "visitor", header: "ویزیتور", cell: ({ row }) => isVisitor ? <span className="text-[11px] text-slate-600">{user?.name}</span> : <Link href={`/visitors/${row.original.visitorId}`} className="text-[11px] text-slate-600 hover:text-brand-700">{visitorName.get(row.original.visitorId)}</Link> },
     { accessorKey: "purpose", header: "هدف", cell: ({ row }) => <span className="text-[10px] text-slate-500">{row.original.purpose}</span> },
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={statusTone(row.original.status)}>{VISIT_STATUS_LABELS[row.original.status]}</Badge> },
     { id: "actions", header: "اقدام سریع", cell: ({ row }) => {
@@ -98,11 +104,11 @@ function VisitsPageInner() {
       if (s === "completed") return <Button size="sm" variant="ghost" title="ثبت گزارش فرم ویزیت" onClick={() => setFillVisit({ id: row.original.id, customerId: row.original.customerId, customerName: customerName.get(row.original.customerId) })}><FileText size={12} />فرم گزارش</Button>;
       return <span className="text-[10px] text-slate-300">—</span>;
     } },
-  ], [customerName, visitorName, patchMutation, isVisitor]);
+  ], [customerName, visitorName, patchMutation, isVisitor, user?.name]);
 
   // Week calendar data
-  const weekDays = useMemo(() => iranianWeekDays(), []);
-  const visitsOn = (d: Date) => filtered.filter(v => { const vd = new Date(v.plannedAt); return vd.toDateString() === d.toDateString(); });
+  const weekDays = useMemo(() => businessWeekDays(), []);
+  const visitsOn = (d: string) => filtered.filter(v => tehranDateKey(new Date(v.plannedAt)) === d);
 
   return (
     <div className="space-y-4">
@@ -167,10 +173,10 @@ function VisitsPageInner() {
           <div className="space-y-2.5 p-3 sm:p-4 xl:hidden">
             {weekDays.map(d => {
               const dayVisits = visitsOn(d);
-              const isToday = d.toDateString() === new Date().toDateString();
-              return <section key={d.toISOString()} className={cn("rounded-xl border p-3", isToday ? "border-brand-200 bg-brand-50/40" : "border-slate-100 bg-white")}>
+              const isToday = d === tehranDateKey(new Date());
+              return <section key={d} className={cn("rounded-xl border p-3", isToday ? "border-brand-200 bg-brand-50/40" : "border-slate-100 bg-white")}>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2"><span className="text-xs font-extrabold text-slate-700">{new Intl.DateTimeFormat("fa-IR", { weekday: "long" }).format(d)}</span><span className="text-[10px] text-slate-400">{formatJalali(d)}</span></div>
+                  <div className="flex items-center gap-2"><span className="text-xs font-extrabold text-slate-700">{new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`))}</span><span className="text-[10px] text-slate-400">{formatJalali(d)}</span></div>
                   <Badge tone={dayVisits.length ? "sky" : "slate"}>{toFaDigits(dayVisits.length)} ویزیت</Badge>
                 </div>
                 {dayVisits.length ? <div className="space-y-2">
@@ -186,11 +192,11 @@ function VisitsPageInner() {
           <div className="hidden min-w-[900px] grid-cols-7 divide-x divide-x-reverse divide-slate-100 xl:grid">
             {weekDays.map(d => {
               const dayVisits = visitsOn(d);
-              const isToday = d.toDateString() === new Date().toDateString();
+              const isToday = d === tehranDateKey(new Date());
               return (
-                <div key={d.toISOString()} className={cn("min-h-64 p-2", isToday && "bg-brand-50/40")}>
+                <div key={d} className={cn("min-h-64 p-2", isToday && "bg-brand-50/40")}>
                   <div className="mb-2 border-b border-slate-100 pb-1.5 text-center">
-                    <div className="text-[10px] font-extrabold text-slate-500">{new Intl.DateTimeFormat("fa-IR", { weekday: "long" }).format(d)}</div>
+                    <div className="text-[10px] font-extrabold text-slate-500">{new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`))}</div>
                     <div className={cn("text-[11px] font-extrabold font-num", isToday ? "text-brand-700" : "text-slate-700")}>{formatJalali(d)}</div>
                   </div>
                   <div className="space-y-1.5">

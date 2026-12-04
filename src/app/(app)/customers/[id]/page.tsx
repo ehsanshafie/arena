@@ -2,6 +2,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
+import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound,
@@ -84,7 +85,7 @@ export default function CustomerProfilePage() {
   if (isLoading) return <Spinner label="در حال بارگذاری پرونده مشتری…" />;
   if (isError || !c) return <Card className="p-8 text-center text-slate-500">مشتری یافت نشد.</Card>;
 
-  if (user?.role === "visitor") return <VisitorCustomerProfile customer={c} visitorId={user.id} note={note} onNoteChange={setNote} onSaveNote={() => patch.mutate({ addNote: note.trim() })} saving={patch.isPending} />;
+  if (user?.role === "visitor") return <div className="space-y-4"><VisitorCustomerProfile customer={c} visitorId={user.id} note={note} onNoteChange={setNote} onSaveNote={() => patch.mutate({ addNote: note.trim() })} saving={patch.isPending} /><RelatedDocuments kind="customer" id={id} /></div>;
 
   const status = STATUS_LABEL[c.status];
   const orderCount = c.orders.length;
@@ -173,6 +174,7 @@ export default function CustomerProfilePage() {
         </Card>
       </div>}
 
+      <RelatedDocuments kind="customer" id={id} />
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === "overview" && (
@@ -181,7 +183,7 @@ export default function CustomerProfilePage() {
             {[
               { label: "مجموع خرید", value: formatToman(c.totalPurchases, true), icon: Wallet, tone: "text-emerald-700 bg-emerald-50" },
               { label: "تعداد سفارشات", value: toFaDigits(orderCount), icon: Receipt, tone: "text-violet-700 bg-violet-50" },
-              { label: "میانگین هر سفارش", value: formatToman(avgOrder, true), icon: ShoppingCart, tone: "text-sky-700 bg-sky-50" },
+              { label: "میانگین سفارش‌ها (همهٔ وضعیت‌ها)", value: formatToman(avgOrder, true), icon: ShoppingCart, tone: "text-sky-700 bg-sky-50" },
               { label: "تعداد ویزیت‌ها", value: toFaDigits(c.visits.length), icon: ClipboardCheck, tone: "text-amber-700 bg-amber-50" },
             ].map(x => (
               <Card key={x.label} className="p-3.5">
@@ -210,7 +212,7 @@ export default function CustomerProfilePage() {
           <div className="overflow-x-auto"><table className="w-full text-right text-[11px]">
             <thead><tr className="border-b border-slate-100 text-[10px] text-slate-400"><th className="px-3 py-2">تاریخ</th><th className="px-3 py-2">هدف</th><th className="px-3 py-2">وضعیت</th><th className="px-3 py-2">نتیجه</th></tr></thead>
             <tbody>{c.visits.map(v => (
-              <tr key={v.id} className="border-b border-slate-50"><td className="px-3 py-2 font-num text-slate-500">{formatJalali(v.plannedAt, true)}</td><td className="px-3 py-2 text-slate-600">{v.purpose}</td><td className="px-3 py-2"><Badge tone={v.status === "completed" ? "green" : v.status === "missed" ? "rose" : "amber"}>{VISIT_STATUS_LABELS[v.status]}</Badge></td><td className="px-3 py-2 text-slate-500">{v.result ?? "—"}</td></tr>
+              <tr key={v.id} className="border-b border-slate-50"><td className="px-3 py-2 font-num text-slate-500"><Link href={`/visits/${v.id}`} className="font-bold text-brand-700 hover:underline">{formatJalali(v.plannedAt, true)}</Link></td><td className="px-3 py-2 text-slate-600">{v.purpose}</td><td className="px-3 py-2"><Badge tone={v.status === "completed" ? "green" : v.status === "missed" ? "rose" : "amber"}>{VISIT_STATUS_LABELS[v.status]}</Badge></td><td className="px-3 py-2 text-slate-500">{v.result ?? "—"}</td></tr>
             ))}</tbody>
           </table></div>
         </Card>
@@ -235,7 +237,7 @@ export default function CustomerProfilePage() {
             <div className="divide-y divide-slate-50">
               {c.tasks.map(t => (
                 <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <div className="min-w-0"><p className="truncate text-[11px] font-semibold text-slate-700">{t.title}</p><p className="text-[9px] text-slate-400 font-num">سررسید: {formatJalali(t.dueDate)} · اولویت: {TASK_PRIORITY_LABELS[t.priority]}</p></div>
+                  <div className="min-w-0"><Link href={`/tasks/${t.id}`} className="text-[11px] font-semibold text-brand-700 hover:underline">{t.title}</Link><p className="text-[9px] text-slate-400 font-num">سررسید: {formatJalali(t.dueDate)} · اولویت: {TASK_PRIORITY_LABELS[t.priority]}</p></div>
                   <Badge tone={t.status === "done" ? "green" : t.status === "overdue" ? "rose" : "amber"}>{TASK_STATUS_LABELS[t.status]}</Badge>
                 </div>
               ))}

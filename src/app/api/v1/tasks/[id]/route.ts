@@ -40,6 +40,7 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
     if (!t) return null;
     const d = parsed.data;
     if (d.status === "done" && t.status !== "done") t.completedAt = new Date().toISOString();
+    else if (d.status && d.status !== "done") t.completedAt = null;
     Object.assign(t, { ...d, dueDate: d.dueDate ? new Date(d.dueDate).toISOString() : t.dueDate });
     return t;
   });

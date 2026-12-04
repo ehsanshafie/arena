@@ -73,6 +73,12 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     if (res.status === 401 && json.error.code === "UNAUTHENTICATED" && path !== "/auth/login") recoverExpiredSession();
     throw new ApiError(res.status, json.error.code, json.error.message, json.error.details);
   }
+  // A successful business write can affect dashboards, stock, calendars and related
+  // documents at once. Notify the shared query cache instead of relying on every
+  // screen to know all downstream query keys. Auth and report computations are not writes.
+  if (typeof window !== "undefined" && method !== "GET" && !path.startsWith("/auth/") && !path.startsWith("/reports/")) {
+    window.dispatchEvent(new Event("demo:data-changed"));
+  }
   return { data: json.data, meta: json.meta };
 }
 

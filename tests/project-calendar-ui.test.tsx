@@ -36,3 +36,9 @@ it("does not expose the person selector for a visitor",async()=>{
  mock.get.mockResolvedValue({data:{...data,scope:"self"}});const click=userEvent.setup();mount({id:"v1",name:"ویزیتور",role:"visitor"} as AuthUser);
  await screen.findByRole("button",{name:/۳ رویداد/});await click.click(screen.getByRole("button",{name:"فیلترها"}));expect(screen.queryByLabelText("فرد مرتبط")).toBeNull();
 });
+it("opens the requested day directly when reached from another document",async()=>{
+ mock.get.mockResolvedValue({data});mount(manager);
+ cleanup();
+ render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><ProjectCalendar user={manager} initialDate={date}/></QueryClientProvider>);
+ const dialog=await screen.findByRole("dialog");expect(within(dialog).getByText("سفارش مشتری الف")).toBeTruthy();
+});
