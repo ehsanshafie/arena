@@ -18,6 +18,7 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; pe
   { href: "/map", label: "نقشه عملیات زنده", icon: Map, perm: "map.view", section: "overview", live: true },
   { href: "/visitors", label: "ویزیتورها", icon: Users, perm: "visitors.view", section: "operations" },
   { href: "/customers", label: "مشتریان (CRM)", icon: Building2, perm: "customers.view", section: "operations" },
+  { href: "/visit-planner", label: "تقویم و برنامهٔ ویزیت", icon: CalendarCheck2, perm: "visits.view", section: "operations" },
   { href: "/visits", label: "ویزیت‌ها و فعالیت‌ها", icon: ClipboardCheck, perm: "visits.view", section: "operations" },
   { href: "/orders", label: "سفارشات", icon: ShoppingCart, perm: "orders.view", section: "operations", badgeKey: "orders" },
   { href: "/products", label: "کالاها و موجودی", icon: Package, perm: "products.manage", section: "operations" },

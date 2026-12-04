@@ -117,7 +117,8 @@ function VisitsPageInner() {
               <button key={key} onClick={() => setView(key)} className={cn("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors", view === key ? "bg-brand-700 text-white" : "text-slate-500 hover:bg-slate-100")}><Icon size={13} />{label}</button>
             ))}
           </div>
-          <Button onClick={() => setNewOpen(true)}><Plus size={15} />ویزیت جدید</Button>
+          <Link href="/visit-planner" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-xs font-bold text-white"><CalendarDays size={15} />تقویم و برنامه‌ریزی</Link>
+          <Button variant="secondary" onClick={() => setNewOpen(true)}><Plus size={15} />ویزیت تکی</Button>
         </div>
       </div>
 

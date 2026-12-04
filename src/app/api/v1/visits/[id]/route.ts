@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { requireAuth, isManager, hasPermission } from "@/lib/server-auth";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
@@ -42,6 +43,13 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   if ("response" in parsed) return parsed.response;
   if (!elevated && parsed.data.visitorId && parsed.data.visitorId !== session.userId)
     return fail(403, "FORBIDDEN", "ویزیتور نمی‌تواند ویزیت را به فرد دیگری واگذار کند");
+  if (parsed.data.visitorId && parsed.data.visitorId !== current.visitorId) {
+    const visitor = demoStore.data.users.find(u => u.id === parsed.data.visitorId && u.role === "visitor");
+    const customer = demoStore.data.customers.find(c => c.id === current.customerId);
+    if (!visitor || !customer) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یا مشتری یافت نشد");
+    if (session.role === "sales_supervisor" && visitor.supervisorId !== session.userId) return fail(403, "FORBIDDEN", "ویزیتور در تیم شما نیست");
+    if (!canPlanCustomer(visitor, customer)) return fail(403, "CUSTOMER_NOT_ALLOWED", "دسترسی برنامه‌ریزی برای این مشتری وجود ندارد");
+  }
   if (parsed.data.followUpDueAt && (parsed.data.status !== "completed" || !parsed.data.followUpRequired))
     return fail(422, "INVALID_FOLLOW_UP", "تاریخ پیگیری فقط هنگام تکمیل ویزیت نیازمند پیگیری قابل ثبت است");
   if (parsed.data.followUpDueAt && current.completedAt)

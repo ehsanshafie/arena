@@ -105,6 +105,7 @@ export function VisitorDashboard() {
         <div className="relative mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Link href="/attendance" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/70 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:w-auto sm:px-4 sm:text-sm"><CalendarCheck2 size={15} />{checkedOut ? "حضور امروز ثبت شد" : nextAttendanceAction === "check_out" ? "ثبت خروج GPS" : "ثبت ورود GPS"}</Link>
           <Link href={nextVisit ? `/visits/${nextVisit.id}` : "/visits"} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/70 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:w-auto sm:px-4 sm:text-sm"><Target size={15} />{nextVisit ? "ادامهٔ ویزیت بعدی" : "برنامهٔ ویزیت‌ها"}</Link>
+          <Link href="/visit-planner" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/70 bg-white px-3 text-xs font-semibold text-slate-700 sm:w-auto sm:text-sm"><CalendarCheck2 size={15} />تقویم و برنامه‌ریزی</Link>
           <Link href={nextVisit?.status === "in_progress" && nextVisit.orderId ? `/orders/${nextVisit.orderId}` : nextVisit?.status === "in_progress" ? `/orders/new?customer=${encodeURIComponent(nextVisit.customerId)}&visit=${encodeURIComponent(nextVisit.id)}` : "/orders/new"} className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 text-xs font-extrabold text-emerald-950 shadow-sm transition-colors hover:bg-amber-300 sm:col-span-1 sm:w-auto sm:text-sm"><ShoppingCart size={15} />{nextVisit?.status === "in_progress" && nextVisit.orderId ? "مشاهدهٔ سفارش" : "ثبت سفارش"}</Link>
         </div>
       </section>
@@ -129,7 +130,7 @@ export function VisitorDashboard() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(19rem,.85fr)]">
         <Card className="overflow-hidden">
-          <CardHeader title="مسیر و مقصدهای امروز" subtitle={data.route ? `${toFaDigits(data.route.stops.length)} مقصد · حدود ${toFaDigits(data.route.distanceKm)} کیلومتر` : "برنامهٔ تخصیص‌یافته به حساب شما"} icon={Navigation} action={<Link href="/my-route" className="inline-flex min-h-10 items-center gap-1 text-xs font-bold text-brand-700 hover:underline">نقشه و مسیر<ArrowLeft size={14} /></Link>} />
+          <CardHeader title="مسیر و مقصدهای امروز" subtitle={data.route ? `${toFaDigits(data.route.stops.length)} مقصد · ${data.route.distanceKm > 0 ? `حدود ${toFaDigits(data.route.distanceKm)} کیلومتر` : "مسافت محاسبه نشده"}` : "برنامهٔ تخصیص‌یافته به حساب شما"} icon={Navigation} action={<Link href="/my-route" className="inline-flex min-h-10 items-center gap-1 text-xs font-bold text-brand-700 hover:underline">نقشه و مسیر<ArrowLeft size={14} /></Link>} />
           {data.route?.stops.length ? <ol className="divide-y divide-slate-100">
             {data.route.stops.map((stop, index) => {
               const visit = data.visits.find(item => item.customerId === stop.customerId);

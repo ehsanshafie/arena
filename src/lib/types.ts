@@ -11,11 +11,15 @@ export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type RouteStatus = "planned" | "assigned" | "in_progress" | "completed" | "cancelled";
 export type AttendanceStatus = "present" | "late" | "early_departure" | "absent" | "on_break";
 
+export interface VisitPlanningAccess { mode: "all" | "assigned" | "selected"; territoryIds: string[]; customerIds: string[]; }
+
 export interface User {
   id: string; role: Role; name: string; phone: string; email: string;
   title: string; supervisorId: string | null; territoryIds: string[];
   status: VisitorStatus; dailyTarget: number; hireDate: string;
   avatarColor: string; initials: string;
+  /** Demo policy governing which customers may be selected for new visits and routes. */
+  visitPlanningAccess?: VisitPlanningAccess;
 }
 
 export interface Territory {
@@ -234,6 +238,7 @@ export interface Visit {
   status: VisitStatus; purpose: string; result: string | null; notes: string;
   checkIn: { lat: number; lng: number } | null; checkOut: { lat: number; lng: number } | null;
   orderId: string | null; followUpRequired: boolean;
+  planningRequestId?: string;
 }
 
 export interface RouteStop { customerId: string; sequence: number; etaMinutes: number | null; }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
 import { requireAuth, isManager } from "@/lib/server-auth";
 import { demoStore } from "@/infrastructure/mock/store";
+import { canPlanCustomer } from "@/lib/visit-planning";
 
 export const GET = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
@@ -38,11 +39,16 @@ export const POST = withErrors(async (req: NextRequest) => {
   if (session.role === "visitor") d.visitorId = session.userId;
   else if (!isManager(session.role) && session.role !== "operations_manager") d.visitorId = session.userId;
   const ds = demoStore.data;
-  if (!ds.users.some(u => u.id === d.visitorId)) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
-  if (!ds.customers.some(c => c.id === d.customerId)) return new Response(JSON.stringify({ success: false, error: { code: "CUSTOMER_NOT_FOUND", message: "مشتری یافت نشد" } }), { status: 404, headers: { "content-type": "application/json" } });
+  const visitor = ds.users.find(u => u.id === d.visitorId && u.role === "visitor");
+  const customer = ds.customers.find(c => c.id === d.customerId);
+  if (!visitor) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
+  if (session.role === "sales_supervisor" && visitor.supervisorId !== session.userId) return fail(403, "FORBIDDEN", "ویزیتور در تیم شما نیست");
+  if (!customer) return fail(404, "CUSTOMER_NOT_FOUND", "مشتری یافت نشد");
+  if (!canPlanCustomer(visitor, customer)) return fail(403, "CUSTOMER_NOT_ALLOWED", "دسترسی برنامه‌ریزی برای این مشتری وجود ندارد");
+  if (Number.isNaN(Date.parse(d.plannedAt))) return fail(422, "INVALID_DATE", "تاریخ ویزیت نامعتبر است");
   const visit = demoStore.mutate(ds2 => {
     const v = {
-      id: `visit-${Date.now().toString(36)}`, visitorId: d.visitorId, customerId: d.customerId,
+      id: `visit-${crypto.randomUUID()}`, visitorId: d.visitorId, customerId: d.customerId,
       plannedAt: new Date(d.plannedAt).toISOString(), startedAt: null, completedAt: null,
       status: "planned" as const, purpose: d.purpose, result: null, notes: d.notes,
       checkIn: null, checkOut: null, orderId: null, followUpRequired: false,

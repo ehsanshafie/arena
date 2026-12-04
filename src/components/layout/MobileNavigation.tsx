@@ -9,7 +9,7 @@ import { cn } from "@/lib/format";
 
 const VISITOR_ITEMS = [
   { href: "/dashboard", label: "امروز", icon: LayoutDashboard, permission: "dashboard.view" as const },
-  { href: "/visits", label: "ویزیت‌ها", icon: ClipboardCheck, permission: "visits.view" as const },
+  { href: "/visit-planner", label: "برنامهٔ ویزیت", icon: ClipboardCheck, permission: "visits.view" as const },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, permission: "orders.view" as const },
   { href: "/my-route", label: "مسیر من", icon: Map, permission: "dashboard.view" as const },
 ];
