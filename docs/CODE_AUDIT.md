@@ -3,6 +3,8 @@
 **Date:** 2026-12-02 (deep audit pass) · **Branch:** `arena/2dc8cb23-arena` · **Scope:** full repository (`src/`, `tests/`, `docs/`, configs)
 **Method:** read every source file; compare against `README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/UPGRADE_PLAN.md`, `docs/LARAVEL.md`, `docs/REALTIME.md`; run typecheck, lint (real ESLint), unit tests, production build, and HTTP smoke tests against the running app. **The documentation was never used as evidence that something works.**
 
+> **Auth follow-up (2026-12-03):** This audit records the 2026-12-02 token-auth implementation and its test results. Subsequent Arena preview logs showed successful login responses followed by `401` on protected dashboard/notification calls. To remove browser-cookie and cross-worker token handling from this mock-only demo, the current code now selects a known demo user at login and sends `x-demo-user-id` on protected API calls; logout clears client state. This header is forgeable and is **not real authentication**. References below to random tokens, token revocation, cookie behavior, or token-based smoke results are historical and do not describe the current implementation; see `docs/API.md` for the current contract. Follow-up verification: 135 unit tests, typecheck, build, HTTP smoke, and a real headless Chromium login/reload/logout flow all passed; all four demo roles remained on the dashboard with dashboard/notification API `200` responses before and after reload.
+
 ## Legend
 
 - ✅ **Fully implemented & verified** — code exists and is exercised by build/tests/HTTP smoke.
@@ -39,7 +41,7 @@
 
 | Area | Status | Evidence |
 |---|---|---|
-| Auth (demo login/logout, random tokens, throttle) | 🟡 Demo-grade, honest; 📄 Sanctum = docs | HTTP smoke: login→200, order after logout→401, forged old-token→401, throttle code path present |
+| Auth (mock identity selection + throttle) | 🟠 Explicitly mock-only and forgeable; 📄 Sanctum = docs | Follow-up browser test: all 4 demo roles login→dashboard/notifications 200, hard reload stays signed in, logout clears local state; HTTP smoke also passes |
 | Order API (server authority) | ✅ Verified this pass | Smoke: client `unitPrice:1` ignored → catalog 890000; 50% discount → 403; promotional gift w/o eligibility → 422 `GIFT_NOT_ELIGIBLE`; manual gift → 403/422/approvedById; replay same `clientRequestId` → 200 same order; stock 8200→8197 after order |
 | Order math (integer Rials) | ✅ | `src/lib/order-math.ts` + `tests/order-math.test.ts` |
 | Promotions & free goods engine | 🟡 Deterministic engine works & is tested; per-order evaluation only | Priority/conflict/expiry/tiers/stackable — `src/lib/promotions.ts`, 13 tests incl. multi-tier, stacking block, explanations |
@@ -69,13 +71,13 @@
 ## 3) Security weaknesses (status after fix)
 
 1. ~~Client trusted for all financial inputs~~ → **fixed C1/C2/C7** (server authority; client is preview).
-2. ~~Forgeable demo tokens~~ → **fixed C4** (random registry + logout). Residual: in-memory sessions die on restart (documented); DEMO auth remains demo-grade — **Sanctum required for production** (docs/LARAVEL.md).
+2. Demo identity is **deliberately forgeable**: the mock-only `x-demo-user-id` header selects a known account so browser clients need no cookie/token session. This is safe only for synthetic demo data; **Sanctum + Laravel Policy are required for production** (docs/LARAVEL.md).
 3. ~~No server authorization~~ → **fixed C5** (all mutating routes). Residual: GET routes are publicly readable in the demo; Laravel Policies must scope reads by team/territory (documented as REQUIRED).
 4. ~~Demo reset wipe~~ → **fixed C6**.
 5. ~~Fake persistence success~~ → **fixed C10/C16**.
 6. ~~Brute-force login~~ → **fixed C14** (throttle + DEMO_AUTH_ENABLED kill-switch).
 7. ~~Lint/build bypass~~ → **fixed C15** (build enforces lint).
-8. **Still open (by design / documented):** no CSRF (token auth, no cookies — N/A), rate limiting only on login (all routes need it at the edge), no audit-log table (activity feed is demo-scale), per-tenant isolation N/A in demo.
+8. **Still open (by design / documented):** demo identity is a forgeable custom header, not a security boundary; rate limiting currently covers login only (all routes need edge limits for production); no audit-log table (activity feed is demo-scale); per-tenant isolation N/A in demo.
 
 ## 4) Missing functionality (not implemented — do not claim)
 
@@ -88,7 +90,7 @@
 - ~~Advanced custom-field capabilities~~ → ✅ implemented (P8: conditional visibility/required, min/max/regex/length, definition versioning, value history, repeating table groups — `field-defs.ts` + tests)
 - ~~IndexedDB outbox + sync center~~ → ✅ implemented (see table above). Attachments/file outbox payloads: ⬜
 - Automatic conflict resolution (CRDT/merge) — ⬜ **by design**: conflicts are surfaced to the user; no silent merge
-- Playwright E2E (none) — ⬜ **blocked in this environment**: browser CDNs (cdn.playwright.dev / playwright.azureedge.net) are unreachable; npm registry works. What IS available: `npm run smoke` (`scripts/smoke.mjs`) — dependency-free HTTP smoke against a running server (auth, 401 gating, core envelopes, custom-report rows, template create→delete roundtrip; 15 checks, all green locally). NOT a browser E2E replacement
+- Checked-in Playwright suite — ⬜ **not added**: browser CDNs are unreachable. The auth follow-up did run a one-off real Chromium browser test using npm-hosted tooling (all four roles, reload persistence, dashboard/notifications, logout) and it passed; that temporary harness is not part of the repository. `npm run smoke` remains a separate dependency-free HTTP smoke, not a browser E2E replacement.
 - Repository seam for remaining domains (customers/visits/products/…) and full route migration — ⬜ orders slice only, see above
 - Next.js 16 upgrade — 🟠 **not performed** (see §7)
 - Multi-instance demo persistence (shared store) — 📄 documented as not supported by design
@@ -107,7 +109,7 @@
 | "orders validated server-side; gift values recomputed" | Client prices & arbitrary gifts accepted | True server authority (C1/C2/C7) |
 | "idempotent submit (clientRequestId)" | True | Kept + verified (201→200 replay) |
 | "server RBAC matrix" | Frontend-only matrix | Enforced on mutating routes (C5) |
-| "demo-only auth; Sanctum for prod" | Token = `demo-token-<userId>` (forgeable) | Random registry; logout revokes; throttle; still labelled demo-grade |
+| "demo-only auth; Sanctum for prod" | Token = `demo-token-<userId>` (forgeable) | Mock-only `x-demo-user-id` identity selection; intentionally forgeable, throttled login, client-side logout; browser-tested follow-up |
 | "offline-safe order creation (localStorage outbox)" | Stuck `syncing`, no backoff, silent storage failure | Lease recovery, backoff, classification, truthful errors (C10) |
 | "stop detection ≠ proof; quality scoring" | Stops spanned gaps; accuracy missing = "good"; opaque score | Session split; honest confidence; factor breakdown (C11/C12) |
 | "CI: lint+typecheck+tests+build" | Lint bypassed at build; no eslint config | Real lint in build; commands documented |

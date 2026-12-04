@@ -3,7 +3,6 @@ import { NextRequest } from "next/server";
 import { POST as createProduct } from "@/app/api/v1/products/route";
 import { PATCH as updateProduct } from "@/app/api/v1/products/[id]/route";
 import { demoStore } from "@/infrastructure/mock/store";
-import { issueDemoToken } from "@/lib/server-auth";
 
 const createdIds: string[] = [];
 afterEach(() => {
@@ -13,10 +12,10 @@ afterEach(() => {
   }
 });
 
-function postRequest(token: string | null, body: unknown) {
+function postRequest(userId: string | null, body: unknown) {
   return new NextRequest("http://localhost/api/v1/products", {
     method: "POST",
-    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json" },
+    headers: { ...(userId ? { "x-demo-user-id": userId } : {}), "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 }
@@ -27,12 +26,10 @@ describe("product management API", () => {
     const unauthenticated = await createProduct(postRequest(null, body));
     expect(unauthenticated.status).toBe(401);
 
-    const visitorToken = issueDemoToken("user-vis-01");
-    const forbidden = await createProduct(postRequest(visitorToken, body));
+    const forbidden = await createProduct(postRequest("user-vis-01", body));
     expect(forbidden.status).toBe(403);
 
-    const operationsToken = issueDemoToken("user-ops-01");
-    const created = await createProduct(postRequest(operationsToken, body));
+    const created = await createProduct(postRequest("user-ops-01", body));
     expect(created.status).toBe(201);
     const payload = await created.json() as { data: { id: string; sku: string; stock: number } };
     createdIds.push(payload.data.id);
@@ -40,14 +37,14 @@ describe("product management API", () => {
   });
 
   it("rejects duplicate SKU (case-insensitive) and patches product fields", async () => {
-    const token = issueDemoToken("user-gm-01");
+    const userId = "user-gm-01";
     const existing = demoStore.data.products[0];
-    const duplicate = await createProduct(postRequest(token, {
+    const duplicate = await createProduct(postRequest(userId, {
       sku: existing.sku.toLowerCase(), name: "کالای تکراری", category: "آزمایش", unit: "عدد", price: 1, stock: 0,
     }));
     expect(duplicate.status).toBe(409);
 
-    const created = await createProduct(postRequest(token, {
+    const created = await createProduct(postRequest(userId, {
       sku: "ARENA-PATCH-TEST", name: "کالای قابل ویرایش", category: "آزمایش", unit: "عدد", price: 5_000, stock: 2, wholesalePrice: 4_500,
     }));
     const createdPayload = await created.json() as { data: { id: string } };
@@ -55,7 +52,7 @@ describe("product management API", () => {
 
     const patchRequest = new NextRequest(`http://localhost/api/v1/products/${createdPayload.data.id}`, {
       method: "PATCH",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      headers: { "x-demo-user-id": userId, "content-type": "application/json" },
       body: JSON.stringify({ stock: 8, wholesalePrice: null }),
     });
     const patched = await updateProduct(patchRequest, { params: Promise.resolve({ id: createdPayload.data.id }) });

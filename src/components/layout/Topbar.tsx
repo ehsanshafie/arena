@@ -7,7 +7,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth, useSidebar } from "@/lib/store/auth";
 import { useSimulation } from "@/lib/store/simulation";
 import { cn, formatJalali, timeAgoFa, toFaDigits } from "@/lib/format";
-import { api, setDemoAuthToken } from "@/infrastructure/api/client";
+import { api, setDemoAuthUserId } from "@/infrastructure/api/client";
 import { Avatar, Badge } from "@/components/ui";
 import { SyncChip } from "./SyncChip";
 import type { AppNotification } from "@/lib/types";
@@ -145,7 +145,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
               <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex min-h-10 items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><UserRound size={14} />پروفایل کاربری</Link>
               <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex min-h-10 items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><Settings size={14} />تنظیمات سیستم</Link>
             </>}
-            <button onClick={() => { void api.post("/auth/logout").catch(() => undefined); setDemoAuthToken(null); logout(); router.replace("/login"); }} className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50"><LogOut size={14} />خروج از حساب</button>
+            <button onClick={() => { void api.post("/auth/logout").catch(() => undefined); setDemoAuthUserId(null); logout(); router.replace("/login"); }} className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50"><LogOut size={14} />خروج از حساب</button>
           </div>
         )}
       </div>

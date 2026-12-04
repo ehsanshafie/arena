@@ -1,91 +1,21 @@
 // Server-side authorization boundary for the demo REST API.
-// NOT a substitute for Laravel Sanctum — this only gates the demo deployment.
-// Every mutating route must call one of these helpers. GET routes stay readable in the demo.
+// This deliberately lightweight identity header is permitted ONLY for the mock demo provider.
+// Never use it as production authentication; production sessions belong in Laravel Sanctum.
 import { NextRequest, NextResponse } from "next/server";
 import { demoStore } from "@/infrastructure/mock/store";
 import { PERMISSION_MATRIX, type Permission } from "@/lib/permissions";
 import type { Role } from "@/lib/types";
-import crypto from "node:crypto";
 
 export interface ServerSession { userId: string; role: Role; name: string }
 
-// ─── Stateless signed demo tokens ───
-// API route bundles and serverless instances do not share process memory. Signed, expiring
-// claims let a token issued by /auth/login be verified by any API route without a registry.
-// This is demo-only; production authentication belongs in Laravel Sanctum.
-const TOKEN_PREFIX = "demo-token-";
-export const DEMO_AUTH_COOKIE = "cheraghestan-demo-session";
-export const DEMO_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
-const DEMO_FALLBACK_SECRET = "cheraghestan-demo-token-signing-key-change-for-production";
-interface DemoTokenClaims { sub: string; exp: number; nonce: string }
-
-function signingSecret(): string {
-  // Set the same DEMO_AUTH_SECRET on every hosted instance to keep login valid across workers.
-  // The fallback only keeps this mock/demo app usable when no server secret is configured.
-  return process.env.DEMO_AUTH_SECRET || DEMO_FALLBACK_SECRET;
-}
-
-function sign(payload: string): string {
-  return crypto.createHmac("sha256", signingSecret()).update(payload).digest("base64url");
-}
-
-export function issueDemoToken(userId: string): string {
-  const claims: DemoTokenClaims = {
-    sub: userId,
-    exp: Math.floor(Date.now() / 1000) + DEMO_TOKEN_TTL_SECONDS,
-    nonce: crypto.randomBytes(16).toString("base64url"),
-  };
-  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
-  return `${TOKEN_PREFIX}${payload}.${sign(payload)}`;
-}
-
-// Arena exposes port previews over HTTPS, though its proxy can make the request look like HTTP to Next.js.
-// Always use a cross-site-compatible cookie; Bearer auth remains available for plain local clients.
-const demoAuthCookieOptions = { httpOnly: true, sameSite: "none" as const, secure: true, path: "/" };
-
-export function setDemoAuthCookie(response: NextResponse, token: string): NextResponse {
-  response.cookies.set(DEMO_AUTH_COOKIE, token, { ...demoAuthCookieOptions, maxAge: DEMO_TOKEN_TTL_SECONDS });
-  return response;
-}
-
-export function clearDemoAuthCookie(response: NextResponse): NextResponse {
-  response.cookies.set(DEMO_AUTH_COOKIE, "", { ...demoAuthCookieOptions, maxAge: 0 });
-  return response;
-}
-
-function decodeDemoToken(token: string): DemoTokenClaims | null {
-  const match = /^demo-token-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(token);
-  if (!match) return null;
-  const [, payload, signature] = match;
-  const expected = Buffer.from(sign(payload), "base64url");
-  let received: Buffer;
-  try { received = Buffer.from(signature, "base64url"); } catch { return null; }
-  if (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) return null;
-
-  try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<DemoTokenClaims>;
-    if (typeof claims.sub !== "string" || typeof claims.exp !== "number" || typeof claims.nonce !== "string") return null;
-    if (!Number.isSafeInteger(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)) return null;
-    return claims as DemoTokenClaims;
-  } catch {
-    return null;
-  }
-}
-
-/** Resolves the session from Authorization: Bearer <signed demo token issued at login>. */
+/** Resolve the client-selected account for the demo UI; API instances need no shared session store. */
 export function getSession(req: NextRequest): ServerSession | null {
-  if (process.env.DEMO_AUTH_ENABLED === "false") return null; // demo auth explicitly disabled
-  const authorization = req.headers.get("authorization") ?? "";
-  const bearerToken = /^Bearer\s+(demo-token-[A-Za-z0-9_.-]+)$/.exec(authorization.trim())?.[1];
-  // Cookie auth avoids depending on client-side localStorage rehydration; retain Bearer for API clients.
-  const tokens = [req.cookies.get(DEMO_AUTH_COOKIE)?.value, bearerToken].filter((token): token is string => Boolean(token));
-  for (const token of tokens) {
-    const claims = decodeDemoToken(token);
-    if (!claims) continue;
-    const user = demoStore.data.users.find(candidate => candidate.id === claims.sub);
-    if (user) return { userId: user.id, role: user.role, name: user.name };
-  }
-  return null;
+  if (process.env.DEMO_AUTH_ENABLED === "false") return null;
+  if ((process.env.DATA_PROVIDER ?? "mock").toLowerCase() !== "mock") return null;
+  const userId = req.headers.get("x-demo-user-id")?.trim();
+  if (!userId) return null;
+  const user = demoStore.data.users.find(candidate => candidate.id === userId);
+  return user ? { userId: user.id, role: user.role, name: user.name } : null;
 }
 
 const unauthorized = () =>

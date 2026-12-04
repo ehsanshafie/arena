@@ -25,7 +25,7 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 ### 2) دریافت داده
 - **TanStack Query** برای کش/refetch/invalidation (`queryKey`ها به‌ازای هر ماژول).
 - **Zustand** برای دو استور کاملاً کلاینتی:
-  - `useAuth` — نشست جاری (`localStorage`، کاربر + نقش + توکن دمو).
+  - `useAuth` — حساب نمایشی انتخاب‌شده (`localStorage`، کاربر + نقش؛ هیچ توکن/cookie نشست صادر نمی‌شود).
   - `useSimulation` — موتور شبیه‌سازی زنده (۱ ثانیه‌ای): موقعیت ویزیتورها، پیشرفت ویزیت‌ها، رویدادهای تصادفی.
 - خطاها با Toast سراسری؛ حالت خالی (`EmptyState`) و خطا (`ErrorState`) اجباری در هر فهرست.
 
@@ -45,7 +45,7 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 
 ### 5) مجوزها (Permissions)
 - ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش سازمانی و نقش `visitor`. مدیریت کاتالوگ کالا (`products.manage`) به مدیرعامل و مدیر عملیات داده شده و API نیز سمت سرور آن را کنترل می‌کند.
-- **هشدار امنیتی:** کنترل فعلی سمت کلاینت است و صرفاً UX را شکل می‌دهد؛ در تولید باید در Laravel با **Policy + Gate** اعمال شود و نقش‌ها داخل توکن Sanctum/Claims حمل شوند.
+- **هشدار امنیتی:** در mock، routeها نقش را با `x-demo-user-id` قابل‌جعل‌شده resolve می‌کنند و permissionها را سمت سرور بررسی می‌کنند؛ این فقط برای دادهٔ ساختگی است. در تولید احراز هویت باید با Laravel Sanctum و **Policy + Gate** انجام شود.
 
 ### 5.5) موتور هدایا و پروموشن‌ها
 - منطق خالص در `src/lib/promotions.ts`: `evaluatePromotions(lines, promos, products, now)` — بدون وابستگی به UI.
@@ -68,7 +68,7 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 
 ### 5.9) مرز امنیت و قابلیت اطمینان (از ممیزی v3)
 - **مرجعیت سرور در سفارش**: قیمت از مأخذ (`products.price`)، مجموع‌ها با ریاضی صحیح ریالی (`order-math.ts`)، سقف تخفیف به تفکیک نقش، بررسی موجودی پرداختی+هدیه، سقف اعتبار (مدیر override مجاز و ثبت می‌شود)، اجرای مجدد موتور پروموشن روی سرور برای هدایا، ایدمپوتنسی با `clientRequestId`. جزئیات: `docs/CODE_AUDIT.md`.
-- **احراز/مجوز سمت سرور**: توکن تصادفی دمو + رجیستری داخل‌فرآیندی، ابطال با logout، محدودیت تلاش ورود؛ مسیرهای نوشتنی `requireAuth`/`requirePermission` (`server-auth.ts`). این Demo auth است — Sanctum برای تولید الزامی است.
+- **احراز/مجوز دمو سمت سرور**: routeهای محافظت‌شده هویت را از `x-demo-user-id` (فقط در mock) resolve می‌کنند و gateهای `requireAuth`/`requirePermission` نقش را بررسی می‌کنند. این هدر قابل جعل است و مرز امنیتی برای دادهٔ واقعی نیست؛ ورود محدودیت تلاش دارد، خروج کلاینت state محلی را پاک می‌کند. Sanctum/Policy برای تولید الزامی است.
 - **پایداری ذخیرهٔ دمو**: نوشتن اتمیک (tmp+rename)، قرنطینهٔ اسنپ‌شات خراب، پرتاب خطا در persistence ناموفق، غیرفعال با `DATA_PROVIDER≠mock` یا `DEMO_STORE_PERSIST=0`.
 - **Outbox آفلاین**: بازیابی lease خراب‌شده (syncing↦pending)، Backoff نمایی با سقف، طبقه‌بندی خطا (network/5xx دوباره‌تلاش؛ 4xx/validation → failed)، قفل بین‌تبی + BroadcastChannel. هستهٔ خالص: `outbox-core.ts`.
 

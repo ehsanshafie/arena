@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Zap, Loader2, ShieldCheck, MapPinned, Users, ClipboardCheck, LockKeyhole } from "lucide-react";
-import { api, setDemoAuthToken } from "@/infrastructure/api/client";
+import { api, setDemoAuthUserId } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
 import { DEMO_ACCOUNTS } from "@/lib/permissions";
 import { Button, DemoBadge, useToast } from "@/components/ui";
@@ -28,9 +28,9 @@ export default function LoginPage() {
   const onSubmit = async (values: FormValues) => {
     setLoading(true);
     try {
-      const { data } = await api.post<{ user: AuthUser; token: string }>("/auth/login", values);
-      setDemoAuthToken(data.token);
-      login(data.user, data.token);
+      const { data } = await api.post<{ user: AuthUser }>("/auth/login", values);
+      setDemoAuthUserId(data.user.id);
+      login(data.user);
       toast(`خوش آمدید، ${data.user.name}`, "success");
       router.replace("/dashboard");
     } catch (err) {

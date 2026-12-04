@@ -56,7 +56,7 @@ npm run dev        # http://localhost:3000
 
 ### احراز هویت و مجوزها (در این دمو)
 
-ورود با حساب‌های نمایشی (`gm@cheraghestan.ir` / `supervisor@cheraghestan.ir` / `ops@cheraghestan.ir` / `visitor@cheraghestan.ir` — رمز `demo1234`). **همهٔ عملیات نوشتنی API نیازمند هدر `Authorization: Bearer <token>` هستند** (توکن تصادفی و قابل‌ابطال با `POST /auth/logout`؛ محدودیت ۱۰ تلاش ورود در ۱۰ دقیقه). توکن دمو جایگزین Sanctum نیست — مرز واقعی مجوزها در Laravel Policy است (docs/LARAVEL.md).
+ورود با حساب‌های نمایشی (`gm@cheraghestan.ir` / `supervisor@cheraghestan.ir` / `ops@cheraghestan.ir` / `visitor@cheraghestan.ir` — رمز `demo1234`). رابط برای endpointهای محافظت‌شده شناسهٔ حساب منتخب را در هدر `x-demo-user-id` می‌فرستد؛ این سازوکار فقط برای دادهٔ mock است و قابل جعل است، پس احراز هویت امن/تولیدی محسوب نمی‌شود. خروج با پاک‌کردن حساب منتخب از state محلی انجام می‌شود؛ ورود به ۱۰ تلاش در ۱۰ دقیقه محدود است. تولید باید از Laravel Sanctum و Laravel Policy استفاده کند (docs/LARAVEL.md).
 
 ## مستندات
 

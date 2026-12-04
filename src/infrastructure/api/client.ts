@@ -1,5 +1,5 @@
 // Typed fetch client for the REST API. The UI never imports mock records directly.
-// Responsibilities: base URL, auth token (demo token from the auth store), request-id,
+// Responsibilities: base URL, mock demo identity, request-id,
 // timeout, consistent error model, PER-REQUEST idempotency keys.
 // Retry policy: GETs may retry once on network failure; writes NEVER auto-retry
 // (blind retry of a financial POST can double-charge — replays must use clientRequestId).
@@ -12,30 +12,17 @@ export class ApiError extends Error {
   }
 }
 
-const DEMO_AUTH_KEY = "cheraghestan-demo-auth";
-type DemoAuthWindow = Window & { __cheraghestanDemoToken?: string | null };
+type DemoAuthWindow = Window & { __cheraghestanDemoUserId?: string | null };
 
-/** Store the just-issued token on window so separate Next client chunks see it immediately. */
-export function setDemoAuthToken(token: string | null) {
-  if (typeof window !== "undefined") (window as DemoAuthWindow).__cheraghestanDemoToken = token;
+/** Share the selected mock account between Next client chunks without browser cookies or tokens. */
+export function setDemoAuthUserId(userId: string | null) {
+  if (typeof window !== "undefined") (window as DemoAuthWindow).__cheraghestanDemoUserId = userId;
 }
 
-function readDemoToken(): string | null {
-  if (typeof window !== "undefined") {
-    const runtimeToken = (window as DemoAuthWindow).__cheraghestanDemoToken;
-    if (runtimeToken) return runtimeToken;
-  }
-  const inMemoryToken = useAuth.getState().token;
-  if (inMemoryToken) return inMemoryToken;
+function readDemoUserId(): string | null {
   if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(DEMO_AUTH_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { state?: { token?: string | null } };
-    return parsed?.state?.token ?? null;
-  } catch {
-    return null;
-  }
+  const runtimeUserId = (window as DemoAuthWindow).__cheraghestanDemoUserId;
+  return runtimeUserId || useAuth.getState().user?.id || null;
 }
 
 const newRequestId = () =>
@@ -45,20 +32,20 @@ let sessionExpiryRedirecting = false;
 function recoverExpiredSession() {
   if (typeof window === "undefined" || window.location.pathname === "/login" || sessionExpiryRedirecting) return;
   sessionExpiryRedirecting = true;
-  setDemoAuthToken(null);
+  setDemoAuthUserId(null);
   useAuth.getState().logout();
   window.location.replace("/login?session=expired");
 }
 
 async function request<T>(method: string, path: string, body?: unknown, query?: Record<string, string | number | boolean | undefined>): Promise<{ data: T; meta?: ApiMeta }> {
   const qs = query ? "?" + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString() : "";
-  const token = readDemoToken();
+  const demoUserId = readDemoUserId();
   const doFetch = () => fetch(`/api/v1${path}${qs}`, {
     method,
     credentials: "same-origin",
     headers: {
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(demoUserId ? { "x-demo-user-id": demoUserId } : {}),
       "x-request-id": newRequestId(),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,

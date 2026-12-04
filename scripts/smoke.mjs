@@ -18,9 +18,11 @@ const loginRes = await fetch(`${BASE}/api/v1/auth/login`, {
   body: JSON.stringify({ username: "gm@cheraghestan.ir", password: "demo1234" }),
 });
 const login = await j(loginRes);
-ok("login (gm) issues a token", loginRes.status === 200 && login?.data?.token);
-const token = login?.data?.token;
-const H = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+const demoUserId = login?.data?.user?.id;
+ok("login (gm) selects the demo account", loginRes.status === 200 && demoUserId === "user-gm-01" && !login?.data?.token);
+const H = { "x-demo-user-id": demoUserId ?? "", "content-type": "application/json" };
+const dashboard = await fetch(`${BASE}/api/v1/dashboard/overview?range=today`, { headers: H });
+ok("selected demo identity reaches protected dashboard", dashboard.status === 200, `HTTP ${dashboard.status}`);
 
 // unauthenticated ⇒ 401 UNAUTHENTICATED (never 200/500)
 const unauth = await fetch(`${BASE}/api/v1/reports/custom`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
@@ -66,6 +68,9 @@ if (tplId) {
 // login throttle page still reachable (UI shell)
 const home = await fetch(`${BASE}/login`);
 ok("/login renders", home.status === 200);
+const logoutRes = await fetch(`${BASE}/api/v1/auth/logout`, { method: "POST" });
+const logoutBody = await j(logoutRes);
+ok("logout is cookie-free and succeeds", logoutRes.status === 200 && logoutBody?.data?.loggedOut === true && !logoutRes.headers.has("set-cookie"));
 
 console.log(failures === 0 ? "\nSMOKE ✓ all checks passed" : `\nSMOKE ✗ ${failures} check(s) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
