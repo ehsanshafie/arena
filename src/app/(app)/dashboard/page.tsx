@@ -12,10 +12,11 @@ import {
 } from "recharts";
 import { api } from "@/infrastructure/api/client";
 import { useSimulation } from "@/lib/store/simulation";
-import { KpiCard, Card, CardHeader, Badge, DemoBadge, Spinner, Avatar } from "@/components/ui";
-import { formatToman, formatNumber, formatJalali, timeAgoFa, toFaDigits } from "@/lib/format";
+import { KpiCard, Card, CardHeader, Badge, Spinner } from "@/components/ui";
+import { formatToman, formatJalali, toFaDigits } from "@/lib/format";
 import { ORDER_STATUS_LABELS, type Order, type Customer, type ActivityEvent, type User } from "@/lib/types";
 import { useAuth } from "@/lib/store/auth";
+import { VisitorDashboard } from "@/components/dashboard/VisitorDashboard";
 
 interface Overview {
   range: string;
@@ -45,6 +46,12 @@ const RANGE_OPTIONS = [
 const STATUS_COLORS = ["#f59e0b", "#276e54", "#0ea5e9", "#10b981", "#f43f5e", "#94a3b8", "#a78bfa"];
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  if (user?.role === "visitor") return <VisitorDashboard />;
+  return <OperationsDashboard />;
+}
+
+function OperationsDashboard() {
   const { user } = useAuth();
   const [range, setRange] = useState("today");
   const [visitorId, setVisitorId] = useState("");

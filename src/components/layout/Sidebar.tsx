@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon, Package,
-  Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift,
+  Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift, X,
 } from "lucide-react";
 import { cn } from "@/lib/format";
 import { useSidebar } from "@/lib/store/auth";
@@ -11,7 +11,6 @@ import type { Role } from "@/lib/types";
 import { can, type Permission } from "@/lib/permissions";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/infrastructure/api/client";
-import { useAuth } from "@/lib/store/auth";
 
 const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; perm: Permission; section: string; live?: boolean; badgeKey?: "orders" }> = [
   { href: "/dashboard", label: "داشبورد مدیریتی", icon: LayoutDashboard, perm: "dashboard.view", section: "overview" },
@@ -33,15 +32,15 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; pe
 
 const SECTION_LABEL: Record<string, string> = { overview: "نمای کلی", operations: "عملیات میدانی", analysis: "تحلیل و مدیریت" };
 
-export function Sidebar({ role }: { role: Role }) {
+export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobileOpen: boolean; onCloseMobile: () => void }) {
   const pathname = usePathname();
   const { collapsed, toggle } = useSidebar();
-  const user = useAuth(s => s.user);
-
+  const canViewApprovalQueue = can(role, "orders.approve");
   const ordersQuery = useQuery({
     queryKey: ["pending-approval-count"],
     queryFn: () => api.get<unknown[]>("/orders", { status: "pending_approval", per_page: 1 }),
     refetchInterval: 30_000,
+    enabled: canViewApprovalQueue,
   });
   const pendingOrders = ordersQuery.data?.meta?.total ?? 0;
 
@@ -49,21 +48,21 @@ export function Sidebar({ role }: { role: Role }) {
   const sections = ["overview", "operations", "analysis"];
 
   return (
-    <aside className={cn(
-      "fixed inset-y-0 right-0 z-40 flex flex-col border-l border-white/10 bg-[#12312a] text-emerald-50/90 transition-all duration-300",
-      collapsed ? "w-[72px]" : "w-[248px]",
+    <aside aria-label="ناوبری اصلی" className={cn(
+      "fixed inset-y-0 right-0 z-50 flex w-[min(86vw,18rem)] flex-col border-l border-white/10 bg-[#12312a] text-emerald-50/90 shadow-xl transition-transform duration-300 md:z-40 md:w-[248px] md:translate-x-0 md:shadow-none",
+      mobileOpen ? "translate-x-0" : "translate-x-full",
+      collapsed && "md:w-[72px]",
     )}>
       {/* Brand */}
       <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-white/10 px-4">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-[#12312a] shadow">
           <Zap size={18} strokeWidth={2.5} fill="currentColor" className="text-[#12312a]" />
         </div>
-        {!collapsed && (
-          <div className="min-w-0">
-            <div className="text-[15px] font-extrabold leading-5 text-white">چراغستان</div>
-            <div className="text-[9px] font-medium tracking-wide text-emerald-200/60">CHERAGHESTAN FIELD SALES</div>
-          </div>
-        )}
+        <div className={cn("min-w-0 flex-1", collapsed && "md:hidden")}>
+          <div className="text-[15px] font-extrabold leading-5 text-white">چراغستان</div>
+          <div className="text-[9px] font-medium tracking-wide text-emerald-200/60">CHERAGHESTAN FIELD SALES</div>
+        </div>
+        <button type="button" onClick={onCloseMobile} aria-label="بستن منو" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-emerald-100/75 hover:bg-white/10 md:hidden"><X size={18} /></button>
       </div>
 
       {/* Nav */}
@@ -73,26 +72,26 @@ export function Sidebar({ role }: { role: Role }) {
           if (!items.length) return null;
           return (
             <div key={section} className="mb-3">
-              {!collapsed && <div className="mb-1 px-2 text-[9px] font-extrabold uppercase tracking-widest text-emerald-200/40">{SECTION_LABEL[section]}</div>}
+              {(!collapsed || mobileOpen) && <div className="mb-1 px-2 text-[9px] font-extrabold uppercase tracking-widest text-emerald-200/40">{SECTION_LABEL[section]}</div>}
               <ul className="space-y-0.5">
                 {items.map(item => {
                   const active = pathname === item.href || pathname.startsWith(item.href + "/");
                   const badge = item.badgeKey === "orders" && pendingOrders > 0 ? pendingOrders : null;
                   return (
                     <li key={item.href}>
-                      <Link href={item.href} title={collapsed ? item.label : undefined}
+                      <Link href={item.href} onClick={onCloseMobile} title={collapsed && !mobileOpen ? item.label : undefined}
                         className={cn(
                           "group flex items-center gap-2.5 rounded-lg px-2 py-2 text-[12px] font-semibold transition-all",
                           active ? "bg-emerald-400/15 text-amber-300" : "text-emerald-50/75 hover:bg-white/5 hover:text-white",
                         )}>
                         <item.icon size={18} strokeWidth={active ? 2.4 : 2} className={cn("shrink-0", active ? "text-amber-400" : "text-emerald-200/60 group-hover:text-emerald-100")} />
-                        {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-                        {!collapsed && item.live && (
+                        {(!collapsed || mobileOpen) && <span className="flex-1 truncate">{item.label}</span>}
+                        {(!collapsed || mobileOpen) && item.live && (
                           <span className="flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-300">
                             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />LIVE
                           </span>
                         )}
-                        {!collapsed && badge != null && (
+                        {(!collapsed || mobileOpen) && badge != null && (
                           <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1 text-[9px] font-extrabold text-[#12312a] font-num">{badge}</span>
                         )}
                       </Link>
@@ -107,14 +106,14 @@ export function Sidebar({ role }: { role: Role }) {
 
       {/* Demo mode footer + collapse */}
       <div className="shrink-0 border-t border-white/10 p-2">
-        {!collapsed && (
+        {(!collapsed || mobileOpen) && (
           <div className="mb-2 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3 py-2">
             <div className="text-[10px] font-extrabold text-amber-300">حالت نمایشی (DEMO MODE)</div>
-            <div className="mt-0.5 text-[9px] leading-4 text-amber-100/60">کلیه داده‌ها ساختگی و صرفاً برای دمو هستند و GPS واقعی نیست.</div>
+            <div className="mt-0.5 text-[9px] leading-4 text-amber-100/60">داده‌های نمونه نمایشی‌اند؛ ثبت حضور با موقعیت دستگاه انجام می‌شود.</div>
           </div>
         )}
         <button onClick={toggle} aria-label={collapsed ? "باز کردن منو" : "جمع کردن منو"}
-          className="flex w-full items-center justify-center gap-2 rounded-lg py-2 text-[11px] font-bold text-emerald-100/60 hover:bg-white/5 hover:text-white">
+          className="hidden w-full items-center justify-center gap-2 rounded-lg py-2 text-[11px] font-bold text-emerald-100/60 hover:bg-white/5 hover:text-white md:flex">
           <ChevronRight size={16} className={cn("transition-transform", collapsed ? "rotate-0" : "rotate-180")} />
           {!collapsed && "جمع کردن منو"}
         </button>

@@ -1,6 +1,6 @@
 // Server-side authorization boundary for the demo REST API.
-// NOT a substitute for Laravel Sanctum — this only gates the demo deployment.
-// Every mutating route must call one of these helpers. GET routes stay readable in the demo.
+// This deliberately lightweight identity header is permitted ONLY for the mock demo provider.
+// Never use it as production authentication; production sessions belong in Laravel Sanctum.
 import { NextRequest, NextResponse } from "next/server";
 import { demoStore } from "@/infrastructure/mock/store";
 import { PERMISSION_MATRIX, type Permission } from "@/lib/permissions";
@@ -8,37 +8,14 @@ import type { Role } from "@/lib/types";
 
 export interface ServerSession { userId: string; role: Role; name: string }
 
-// ─── Demo token registry (module-scoped, in-memory) ───
-// Tokens are random (128-bit) and only exist after a real login — they are NOT enumerable,
-// unlike the old `demo-token-<userId>` scheme where any token could be forged by hand.
-// Server restart ⇒ all sessions invalidated (re-login required). Production: Laravel Sanctum.
-import crypto from "node:crypto";
-
-const tokenRegistry = new Map<string, string>(); // token → userId
-const TOKEN_PREFIX = "demo-token-";
-
-export function issueDemoToken(userId: string): string {
-  const token = `${TOKEN_PREFIX}${crypto.randomBytes(16).toString("hex")}`;
-  tokenRegistry.set(token, userId);
-  return token;
-}
-
-export function revokeDemoToken(token: string): void { tokenRegistry.delete(token); }
-
-/** TEST-ONLY: clears the registry between test runs. */
-export function __clearDemoTokens(): void { tokenRegistry.clear(); }
-
-/** Resolves the session from Authorization: Bearer <random demo token issued at login>. */
+/** Resolve the client-selected account for the demo UI; API instances need no shared session store. */
 export function getSession(req: NextRequest): ServerSession | null {
-  if (process.env.DEMO_AUTH_ENABLED === "false") return null; // demo auth explicitly disabled
-  const h = req.headers.get("authorization") ?? "";
-  const m = /^Bearer\s+(demo-token-[a-f0-9]{32})$/.exec(h.trim());
-  if (!m) return null;
-  const id = tokenRegistry.get(m[1]);
-  if (!id) return null;
-  const u = demoStore.data.users.find(u => u.id === id);
-  if (!u) return null;
-  return { userId: u.id, role: u.role, name: u.name };
+  if (process.env.DEMO_AUTH_ENABLED === "false") return null;
+  if ((process.env.DATA_PROVIDER ?? "mock").toLowerCase() !== "mock") return null;
+  const userId = req.headers.get("x-demo-user-id")?.trim();
+  if (!userId) return null;
+  const user = demoStore.data.users.find(candidate => candidate.id === userId);
+  return user ? { userId: user.id, role: user.role, name: user.name } : null;
 }
 
 const unauthorized = () =>

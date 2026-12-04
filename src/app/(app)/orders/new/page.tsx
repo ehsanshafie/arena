@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -64,7 +64,7 @@ function NewOrderInner() {
     const c = customers.find(c => c.id === customerId);
     return (c?.priceTier ?? "retail") as import("@/lib/types").PriceTier;
   }, [customers, customerId]);
-  const effPrice = (p: Product) => resolveUnitPrice(p, priceTier);
+  const effPrice = useCallback((p: Product) => resolveUnitPrice(p, priceTier), [priceTier]);
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   const categories = useMemo(() => [...new Set(products.map(p => p.category))], [products]);
   const filteredProducts = useMemo(() => products.filter(p => {
@@ -92,7 +92,7 @@ function NewOrderInner() {
   const promoLines: PromoCartLine[] = useMemo(() => cart.map(l => ({
     productId: l.product.id, category: l.product.category, brand: l.product.brand,
     qty: l.qty, unitPrice: effPrice(l.product) * (1 - l.discountPct / 100),
-  })), [cart]);
+  })), [cart, effPrice]);
   const promoEval = useMemo(() => evaluatePromotions(promoLines, promotions, productById, new Date()), [promoLines, promotions, productById]);
   const appliedPromoGifts = promoEval.applied.map(a => ({ productId: a.giftProductId, qty: a.giftQty, reason: "promotion" as const, promotionId: a.promotion.id, promotionName: a.promotion.name, unitPrice: productById.get(a.giftProductId)?.price ?? 0 }));
   const manualGiftLines = manualGifts.map(g => ({ productId: g.product.id, qty: g.qty, reason: "manual" as const, promotionId: null, promotionName: null, manualReason: g.reason, unitPrice: g.product.price }));

@@ -1,11 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Zap, Loader2, ShieldCheck, MapPinned, Users, ClipboardCheck, LockKeyhole } from "lucide-react";
-import { api } from "@/infrastructure/api/client";
+import { api, setDemoAuthUserId } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
 import { DEMO_ACCOUNTS } from "@/lib/permissions";
 import { Button, DemoBadge, useToast } from "@/components/ui";
@@ -19,6 +19,8 @@ export default function LoginPage() {
   const login = useAuth(s => s.login);
   const toast = useToast();
   const [loading, setLoading] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  useEffect(() => { setSessionExpired(new URLSearchParams(window.location.search).get("session") === "expired"); }, []);
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema), defaultValues: { username: "gm@cheraghestan.ir", password: "demo1234" },
   });
@@ -26,8 +28,9 @@ export default function LoginPage() {
   const onSubmit = async (values: FormValues) => {
     setLoading(true);
     try {
-      const { data } = await api.post<{ user: AuthUser; token: string }>("/auth/login", values);
-      login(data.user, data.token);
+      const { data } = await api.post<{ user: AuthUser }>("/auth/login", values);
+      setDemoAuthUserId(data.user.id);
+      login(data.user);
       toast(`خوش آمدید، ${data.user.name}`, "success");
       router.replace("/dashboard");
     } catch (err) {
@@ -82,6 +85,7 @@ export default function LoginPage() {
             </div>
             <DemoBadge />
           </div>
+          {sessionExpired && <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900">نشست قبلی معتبر نیست یا منقضی شده است؛ با حساب کاربری خود دوباره وارد شوید.</div>}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-pop">
             <div className="flex items-center gap-2.5">
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-700"><LockKeyhole size={19} /></div>

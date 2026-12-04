@@ -4,7 +4,7 @@
 
 ## قواعد عمومی
 
-> **احراز هویت:** از v3، همهٔ عملیات نوشتنی (POST/PATCH/DELETE) به `Authorization: Bearer <token>` نیاز دارند (از `POST /auth/login`؛ تصادفی، با ابطال `POST /auth/logout`، محدودیت ۱۰ تلاش در ۱۰ دقیقه). نبود توکن ⇒ `401 UNAUTHENTICATED`؛ نبود مجوز ⇒ `403 FORBIDDEN`. خواندن (`GET`) در دمو باز است.
+> **احراز هویت دمو:** endpointهای محافظت‌شده یک `x-demo-user-id` معتبر از حساب‌های دمو می‌خواهند؛ رابط پس از `POST /auth/login` این شناسه را در هر درخواست same-origin می‌فرستد. این فقط انتخاب هویت برای دادهٔ ساختگی است، قابل جعل است و **احراز هویت امن نیست**؛ فقط برای `DATA_PROVIDER=mock` مجاز است. شناسهٔ نامعتبر/غایب ⇒ `401 UNAUTHENTICATED`؛ نقش غیرمجاز ⇒ `403 FORBIDDEN`. در تولید باید Laravel Sanctum + Policy جایگزین شود. ورود همچنان ۱۰ تلاش در ۱۰ دقیقه را محدود می‌کند.
 > **مرجعیت سرور:** `POST /orders` قیمت را همیشه از مأخذ کالا می‌خواند (unitPrice ارسالی نادیده گرفته می‌شود)، مجموع را با ریاضی صحیح ریالی می‌سازد، سقف تخفیف نقش را اعمال می‌کند (ویزیتور ۱۰٪ / سرپرست ۳۰٪ / مدیرعامل ۱۰۰٪)، موجودی را بررسی و پس از ثبت کسر می‌کند (لغو/رد ⇒ آزادسازی)، سقف اعتبار را اعتبارسنجی می‌کند (ویزیتور: `409 CREDIT_LIMIT_EXCEEDED`؛ مدیر/سرپرست: مجاز + ثبت در فعالیت ممیزی) و همهٔ هدایا را با اجرای مجدد موتور پروموشن روی سرور بررسی می‌کند (`422 GIFT_NOT_ELIGIBLE`).
 
 - **آدرس پایه:** `same-origin` و زیر مسیر `/api/v1` (در production: `${LARAVEL_API_BASE_URL}/${LARAVEL_API_VERSION}`)
@@ -24,7 +24,7 @@
 
 ## احراز هویت
 
-نسخهٔ دمو: ورود با `POST /auth/login` و توکن تصادفی ۱۲۸‌بیتی؛ کلاینت آن را در `Authorization: Bearer <token>` می‌فرستد و `POST /auth/logout` آن را باطل می‌کند. حساب‌های دمو شامل مدیرعامل، سرپرست، مدیر عملیات و یک ویزیتور نمونه (`visitor@cheraghestan.ir`، رمز `demo1234`) هستند.
+نسخهٔ دمو: `POST /auth/login` رمز را بررسی و کاربر انتخاب‌شده را برمی‌گرداند؛ رابط فقط شناسهٔ همان حساب را به‌صورت `x-demo-user-id` در درخواست‌های API بعدی می‌فرستد. هیچ توکن یا cookie نشست صادر نمی‌شود و `POST /auth/logout` در UI با پاک‌کردن حساب ذخیره‌شده انجام می‌شود. این هدر قابل جعل است و فقط برای دادهٔ mock مناسب است، نه برای دادهٔ واقعی/تولید. حساب‌های دمو شامل مدیرعامل، سرپرست، مدیر عملیات و یک ویزیتور نمونه (`visitor@cheraghestan.ir`، رمز `demo1234`) هستند.
 
 نسخهٔ تولید: **Laravel Sanctum** — توکن Bearer در هدر `Authorization: Bearer <token>`؛ روت‌ها با middleware `auth:sanctum` و هر عملیات حساس با **Policy** کنترل می‌شود. راهبرد از `LARAVEL_AUTH_STRATEGY` خوانده می‌شود (`bearer` | `cookie`).
 
@@ -34,13 +34,13 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| POST | `/auth/login` | ورود دمو `{ username, password }` → `{ user, token, demo: true }`. توکن تصادفی ۱۲۸-بیتی (غیرقابل جعل)، نگه‌داری در رجیستری داخل‌فرآیندی؛ ری‌استارت ⇒ ابطال سشن‌ها. ۱۰ تلاش در ۱۰ دقیقه به‌ازای IP ⇒ `429 LOGIN_THROTTLED`. `DEMO_AUTH_ENABLED=false` ⇒ `403 DEMO_DISABLED` |
-| POST | `/auth/logout` | ابطال توکن همین سشن ⇒ `{ revoked }` |
+| POST | `/auth/login` | ورود دمو `{ username, password }` → `{ user, demo: true }`؛ هیچ توکن/cookie صادر نمی‌شود. بعد از موفقیت، کلاینت `user.id` را در `x-demo-user-id` برای APIهای بعدی می‌فرستد (فقط هویت mock و قابل جعل). ۱۰ تلاش در ۱۰ دقیقه به‌ازای IP ⇒ `429 LOGIN_THROTTLED`. `DEMO_AUTH_ENABLED=false` یا `DATA_PROVIDER!=mock` ⇒ `403 DEMO_DISABLED` |
+| POST | `/auth/logout` | endpoint بی‌حالت ⇒ `{ loggedOut: true }`; رابط دمو با پاک‌کردن شناسهٔ انتخاب‌شده از state/localStorage خارج می‌شود. هیچ cookie یا توکن سمت سرور وجود ندارد. |
 
 
 | متد | مسیر | توضیح | ورودی |
 |---|---|---|---|
-| POST | `/auth/login` | ورود دمو | `{ username, password }` → `{ user, token, demo:true }` |
+| POST | `/auth/login` | ورود دمو | `{ username, password }` → `{ user, demo:true }` |
 | GET  | `/search`    | جستجوی سراسری (v۲+h+c… حداقل ۲ کاراکتر) | `?q=` → `{ visitors, customers, orders, visits, routes, tasks }` (هرکدام تا ۵–۶ رکورد) |
 
 ## ۲) داشبورد

@@ -2,24 +2,23 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Search, Bell, LogOut, UserRound, Settings, ChevronDown, CalendarDays, Radio } from "lucide-react";
+import { Search, Bell, LogOut, UserRound, Settings, ChevronDown, CalendarDays, Radio, Menu } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth, useSidebar } from "@/lib/store/auth";
 import { useSimulation } from "@/lib/store/simulation";
-import { formatJalali, toFaDigits } from "@/lib/format";
-import { api } from "@/infrastructure/api/client";
+import { cn, formatJalali, timeAgoFa, toFaDigits } from "@/lib/format";
+import { api, setDemoAuthUserId } from "@/infrastructure/api/client";
 import { Avatar, Badge } from "@/components/ui";
 import { SyncChip } from "./SyncChip";
-import { timeAgoFa } from "@/lib/format";
 import type { AppNotification } from "@/lib/types";
 
 const CRUMBS: Record<string, string> = {
   dashboard: "داشبورد مدیریتی", map: "نقشه عملیات زنده", visitors: "ویزیتورها", customers: "مشتریان",
   visits: "ویزیت‌ها و فعالیت‌ها", orders: "سفارشات", routes: "برنامه‌ریزی مسیر", territories: "قلمروهای فروش",
-  attendance: "حضور و غیاب", tasks: "وظایف و پیگیری‌ها", reports: "گزارش‌ها و تحلیل", notifications: "مرکز اعلان‌ها", settings: "تنظیمات",
+  attendance: "حضور و غیاب", tasks: "وظایف و پیگیری‌ها", reports: "گزارش‌ها و تحلیل", notifications: "مرکز اعلان‌ها", settings: "تنظیمات", products: "کالاها و موجودی",
 };
 
-export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
+export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void; onOpenMenu: () => void }) {
   const { user, logout } = useAuth();
   const { collapsed } = useSidebar();
   const simStatus = useSimulation(s => s.status);
@@ -32,7 +31,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
   const qc = useQueryClient();
 
   const seg = pathname.split("/").filter(Boolean)[0] ?? "dashboard";
-  const crumb = CRUMBS[seg] ?? seg;
+  const crumb = user?.role === "visitor" && seg === "dashboard" ? "امروز من" : CRUMBS[seg] ?? seg;
 
   const { data: notifData } = useQuery({
     queryKey: ["notifications-topbar"],
@@ -58,7 +57,9 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
   const today = new Date();
 
   return (
-    <header className="fixed top-0 z-30 flex h-16 items-center gap-2 border-b border-slate-200 bg-white/90 backdrop-blur transition-all duration-300 pr-4 pl-4" style={{ right: collapsed ? 72 : 248, left: 0 }}>
+    <header className={cn("fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur transition-[right] duration-300 sm:px-4", collapsed ? "md:right-[72px]" : "md:right-[248px]")}>
+      <button type="button" onClick={onOpenMenu} aria-label="باز کردن منو" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 md:hidden"><Menu size={19} /></button>
+      <div className="min-w-0 max-w-[30vw] truncate text-[12px] font-extrabold text-slate-700 sm:max-w-[42vw] md:hidden">{crumb}</div>
       {/* Breadcrumb */}
       <div className="hidden min-w-0 items-center gap-1.5 text-[11px] md:flex">
         <Link href="/dashboard" className="font-bold text-slate-400 hover:text-brand-700">چراغستان</Link>
@@ -76,20 +77,20 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
       </div>
 
       {/* Live indicator */}
-      <Link href="/map" title="وضعیت شبیه‌ساز زنده"
+      {user.role !== "visitor" && <Link href="/map" title="وضعیت شبیه‌ساز زنده"
         className="hidden items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-extrabold text-rose-600 transition-colors hover:bg-rose-100 sm:flex">
         <Radio size={13} className={simStatus === "running" ? "animate-pulse" : ""} />
         {simStatus === "running" ? "شبیه‌سازی زنده فعال" : simStatus === "paused" ? "شبیه‌سازی متوقف" : "شبیه‌ساز آماده"}
-      </Link>
+      </Link>}
 
       <SyncChip />
 
       {/* Global search trigger */}
-      <button onClick={onOpenSearch} aria-label="جستجوی سراسری"
-        className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-slate-400 transition-colors hover:border-brand-300 hover:text-brand-700 lg:w-56 lg:justify-between">
+      {user.role !== "visitor" && <button onClick={onOpenSearch} aria-label="جستجوی سراسری"
+        className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:border-brand-300 hover:text-brand-700 sm:w-auto sm:justify-between sm:px-2.5 lg:w-56">
         <span className="flex items-center gap-2"><Search size={15} /><span className="hidden text-[12px] lg:inline">جستجوی سراسری...</span></span>
         <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-bold lg:inline">Ctrl K</kbd>
-      </button>
+      </button>}
 
       {/* Notifications */}
       <div className="relative" ref={notifRef}>
@@ -99,7 +100,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
           {unread > 0 && <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-extrabold text-white font-num">{toFaDigits(unread)}</span>}
         </button>
         {notifOpen && (
-          <div className="absolute left-0 top-11 z-50 w-96 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-pop">
+          <div className="absolute left-0 top-11 z-50 w-[min(92vw,24rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-pop">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
               <span className="text-[12px] font-extrabold text-slate-700">اعلان‌های اخیر {unread > 0 && <span className="text-rose-500">({toFaDigits(unread)} خوانده‌نشده)</span>}</span>
               <div className="flex items-center gap-2">
@@ -126,7 +127,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
 
       {/* User menu */}
       <div className="relative" ref={menuRef}>
-        <button onClick={() => setMenuOpen(v => !v)} className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 py-1 pr-1 pl-2 transition-colors hover:border-brand-300" aria-label="منوی کاربر">
+        <button onClick={() => setMenuOpen(v => !v)} className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 py-1 pr-1 pl-2 transition-colors hover:border-brand-300" aria-label="منوی کاربر">
           <Avatar name={user.name} initials={user.initials} color={user.avatarColor} size={28} />
           <span className="hidden text-right xl:block">
             <span className="block text-[10px] font-extrabold leading-4 text-slate-700">{user.name}</span>
@@ -140,9 +141,11 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
               <div className="text-[12px] font-extrabold text-slate-800">{user.name}</div>
               <div className="mt-0.5 flex items-center gap-1.5"><Badge tone="amber">DEMO</Badge><span className="text-[10px] text-slate-400">{user.phone}</span></div>
             </div>
-            <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><UserRound size={14} />پروفایل کاربری</Link>
-            <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><Settings size={14} />تنظیمات سیستم</Link>
-            <button onClick={() => { void api.post("/auth/logout").catch(() => undefined); logout(); router.replace("/login"); }} className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50"><LogOut size={14} />خروج از حساب</button>
+            {user.role !== "visitor" && <>
+              <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex min-h-10 items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><UserRound size={14} />پروفایل کاربری</Link>
+              <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex min-h-10 items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><Settings size={14} />تنظیمات سیستم</Link>
+            </>}
+            <button onClick={() => { void api.post("/auth/logout").catch(() => undefined); setDemoAuthUserId(null); logout(); router.replace("/login"); }} className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50"><LogOut size={14} />خروج از حساب</button>
           </div>
         )}
       </div>

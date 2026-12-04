@@ -60,3 +60,12 @@ body {
 
 /* Focus visibility */
 :focus-visible { outline: 2px solid #276e54; outline-offset: 2px; border-radius: 4px; }
+
+/* Dialog transitions leave positioning to Radix and respect reduced motion. */
+@keyframes dialog-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-content-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.dialog-overlay[data-state="open"] { animation: dialog-overlay-in .18s ease-out; }
+.dialog-content[data-state="open"] { animation: dialog-content-in .2s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

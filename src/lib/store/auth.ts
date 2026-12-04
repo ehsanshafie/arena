@@ -11,19 +11,27 @@ export interface AuthUser {
 
 interface AuthState {
   user: AuthUser | null;
-  token: string | null;
   isDemo: boolean;
-  login: (user: AuthUser, token: string) => void;
+  login: (user: AuthUser) => void;
   logout: () => void;
 }
 
 export const useAuth = create<AuthState>()(persist(
   (set) => ({
-    user: null, token: null, isDemo: true,
-    login: (user, token) => set({ user, token, isDemo: true }),
-    logout: () => set({ user: null, token: null }),
+    user: null, isDemo: true,
+    login: user => set({ user, isDemo: true }),
+    logout: () => set({ user: null, isDemo: true }),
   }),
-  { name: "cheraghestan-demo-auth" },
+  {
+    name: "cheraghestan-demo-auth",
+    version: 1,
+    partialize: state => ({ user: state.user, isDemo: state.isDemo }),
+    // Drop obsolete bearer tokens while preserving an existing demo user's selected account.
+    migrate: persistedState => {
+      const persisted = persistedState as { user?: AuthUser | null; isDemo?: boolean };
+      return { user: persisted.user ?? null, isDemo: true };
+    },
+  },
 ));
 
 export const useSidebar = create<{ collapsed: boolean; toggle: () => void; setCollapsed: (v: boolean) => void }>()(persist(

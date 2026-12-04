@@ -1,7 +1,9 @@
 "use client";
 // Cheraghestan design system — single import surface for reusable UI primitives.
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { Loader2, X, CheckCircle2, AlertCircle, Info, type LucideIcon } from "lucide-react";
+import React, { createContext, useCallback, useContext, useRef } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Toaster, toast as sonnerToast } from "sonner";
+import { Loader2, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/format";
 
 /* ─── Button ─── */
@@ -18,7 +20,7 @@ export function Button({ variant = "primary", size = "md", className, children, 
   const sizes = { sm: "h-8 px-3 text-xs gap-1.5", md: "h-9 px-4 text-sm gap-2", lg: "h-11 px-5 text-sm gap-2" };
   return (
     <button
-      className={cn("inline-flex items-center justify-center rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap", variants[variant], sizes[size], className)}
+      className={cn("inline-flex min-h-11 items-center justify-center rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap sm:min-h-0", variants[variant], sizes[size], className)}
       {...rest}>{children}</button>
   );
 }
@@ -61,7 +63,7 @@ export const Label = ({ children }: { children: React.ReactNode }) =>
   <label className="mb-1 block text-[11px] font-bold text-slate-600">{children}</label>;
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} className={cn("h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-[13px] placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none", className)} {...rest} />;
+  return <input ref={ref} className={cn("h-11 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-[13px] placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none sm:h-9", className)} {...rest} />;
 });
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
@@ -70,7 +72,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
 
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...rest }, ref) {
   return (
-    <select ref={ref} className={cn("h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2 text-[13px] focus:border-brand-500 focus:bg-white focus:outline-none", className)} {...rest}>
+    <select ref={ref} className={cn("h-11 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2 text-[13px] focus:border-brand-500 focus:bg-white focus:outline-none sm:h-9", className)} {...rest}>
       {children}
     </select>
   );
@@ -80,25 +82,25 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
 export function Modal({ open, onClose, title, children, footer, size = "md" }: {
   open: boolean; onClose: () => void; title: string; children: React.ReactNode; footer?: React.ReactNode; size?: "sm" | "md" | "lg" | "xl";
 }) {
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    if (open) window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [open, onClose]);
-  if (!open) return null;
+  const previousFocus = useRef<HTMLElement | null>(null);
   const widths = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal>
-      <div className="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]" onClick={onClose} />
-      <div className={cn("relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-pop", widths[size])}>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-3.5 backdrop-blur rounded-t-2xl">
-          <h3 className="text-sm font-extrabold text-slate-800">{title}</h3>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="بستن"><X size={18} /></button>
-        </div>
-        <div className="px-5 py-4">{children}</div>
-        {footer && <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-slate-100 bg-white/95 px-5 py-3 backdrop-blur rounded-b-2xl">{footer}</div>}
-      </div>
-    </div>
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-overlay fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px]" />
+        <Dialog.Content aria-describedby={undefined}
+          onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
+          onCloseAutoFocus={(event) => { event.preventDefault(); if (previousFocus.current?.isConnected) previousFocus.current.focus(); }}
+          className={cn("dialog-content fixed left-1/2 top-1/2 z-50 flex max-h-[min(90dvh,900px)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-white shadow-pop focus:outline-none", widths[size])}>
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-white px-5 py-3.5">
+            <Dialog.Title className="text-sm font-extrabold text-slate-800">{title}</Dialog.Title>
+            <Dialog.Close asChild><button type="button" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="بستن"><X size={18} /></button></Dialog.Close>
+          </div>
+          <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>
+          {footer && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3">{footer}</div>}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -152,7 +154,7 @@ export function EmptyState({ title, description, icon: Icon }: { title: string; 
 }
 
 export function Spinner({ label }: { label?: string }) {
-  return <div className="flex items-center justify-center gap-2 py-12 text-slate-400 text-[12px]"><Loader2 className="animate-spin" size={18} />{label ?? "در حال بارگذاری..."}</div>;
+  return <div role="status" className="flex items-center justify-center gap-2 py-12 text-slate-400 text-[12px]"><Loader2 className="animate-spin" size={18} />{label ?? "در حال بارگذاری..."}</div>;
 }
 
 export function Skeleton({ className }: { className?: string }) {
@@ -164,33 +166,19 @@ export function DemoBadge({ className }: { className?: string }) {
 }
 
 /* ─── Toast ─── */
-type Toast = { id: number; message: string; tone: "success" | "error" | "info" };
-const ToastCtx = createContext<(message: string, tone?: Toast["tone"]) => void>(() => {});
+type ToastTone = "success" | "error" | "info";
+const ToastCtx = createContext<(message: string, tone?: ToastTone) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((message: string, tone: Toast["tone"] = "info") => {
-    const id = Date.now() + Math.random();
-    setToasts(t => [...t.slice(-2), { id, message, tone }]);
-    window.setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 4200);
+  const push = useCallback((message: string, tone: ToastTone = "info") => {
+    sonnerToast[tone](message);
   }, []);
-  const icons = { success: CheckCircle2, error: AlertCircle, info: Info };
-  const colors = { success: "text-emerald-600 border-emerald-200", error: "text-rose-600 border-rose-200", info: "text-sky-600 border-sky-200" };
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 left-4 z-[100] flex w-80 flex-col gap-2">
-        {toasts.map(t => {
-          const Icon = icons[t.tone];
-          return (
-            <div key={t.id} className={cn("toast-in pointer-events-auto flex items-start gap-2 rounded-xl border bg-white p-3 text-[12px] font-semibold text-slate-700 shadow-pop", colors[t.tone])}>
-              <Icon size={16} className="mt-0.5 shrink-0" />
-              <span className="leading-5">{t.message}</span>
-            </div>
-          );
-        })}
-      </div>
+      <Toaster dir="rtl" position="bottom-left" richColors closeButton duration={4200} visibleToasts={3}
+        toastOptions={{ closeButtonAriaLabel: "بستن اعلان", className: "font-sans" }} />
     </ToastCtx.Provider>
   );
 }

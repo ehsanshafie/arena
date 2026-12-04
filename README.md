@@ -6,14 +6,17 @@
 
 ## پشته فنی
 
-- **Next.js 15** (App Router) + **React 19** + **TypeScript** (strict)
+- **Next.js 16.5** (App Router) + **React 19** + **TypeScript** (strict)
 |- **Tailwind CSS** (توکن‌های برند) + **Vazirmatn** (فونت فارسی، متغیر لوکال)
 - **TanStack Query** (دریافت داده + کش) · **Zustand** (استور احراز هویت و شبیه‌سازی زنده)
 - **MapLibre GL** + تایل‌های OpenStreetMap · **Recharts** (نمودارها)
 - **TanStack Table** (جداول داده) · **Zod** (اعتبارسنجی API)
-- **Vitest** (تست واحد)
+- **Radix Dialog** (دیالوگ دسترس‌پذیر) · **Sonner** (اعلان) · انیمیشن با پشتیبانی از کاهش حرکت
+- **Vitest** (تست واحد و کامپوننت)
 
 ## راه‌اندازی سریع
+
+پیش‌نیاز توسعه و تست: Node.js 22.22.2 یا جدیدتر در شاخهٔ 22، یا 24.15 و جدیدتر در شاخهٔ 24، یا 26 و جدیدتر (طبق نیاز ابزارهای تست). پس از ارتقا، `next build` دیگر lint را اجرا نمی‌کند؛ `npm run lint` را جداگانه اجرا کنید. قواعد جدید React Compiler برای کد موجود فعلاً هشدار هستند و نیاز به بازبینی تدریجی دارند. Tailwind 3 و TanStack Table 8 برای جلوگیری از تغییرات ناسازگار عمدی حفظ شده‌اند.
 
 ```bash
 npm install
@@ -56,7 +59,7 @@ npm run dev        # http://localhost:3000
 
 ### احراز هویت و مجوزها (در این دمو)
 
-ورود با حساب‌های نمایشی (`gm@cheraghestan.ir` / `supervisor@cheraghestan.ir` / `ops@cheraghestan.ir` / `visitor@cheraghestan.ir` — رمز `demo1234`). **همهٔ عملیات نوشتنی API نیازمند هدر `Authorization: Bearer <token>` هستند** (توکن تصادفی و قابل‌ابطال با `POST /auth/logout`؛ محدودیت ۱۰ تلاش ورود در ۱۰ دقیقه). توکن دمو جایگزین Sanctum نیست — مرز واقعی مجوزها در Laravel Policy است (docs/LARAVEL.md).
+ورود با حساب‌های نمایشی (`gm@cheraghestan.ir` / `supervisor@cheraghestan.ir` / `ops@cheraghestan.ir` / `visitor@cheraghestan.ir` — رمز `demo1234`). رابط برای endpointهای محافظت‌شده شناسهٔ حساب منتخب را در هدر `x-demo-user-id` می‌فرستد؛ این سازوکار فقط برای دادهٔ mock است و قابل جعل است، پس احراز هویت امن/تولیدی محسوب نمی‌شود. خروج با پاک‌کردن حساب منتخب از state محلی انجام می‌شود؛ ورود به ۱۰ تلاش در ۱۰ دقیقه محدود است. تولید باید از Laravel Sanctum و Laravel Policy استفاده کند (docs/LARAVEL.md).
 
 ## مستندات
 
