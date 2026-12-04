@@ -1,6 +1,7 @@
 // Dashboard analytics for the demo dataset. Business days use the configured attendance timezone.
 import type { DemoDataset, Order } from "@/lib/types";
 import { ATTENDANCE_TIMEZONE, tehranDateKey } from "@/lib/attendance";
+import { formatJalaliDate } from "@/lib/jalali";
 
 export type RangeKey = "today" | "yesterday" | "7d" | "30d";
 export interface DashboardFilters { range?: RangeKey; visitorId?: string | null; territoryId?: string | null; supervisorId?: string | null; }
@@ -51,16 +52,16 @@ export function computeDashboard(ds: DemoDataset, filters: DashboardFilters = {}
   const customerScope = ds.customers.filter(c => matchCustomer(c.id) && visitorIds.has(c.createdBy));
   const { from: last30 } = rangeBounds("30d", now);
   const today = tehranDateKey(now);
-  const label = new Intl.DateTimeFormat("fa-IR", { timeZone: "UTC", weekday: "short", day: "numeric" });
+  const label = (key: string) => formatJalaliDate(key, { withYear: false });
   const days = Array.from({ length: 14 }, (_, index) => shiftDateKey(today, index - 13));
   const onDay = (value: string, day: string) => tehranDateKey(new Date(value)) === day;
   const salesByDay = days.map(date => {
     const dayOrders = salesOrders(orders.filter(o => onDay(o.createdAt, date)));
-    return { day: label.format(new Date(`${date}T12:00:00Z`)), date, sales: dayOrders.reduce((sum, o) => sum + o.total, 0), orders: dayOrders.length };
+    return { day: label(date), date, sales: dayOrders.reduce((sum, o) => sum + o.total, 0), orders: dayOrders.length };
   });
   const visitsByDay = days.map(date => {
     const dayVisits = visits.filter(v => onDay(v.plannedAt, date));
-    return { day: label.format(new Date(`${date}T12:00:00Z`)), date, completed: dayVisits.filter(v => v.status === "completed").length, missed: dayVisits.filter(v => ["missed", "cancelled"].includes(v.status)).length, planned: dayVisits.filter(v => ["planned", "assigned"].includes(v.status)).length };
+    return { day: label(date), date, completed: dayVisits.filter(v => v.status === "completed").length, missed: dayVisits.filter(v => ["missed", "cancelled"].includes(v.status)).length, planned: dayVisits.filter(v => ["planned", "assigned"].includes(v.status)).length };
   });
   const orderStatusDist = ["draft", "submitted", "pending_approval", "approved", "processing", "completed", "rejected", "cancelled"].map(status => ({ status, count: rangeOrders.filter(o => o.status === status).length })).filter(x => x.count);
   const territoryPerformance = ds.territories.filter(t => !filters.territoryId || t.id === filters.territoryId).map(t => {

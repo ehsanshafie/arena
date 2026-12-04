@@ -59,7 +59,7 @@ export function buildProjectCalendar(ds: DemoDataset, session: ServerSession, fr
     const id = attendanceRecordUserId(record); if (!owner(id)) continue;
     const issue = ["late", "early_departure", "absent"].includes(record.status) || (record.lateMinutes ?? 0) > 0 || (record.earlyDepartureMinutes ?? 0) > 0;
     const notes = [ATTENDANCE_STATUS_LABELS[record.status], record.lateMinutes ? `تأخیر ${record.lateMinutes} دقیقه` : "", record.earlyDepartureMinutes ? `خروج زودتر ${record.earlyDepartureMinutes} دقیقه` : "", record.simulated ? "نمونهٔ دمو" : "ثبت‌شده"].filter(Boolean).join(" · ");
-    const clock = (at: string | null) => at && Number.isFinite(Date.parse(at)) ? new Intl.DateTimeFormat("fa-IR", { timeZone: ATTENDANCE_TIMEZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at)) : "ثبت نشده";
+    const clock = (at: string | null) => at && Number.isFinite(Date.parse(at)) ? new Intl.DateTimeFormat("fa-IR-u-ca-persian", { timeZone: ATTENDANCE_TIMEZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at)) : "ثبت نشده";
     emit({ id: `attendance-${record.id}`, kind: "attendance", date: record.date, at: record.checkIn, title: `حضور و غیاب · ${name(id) ?? "کاربر"}`, detail: `${notes} · ورود ${clock(record.checkIn)} · خروج ${clock(record.checkOut)}`, actorId: id, href: "/attendance", issue });
     if (record.checkOut && Number.isFinite(Date.parse(record.checkOut)) && tehranDateKey(new Date(record.checkOut)) !== record.date) emit({ id: `attendance-checkout-${record.id}`, kind: "attendance", at: record.checkOut, title: `خروج ثبت‌شده · ${name(id) ?? "کاربر"}`, detail: notes, actorId: id, href: "/attendance", issue });
   }

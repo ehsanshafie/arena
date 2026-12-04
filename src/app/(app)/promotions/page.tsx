@@ -17,6 +17,7 @@ import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { can } from "@/lib/permissions";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
 import type { Product, Promotion, PromotionKind } from "@/lib/types";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 
 const KIND_LABELS: Record<PromotionKind, string> = {
   buy_x_get_y: "خرید X عدد ⇒ هدیه",
@@ -373,8 +374,8 @@ export default function PromotionsPage() {
                 </div>
               </div>
             </div>
-            <div><Label>شروع (ساعت سازمان)</Label><Input type="datetime-local" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
-            <div><Label>پایان (ساعت سازمان)</Label><Input type="datetime-local" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
+            <JalaliDatePicker label="شروع (ساعت سازمان)" withTime value={form.startsAt} onChange={startsAt => setForm({ ...form, startsAt })} />
+            <JalaliDatePicker label="پایان (ساعت سازمان)" withTime value={form.endsAt} onChange={endsAt => setForm({ ...form, endsAt })} />
 
             <label className="flex cursor-pointer items-center gap-2 text-[10px] font-bold text-slate-500"><input type="checkbox" checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />فعال باشد</label>
             <label className="flex cursor-pointer items-center gap-2 text-[10px] font-bold text-slate-500" title="اگر برنده شود، هیچ پروموشن دیگری در این سفارش اعمال نمی‌شود"><input type="checkbox" checked={form.stackable} onChange={e => setForm({ ...form, stackable: e.target.checked })} />قابل تجمیع با سایر پروموشن‌ها</label>

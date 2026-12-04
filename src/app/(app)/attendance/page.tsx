@@ -15,6 +15,8 @@ import { useAccess } from "@/lib/use-access";
 import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { ATTENDANCE_STATUS_LABELS, type AttendanceRecord, type AttendanceSelfState } from "@/lib/types";
 import { formatJalali, formatTime, toFaDigits } from "@/lib/format";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
+import { todayKey } from "@/lib/jalali";
 
 type AttendanceResponse = {
   items: AttendanceRecord[];
@@ -201,7 +203,7 @@ export default function AttendancePage() {
           emptyTitle="رکوردی یافت نشد" emptyHint="فیلتر تاریخ یا کاربر را تغییر دهید."
           toolbar={
             <>
-              <Input type="date" dir="ltr" value={date} onChange={event => setDate(event.target.value)} className="w-40 text-left font-num" aria-label="فیلتر تاریخ" />
+              <JalaliDatePicker value={date} onChange={setDate} label="فیلتر تاریخ" max={todayKey()} className="w-44" />
               {!isVisitor && <Select value={userId} onChange={event => setUserId(event.target.value)} className="w-44" aria-label="پرسنل یا ویزیتور">
                 <option value="">همه کاربران</option>
                 {userOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}

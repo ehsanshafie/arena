@@ -13,6 +13,8 @@ import { Badge, Button, Card, DemoBadge, Input, Modal, Select, Spinner, Textarea
 import { formatJalali, formatToman } from "@/lib/format";
 import { ORDER_STATUS_LABELS, VISIT_STATUS_LABELS, type Customer, type Order, type User, type Visit } from "@/lib/types";
 import { VisitFormFillModal } from "@/components/visits/VisitFormFillModal";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
+import { todayKey } from "@/lib/jalali";
 
 type VisitDetail = Visit & { customer: Customer | null; visitor: User | null; order: Order | null };
 const RESULTS = ["سفارش ثبت شد", "پیش‌نویس سفارش ثبت شد", "نیاز به پیگیری", "عدم نیاز به خرید", "مشتری در دسترس نبود", "سایر"];
@@ -78,7 +80,7 @@ export default function VisitDetailPage() {
             <label className="block text-xs font-bold text-slate-700">نتیجهٔ مراجعه <span className="text-rose-600">*</span><Select className="mt-1" value={result} onChange={e => setResult(e.target.value)}><option value="">انتخاب نتیجه…</option>{RESULTS.map(r => <option key={r} disabled={(r === "سفارش ثبت شد" && (!visit.order || ["draft", "cancelled", "rejected"].includes(visit.order.status))) || (r === "پیش‌نویس سفارش ثبت شد" && visit.order?.status !== "draft")}>{r}</option>)}</Select></label>
             <label className="block text-xs font-bold text-slate-700">یادداشت <span className="font-normal text-slate-400">(اختیاری)</span><Textarea className="mt-1" maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} placeholder="نیاز مشتری یا توافق انجام‌شده…" /></label>
             <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={followUp} onChange={e => setFollowUp(e.target.checked)} className="h-4 w-4 accent-emerald-700" />این مشتری نیاز به پیگیری دارد</label>
-            {followUp && <label className="block text-xs font-bold text-slate-700">تاریخ پیگیری *<Input type="date" className="mt-1" dir="ltr" value={dueDate} onChange={e => setDueDate(e.target.value)} /><span className="mt-1 block font-normal leading-5 text-slate-500">با پایان ویزیت، یک وظیفهٔ پیگیری برای شما ساخته می‌شود.</span></label>}
+            {followUp && <div><JalaliDatePicker label="تاریخ پیگیری" required value={dueDate} onChange={setDueDate} min={todayKey()} hint="با پایان ویزیت، یک وظیفهٔ پیگیری برای شما ساخته می‌شود." /></div>}
             <Button className="w-full sm:w-auto" disabled={!result || (followUp && !followUpDueAt) || update.isPending} onClick={() => update.mutate({ status: "completed", result, notes: notes.trim(), followUpRequired: followUp, ...(followUp && followUpDueAt ? { followUpDueAt } : {}) })}><CheckCircle2 size={16} />ثبت نتیجه و پایان ویزیت</Button>
           </div>}
           {completed && <div className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-900"><p><b>نتیجه:</b> {visit.result || "ثبت نشده"}</p>{visit.notes && <p className="mt-1"><b>یادداشت:</b> {visit.notes}</p>}{visit.followUpRequired && <p className="mt-1">این مراجعه نیاز به پیگیری دارد. <Link className="font-bold underline" href="/tasks">مشاهدهٔ وظایف</Link></p>}<Link href="/my-route" className="mt-3 inline-flex min-h-11 items-center font-bold text-brand-800 underline">بازگشت به مسیر امروز</Link></div>}

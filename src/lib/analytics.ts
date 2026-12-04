@@ -5,18 +5,31 @@
 // screens can never disagree with each other.
 import type { DemoDataset, Order, Product } from "@/lib/types";
 import { tehranDateKey } from "@/lib/attendance";
+import {
+  addJalaliMonths, formatJalaliDate, formatJalaliMonth, fromJalali, jalaliMonthLength, jalaliWeekdayIndex,
+  startOfJalaliMonth, toJalali,
+} from "@/lib/jalali";
 import { isConfirmedSale } from "@/lib/report-scope";
 
 // ── Time ranges ──
-export type AnalyticsRange = "today" | "yesterday" | "7d" | "14d" | "30d" | "90d" | "custom";
+// Range presets follow the Iranian calendar where that makes sense: «این ماه» is the
+// Jalali month, «این هفته» starts on Saturday, «امسال» starts on ۱ فروردین.
+export type AnalyticsRange =
+  | "today" | "yesterday" | "this_week" | "last_week" | "this_month" | "last_month" | "this_year"
+  | "7d" | "14d" | "30d" | "90d" | "custom";
 export const ANALYTICS_RANGES: Array<{ key: AnalyticsRange; label: string; days: number | null }> = [
   { key: "today", label: "امروز", days: 1 },
   { key: "yesterday", label: "دیروز", days: 1 },
+  { key: "this_week", label: "این هفته", days: null },
+  { key: "last_week", label: "هفتهٔ قبل", days: null },
+  { key: "this_month", label: "این ماه", days: null },
+  { key: "last_month", label: "ماه قبل", days: null },
+  { key: "this_year", label: "امسال", days: null },
   { key: "7d", label: "۷ روز", days: 7 },
   { key: "14d", label: "۱۴ روز", days: 14 },
   { key: "30d", label: "۳۰ روز", days: 30 },
   { key: "90d", label: "۹۰ روز", days: 90 },
-  { key: "custom", label: "بازه وقتی", days: null },
+  { key: "custom", label: "بازهٔ دلخواه", days: null },
 ];
 export type Granularity = "day" | "week" | "month";
 export const GRANULARITY_LABELS: Record<Granularity, string> = { day: "روزانه", week: "هفتگی", month: "ماهانه" };
@@ -59,6 +72,25 @@ export function resolveWindow(filter: AnalyticsFilter, now: Date = new Date()): 
   }
   if (range === "yesterday") return { fromKey: shiftKey(today, -1), toKey: shiftKey(today, -1), days: 1, range: "yesterday" };
   if (range === "today") return { fromKey: today, toKey: today, days: 1, range: "today" };
+  // Jalali calendar windows (Saturday-first week, Jalali month/year boundaries).
+  const weekStart = shiftKey(today, -jalaliWeekdayIndex(today));
+  if (range === "this_week") return { fromKey: weekStart, toKey: shiftKey(weekStart, 6), days: 7, range };
+  if (range === "last_week") return { fromKey: shiftKey(weekStart, -7), toKey: shiftKey(weekStart, -1), days: 7, range };
+  const j = toJalali(today);
+  if (range === "this_month") {
+    const first = fromJalali(j.jy, j.jm, 1);
+    return { fromKey: first, toKey: shiftKey(first, jalaliMonthLength(j.jy, j.jm) - 1), days: jalaliMonthLength(j.jy, j.jm), range };
+  }
+  if (range === "last_month") {
+    const prev = addJalaliMonths(j.jy, j.jm, -1);
+    const first = fromJalali(prev.jy, prev.jm, 1);
+    const length = jalaliMonthLength(prev.jy, prev.jm);
+    return { fromKey: first, toKey: shiftKey(first, length - 1), days: length, range };
+  }
+  if (range === "this_year") {
+    const first = fromJalali(j.jy, 1, 1);
+    return { fromKey: first, toKey: today, days: Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + 1, range };
+  }
   const days = ANALYTICS_RANGES.find(r => r.key === range)?.days ?? 30;
   return { fromKey: shiftKey(today, -(days - 1)), toKey: today, days, range };
 }
@@ -69,20 +101,16 @@ export const previousWindow = (fromKey: string, days: number) => ({ fromKey: shi
 /** Bucket key for a date according to the chosen granularity (ISO week starts Monday). */
 export function bucketKey(dateKey: string, granularity: Granularity): string {
   if (granularity === "day") return dateKey;
-  if (granularity === "month") return `${dateKey.slice(0, 7)}-01`;
-  const date = new Date(`${dateKey}T00:00:00Z`);
-  const dow = (date.getUTCDay() + 6) % 7; // Monday = 0
+  if (granularity === "month") return startOfJalaliMonth(dateKey);
+  // Iranian weeks start on Saturday, matching the Jalali calendars in the UI.
+  const dow = jalaliWeekdayIndex(dateKey);
   return shiftKey(dateKey, -dow);
 }
 
-const faDay = new Intl.DateTimeFormat("fa-IR", { timeZone: "UTC", day: "numeric", month: "long" });
-const faDayShort = new Intl.DateTimeFormat("fa-IR", { timeZone: "UTC", day: "numeric", month: "short" });
-const faMonth = new Intl.DateTimeFormat("fa-IR", { timeZone: "UTC", month: "long", year: "numeric" });
 export function bucketLabel(key: string, granularity: Granularity): string {
-  const date = new Date(`${key}T12:00:00Z`);
-  if (granularity === "month") return faMonth.format(date);
-  if (granularity === "week") return `هفتهٔ ${faDayShort.format(date)}`;
-  return faDay.format(date);
+  if (granularity === "month") return formatJalaliMonth(key);
+  if (granularity === "week") return `هفتهٔ ${formatJalaliDate(key, { withYear: false })}`;
+  return formatJalaliDate(key);
 }
 
 // ── Scope ──
@@ -262,7 +290,8 @@ export interface BreakdownRow {
   visits: number; completedVisits: number; conversionRate: number; share: number; extra?: string | null;
 }
 
-export const WEEKDAYS = ["دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه"];
+/** Saturday-first: the Iranian week (شنبه … جمعه), matching the Jalali calendars in the UI. */
+export const WEEKDAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
 
 export function buildBreakdown(ds: DemoDataset, f: ResolvedFilters, dimension: BreakdownDimension, scoped?: ReturnType<typeof applyFilters>): BreakdownRow[] {
   const s = scoped ?? applyFilters(ds, f);
@@ -308,7 +337,7 @@ export function buildBreakdown(ds: DemoDataset, f: ResolvedFilters, dimension: B
       case "orderStatus": key = label = o.status; break;
       case "paymentMethod": key = label = o.paymentMethod; break;
       case "hour": { const h = hourFormatter.format(new Date(o.createdAt)).replace(/[^\d]/g, "").slice(0, 2) || "00"; key = label = h; break; }
-      case "weekday": { const day = (new Date(`${tehranDateKey(new Date(o.createdAt))}T00:00:00Z`).getUTCDay() + 6) % 7; key = String(day); label = WEEKDAYS[day]; break; }
+      case "weekday": { const day = jalaliWeekdayIndex(tehranDateKey(new Date(o.createdAt))); key = String(day); label = WEEKDAYS[day]; break; }
       default: key = label = "همه";
     }
     const b = touch(key, label);
@@ -341,7 +370,7 @@ export function buildBreakdown(ds: DemoDataset, f: ResolvedFilters, dimension: B
       case "visitPurpose": key = label = v.purpose; break;
       case "visitResult": key = label = v.result ?? "بدون نتیجه"; break;
       case "hour": { const h = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", hourCycle: "h23" }).format(new Date(v.plannedAt)).replace(/[^\d]/g, "").slice(0, 2) || "00"; key = label = h; break; }
-      case "weekday": { const day = (new Date(`${tehranDateKey(new Date(v.plannedAt))}T00:00:00Z`).getUTCDay() + 6) % 7; key = String(day); label = WEEKDAYS[day]; break; }
+      case "weekday": { const day = jalaliWeekdayIndex(tehranDateKey(new Date(v.plannedAt))); key = String(day); label = WEEKDAYS[day]; break; }
       default: key = null;
     }
     if (!key) continue;
@@ -630,7 +659,7 @@ export function buildRhythm(ds: DemoDataset, f: ResolvedFilters, scoped?: Return
   for (const o of orders) {
     const hour = Number(hourFmt.format(new Date(o.createdAt)).replace(/[^\d]/g, "").slice(0, 2));
     if (Number.isFinite(hour) && hours[hour]) { hours[hour].orders += 1; hours[hour].sales += o.total; }
-    const day = (new Date(`${tehranDateKey(new Date(o.createdAt))}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const day = jalaliWeekdayIndex(tehranDateKey(new Date(o.createdAt)));
     weekdays[day].orders += 1; weekdays[day].sales += o.total;
     const slot = businessHours.indexOf(hour);
     if (slot >= 0) matrix[day][slot] += 1;

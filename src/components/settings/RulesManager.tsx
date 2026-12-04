@@ -8,6 +8,7 @@ import { api } from "@/infrastructure/api/client";
 import { Button, Badge, Input, Label, Select, Modal, useToast } from "@/components/ui";
 import { cn, toFaDigits } from "@/lib/format";
 import { RULE_TRIGGER_LABELS, ROLE_LABELS, type AutomationRule, type RuleTrigger, type RuleSeverity, type Role } from "@/lib/types";
+import { BusinessTimeInput } from "@/components/ui/BusinessTimeInput";
 
 const TRIGGERS = Object.entries(RULE_TRIGGER_LABELS) as [RuleTrigger, string][];
 const THRESHOLD_UNIT: Record<RuleTrigger, string> = {
@@ -136,8 +137,8 @@ export function RulesManager() {
             <div><Label>خنک‌سازی (دقیقه)</Label><Input dir="ltr" type="number" min={1} className="text-left font-num" value={String(form.cooldownMin)} onChange={e => setForm(f => ({ ...f, cooldownMin: Number(e.target.value) }))} /></div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <div><Label>ساعت سکوت از (اختیاری)</Label><Input dir="ltr" type="time" className="text-left font-num" value={form.quietFrom} onChange={e => setForm(f => ({ ...f, quietFrom: e.target.value }))} /></div>
-            <div><Label>تا</Label><Input dir="ltr" type="time" className="text-left font-num" value={form.quietTo} onChange={e => setForm(f => ({ ...f, quietTo: e.target.value }))} /></div>
+            <BusinessTimeInput label="ساعت سکوت از (اختیاری)" value={form.quietFrom} onChange={quietFrom => setForm(f => ({ ...f, quietFrom }))} min="00:00" max="23:59" className="[&>div>div:last-child]:hidden" />
+            <BusinessTimeInput label="تا" value={form.quietTo} onChange={quietTo => setForm(f => ({ ...f, quietTo }))} min="00:00" max="23:59" className="[&>div>div:last-child]:hidden" />
           </div>
           <div>
             <Label>نقش‌های مخاطب اعلان</Label>

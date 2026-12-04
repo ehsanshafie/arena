@@ -15,6 +15,7 @@ import { haversineM, type LngLat } from "@/infrastructure/maps/geo";
 import { tehranDateKey } from "@/lib/attendance";
 import { HQ } from "@/infrastructure/mock/reference-data";
 import type { Customer, User } from "@/lib/types";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 
 const RoutePreviewMap = dynamic(() => import("@/components/map/RoutePreviewMap").then(m => m.RoutePreviewMap), {
   ssr: false,
@@ -147,8 +148,7 @@ export default function NewRoutePage() {
                 </Select>
               </div>
               <div>
-                <Label>تاریخ مسیر</Label>
-                <Input type="date" dir="ltr" className="text-left font-num" value={date} onChange={e => setDate(e.target.value)} />
+                <JalaliDatePicker label="تاریخ مسیر" value={date} onChange={setDate} />
               </div>
               <div>
                 <Label>نام مسیر (اختیاری)</Label>

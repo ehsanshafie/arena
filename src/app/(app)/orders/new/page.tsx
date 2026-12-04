@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { Button, Card, Badge, Input, Select, Textarea, DemoBadge, useToast, EmptyState } from "@/components/ui";
-import { cn, formatToman, toFaDigits } from "@/lib/format";
+import { cn, formatJalali, formatTime, formatToman, toFaDigits } from "@/lib/format";
 import { normalizeOrderSearch } from "@/lib/order-entry";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
 import { DISCOUNT_LIMIT_PCT, computeOrderTotals } from "@/lib/order-math";
@@ -300,7 +300,7 @@ function NewOrderInner() {
                   <Select value={visitId} onChange={e => setVisitId(e.target.value)} disabled={!customerId}>
                     <option value="">بدون ویزیت</option>
                     {invalidVisit && <option value={visitId}>ویزیت نامعتبر یا دارای سفارش</option>}
-                    {eligibleVisits.map(v => <option key={v.id} value={v.id}>{new Date(v.plannedAt).toLocaleDateString("fa-IR")} · {v.status === "in_progress" ? "در حال انجام" : "ویزیت"}</option>)}
+                    {eligibleVisits.map(v => <option key={v.id} value={v.id}>{formatJalali(v.plannedAt)} · {formatTime(v.plannedAt)} · {v.status === "in_progress" ? "در حال انجام" : "ویزیت"}</option>)}
                   </Select>
                   {invalidVisit && <p role="alert" className="mt-1 text-xs text-rose-700">ویزیت انتخاب‌شده در دسترس نیست یا سفارش دارد؛ گزینهٔ دیگری انتخاب کنید.</p>}
                 </div>

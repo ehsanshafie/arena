@@ -18,7 +18,7 @@ const kinds = Object.keys(CALENDAR_LABELS) as CalendarKind[];
 const colors: Record<CalendarKind, string> = { visit:"bg-emerald-100 text-emerald-800", order:"bg-blue-100 text-blue-800", attendance:"bg-rose-100 text-rose-800", task:"bg-amber-100 text-amber-800", route:"bg-violet-100 text-violet-800", customer:"bg-cyan-100 text-cyan-800", activity:"bg-slate-100 text-slate-700", notification:"bg-orange-100 text-orange-800", promotion:"bg-fuchsia-100 text-fuchsia-800", form:"bg-teal-100 text-teal-800", staff:"bg-indigo-100 text-indigo-800", report:"bg-purple-100 text-purple-800", settings:"bg-stone-100 text-stone-800" };
 const dots: Record<CalendarKind, string> = { visit:"bg-emerald-500", order:"bg-blue-500", attendance:"bg-rose-500", task:"bg-amber-500", route:"bg-violet-500", customer:"bg-cyan-500", activity:"bg-slate-500", notification:"bg-orange-500", promotion:"bg-fuchsia-500", form:"bg-teal-500", staff:"bg-indigo-500", report:"bg-purple-500", settings:"bg-stone-500" };
 const dateTitle = (date: string) => { const j = jalaliMonth(date); return `${toFaDigits(j.jd)} ${months[j.jm-1]} ${toFaDigits(j.jy)}`; };
-const clock = (at: string | null, zone: string) => at ? new Intl.DateTimeFormat("fa-IR", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at)) : "تمام روز";
+const clock = (at: string | null, zone: string) => at ? new Intl.DateTimeFormat("fa-IR-u-ca-persian", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at)) : "تمام روز";
 
 export function ProjectCalendar({ user, initialDate }: { user: AuthUser; initialDate?: string }) {
   const today = tehranDateKey(new Date());

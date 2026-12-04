@@ -7,11 +7,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Bookmark, BookmarkCheck, Building2, CalendarDays, ChevronDown, Filter, Layers, Package, RotateCcw,
+  Bookmark, BookmarkCheck, Building2, ChevronDown, Filter, Layers, Package, RotateCcw,
   Search, Sparkles, Tag, Trash2, UserRound, Users, Wallet, X,
 } from "lucide-react";
 import { cn, toFaDigits } from "@/lib/format";
 import { Button } from "@/components/ui";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 
 export type FilterState = {
   range: string; from?: string; to?: string; granularity: string; compare: string;
@@ -23,8 +24,12 @@ export type FilterState = {
 export const RANGE_OPTIONS = [
   { value: "today", label: "امروز" },
   { value: "yesterday", label: "دیروز" },
+  { value: "this_week", label: "این هفته" },
+  { value: "last_week", label: "هفتهٔ قبل" },
+  { value: "this_month", label: "این ماه" },
+  { value: "last_month", label: "ماه قبل" },
+  { value: "this_year", label: "امسال" },
   { value: "7d", label: "۷ روز" },
-  { value: "14d", label: "۱۴ روز" },
   { value: "30d", label: "۳۰ روز" },
   { value: "90d", label: "۹۰ روز" },
   { value: "custom", label: "بازهٔ دلخواه" },
@@ -222,13 +227,9 @@ export function FilterBar({ state, setState, reset, options, windowLabel, compar
           ))}
         </div>
         {state.range === "custom" && (
-          <div className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1">
-            <CalendarDays size={11} className="text-slate-400" />
-            <input type="date" value={state.from ?? ""} onChange={event => setState({ from: event.target.value })} aria-label="از تاریخ"
-              className="w-24 bg-transparent text-[10px] font-num outline-none" />
-            <span className="text-[9px] text-slate-400">تا</span>
-            <input type="date" value={state.to ?? ""} onChange={event => setState({ to: event.target.value })} aria-label="تا تاریخ"
-              className="w-24 bg-transparent text-[10px] font-num outline-none" />
+          <div className="flex flex-wrap items-end gap-1">
+            <JalaliDatePicker value={state.from ?? ""} onChange={from => setState({ from })} label="از تاریخ" presets={false} className="w-36" />
+            <JalaliDatePicker value={state.to ?? ""} onChange={to => setState({ to })} label="تا تاریخ" presets={false} className="w-36" align="end" />
           </div>
         )}
         <Dropdown label="تفکیک" icon={Layers} value={state.granularity} active={state.granularity !== "day"}

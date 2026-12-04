@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "@/components/ui";
@@ -34,7 +34,10 @@ describe("visitor visit screen", () => {
     await user.selectOptions(screen.getByLabelText(/نتیجهٔ مراجعه/), "نیاز به پیگیری");
     await user.click(screen.getByLabelText("این مشتری نیاز به پیگیری دارد"));
     expect(finish.disabled).toBe(true);
-    await user.type(screen.getByLabelText(/تاریخ پیگیری/), "2026-12-20");
+    // the follow-up date is picked from the Jalali calendar (no Gregorian input anymore)
+    await user.click(screen.getByRole("button", { name: /تاریخ پیگیری/ }));
+    const dialog = screen.getByRole("dialog", { name: /تقویم تاریخ پیگیری/ });
+    await user.click(within(dialog).getByRole("button", { name: /۲۹ آذر ۱۴۰۵/ }));
     await user.type(screen.getByLabelText(/یادداشت/), "تماس مجدد");
     expect(finish.disabled).toBe(false);
     await user.click(finish);

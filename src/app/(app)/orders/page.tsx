@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
 import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { can } from "@/lib/permissions";
+import { tehranDateKey } from "@/lib/attendance";
 
 function OrdersPageInner() {
   const router = useRouter();
@@ -42,7 +43,7 @@ function OrdersPageInner() {
 
   const pendingCount = orders.filter(o => o.status === "pending_approval").length;
   const totals = useMemo(() => ({
-    today: orders.filter(o => o.createdAt.slice(0, 10) === new Date().toISOString().slice(0, 10)).reduce((s, o) => s + (o.status !== "cancelled" && o.status !== "rejected" ? o.total : 0), 0),
+    today: orders.filter(o => tehranDateKey(new Date(o.createdAt)) === tehranDateKey(new Date())).reduce((s, o) => s + (o.status !== "cancelled" && o.status !== "rejected" ? o.total : 0), 0),
     pending: pendingCount,
     completed: orders.filter(o => o.status === "completed").length,
     count: orders.length,

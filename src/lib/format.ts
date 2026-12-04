@@ -1,5 +1,7 @@
 import * as jalaali from "jalaali-js";
+import { JALALI_MONTHS } from "@/lib/jalali";
 import { ATTENDANCE_TIMEZONE } from "@/lib/timezone";
+import { tehranDateKey } from "@/lib/attendance";
 
 const FA_DIGITS = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹"];
 export const toFaDigits = (input: string | number): string =>
@@ -62,9 +64,8 @@ export const timeAgoFa = (iso: string | Date | null | undefined): string => {
 };
 
 export const jalaliMonthLabel = (d: Date): string => {
-  const months = ["فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"];
   const { jy, jm } = jalaali.toJalaali(d.getFullYear(), d.getMonth() + 1, d.getDate());
-  return `${months[jm - 1]} ${toFaDigits(jy)}`;
+  return `${JALALI_MONTHS[jm - 1]} ${toFaDigits(jy)}`;
 };
 
 /** Deterministic seeded PRNG (mulberry32) */
@@ -85,3 +86,12 @@ export const haversineKm = (a: { lat: number; lng: number }, b: { lat: number; l
 };
 
 export const cn = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
+
+/**
+ * Date-only ISO key (business day, Tehran) — never `toISOString().slice(0,10)`,
+ * which silently returns the previous day between 00:00 and 03:30 Tehran time.
+ */
+export const businessDateKey = (value: string | Date = new Date()): string => tehranDateKey(typeof value === "string" ? new Date(value) : value);
+
+/** Jalali ISO date-key for a `YYYY-MM-DDTHH:mm` wall-clock string (month/day pickers). */
+export const dateKeyOf = (value: string | null | undefined): string => (value ?? "").slice(0, 10);

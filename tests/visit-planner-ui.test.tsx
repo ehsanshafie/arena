@@ -37,7 +37,7 @@ describe("visit planner interface", () => {
     expect(screen.getByRole("button", { name: /مشتری ب/ })).toBeTruthy();
     await click.click(screen.getByRole("button", { name: "انتخاب روی نقشه" }));
     expect(screen.getByText("نقشه تست")).toBeTruthy();
-    await click.click(screen.getByRole("button", { name: "شروع هفتهٔ آینده" }));
+    await click.click(screen.getByRole("button", { name: "شنبهٔ هفتهٔ آینده" }));
     expect(screen.getByRole("heading", { name: /رویدادهای/ })).toBeTruthy();
   });
 });
@@ -79,7 +79,8 @@ it("edits an existing visit from its calendar event", async () => {
   mocks.patch.mockResolvedValue({ data: {} });
   const click = userEvent.setup(); renderPage();
   await click.click(await screen.findByRole("button", { name: "تغییر زمان یا لغو" }));
-  const time = screen.getByLabelText("ساعت جدید");
+  // the time editor is Persian-digit and 24-hour now; typing Latin digits still works
+  const time = screen.getByLabelText(/ساعت به وقت/);
   await click.clear(time);
   await click.type(time, "11:30");
   await click.click(screen.getByRole("button", { name: "ذخیرهٔ زمان و هدف" }));

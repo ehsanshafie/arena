@@ -22,6 +22,8 @@ import {
 } from "@/lib/types";
 import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
 import { VisitorCustomerProfile } from "@/components/customers/VisitorCustomerProfile";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
+import { shiftDateKey, todayKey } from "@/lib/jalali";
 
 interface CustomerDetail extends Customer {
   assignedVisitor: User | null;
@@ -51,7 +53,7 @@ export default function CustomerProfilePage() {
   const [lat, setLat] = useState(""); const [lng, setLng] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskPriority, setTaskPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
-  const [taskDue, setTaskDue] = useState(() => new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+  const [taskDue, setTaskDue] = useState(() => shiftDateKey(todayKey(), 2));
 
   const { data: c, isLoading, isError } = useQuery({ queryKey: ["customer", id], queryFn: () => api.get<CustomerDetail>(`/customers/${id}`).then(r => r.data) });
   const { data: territories = [] } = useQuery({ queryKey: ["territories"], queryFn: () => api.get<Territory[]>("/territories").then(r => r.data) });
@@ -262,7 +264,7 @@ export default function CustomerProfilePage() {
                 <Select value={taskPriority} onChange={e => setTaskPriority(e.target.value as typeof taskPriority)} aria-label="اولویت">
                   {Object.entries(TASK_PRIORITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </Select>
-                <Input type="date" dir="ltr" value={taskDue} onChange={e => setTaskDue(e.target.value)} className="text-left font-num" aria-label="سررسید" />
+                <JalaliDatePicker value={taskDue} onChange={setTaskDue} label="سررسید" />
               </div>
               <Button size="sm" className="w-full" disabled={taskTitle.trim().length < 3 || createTask.isPending} onClick={() => createTask.mutate()}>ثبت وظیفه</Button>
             </div>

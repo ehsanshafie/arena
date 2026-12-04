@@ -4,6 +4,7 @@
 import type { DemoDataset } from "@/lib/types";
 import { ORDER_STATUS_LABELS, ORDER_PAYMENT_METHOD_LABELS } from "@/lib/types";
 import { ATTENDANCE_TIMEZONE, tehranDateKey } from "@/lib/attendance";
+import { formatJalaliDate } from "@/lib/jalali";
 import { isConfirmedSale } from "@/lib/report-scope";
 import {
   applyFilters, buildBreakdown, buildCustomerIntel, buildFilterOptions, buildInsights,
@@ -155,12 +156,11 @@ export function buildDashboard(ds: DemoDataset, filter: AnalyticsFilter, now: Da
     .slice(0, 7)
     .map(a => ({ id: a.id, message: a.message, createdAt: a.createdAt, visitorName: a.visitorId ? ds.users.find(u => u.id === a.visitorId)?.name ?? null : null }));
 
-  const faRange = new Intl.DateTimeFormat("fa-IR", { timeZone: "UTC", day: "numeric", month: "long" });
   const windowLabel = f.fromKey === f.toKey
-    ? faRange.format(new Date(`${f.fromKey}T12:00:00Z`))
-    : `${faRange.format(new Date(`${f.fromKey}T12:00:00Z`))} تا ${faRange.format(new Date(`${f.toKey}T12:00:00Z`))}`;
+    ? formatJalaliDate(f.fromKey)
+    : `${formatJalaliDate(f.fromKey)} تا ${formatJalaliDate(f.toKey)}`;
   const prev = previousWindow(f.fromKey, f.days);
-  const previousLabel = `${faRange.format(new Date(`${prev.fromKey}T12:00:00Z`))} تا ${faRange.format(new Date(`${prev.toKey}T12:00:00Z`))}`;
+  const previousLabel = `${formatJalaliDate(prev.fromKey)} تا ${formatJalaliDate(prev.toKey)}`;
 
   return {
     generatedAt: now.toISOString(), timezone: ATTENDANCE_TIMEZONE,
@@ -260,11 +260,10 @@ export function buildReports(ds: DemoDataset, filter: AnalyticsFilter, dimension
   for (const p of sortedProducts) { acc += p.revenue; paretoCount += 1; if (acc >= totalRevenue * 0.8) break; }
   const weekdayBest = [...rhythm.weekdays].sort((a, b) => b.sales - a.sales)[0] ?? null;
   const hourBest = [...rhythm.hours].sort((a, b) => b.orders - a.orders)[0] ?? null;
-  const faRange = new Intl.DateTimeFormat("fa-IR", { timeZone: "UTC", day: "numeric", month: "long" });
   const windowLabel = f.fromKey === f.toKey
-    ? faRange.format(new Date(`${f.fromKey}T12:00:00Z`))
-    : `${faRange.format(new Date(`${f.fromKey}T12:00:00Z`))} تا ${faRange.format(new Date(`${f.toKey}T12:00:00Z`))}`;
-  const previousLabel = `${faRange.format(new Date(`${prevWin.fromKey}T12:00:00Z`))} تا ${faRange.format(new Date(`${prevWin.toKey}T12:00:00Z`))}`;
+    ? formatJalaliDate(f.fromKey)
+    : `${formatJalaliDate(f.fromKey)} تا ${formatJalaliDate(f.toKey)}`;
+  const previousLabel = `${formatJalaliDate(prevWin.fromKey)} تا ${formatJalaliDate(prevWin.toKey)}`;
 
   return {
     generatedAt: now.toISOString(), timezone: ATTENDANCE_TIMEZONE, filters: f, windowLabel, previousLabel,

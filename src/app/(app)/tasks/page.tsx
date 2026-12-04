@@ -13,6 +13,8 @@ import { can } from "@/lib/permissions";
 import { Button, Card, Badge, Modal, Input, Label, Select, Textarea, useToast, Spinner } from "@/components/ui";
 import { cn, formatJalali, toFaDigits } from "@/lib/format";
 import { TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, type Task, type User, type Customer, type TaskStatus, type TaskPriority } from "@/lib/types";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
+import { shiftDateKey, todayKey } from "@/lib/jalali";
 
 const COLUMNS: Array<{ key: TaskStatus; label: string; tone: string; dot: string }> = [
   { key: "open", label: "باز", tone: "border-slate-200", dot: "bg-slate-400" },
@@ -31,7 +33,7 @@ export default function TasksPage() {
   const toast = useToast();
   const [createOpen, setCreateOpen] = useState(false);
   const [visitorFilter, setVisitorFilter] = useState("");
-  const [form, setForm] = useState({ title: "", description: "", visitorId: "", customerId: "", priority: "medium" as TaskPriority, dueDate: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10) });
+  const [form, setForm] = useState({ title: "", description: "", visitorId: "", customerId: "", priority: "medium" as TaskPriority, dueDate: shiftDateKey(todayKey(), 2) });
 
   const { data: tasks = [], isLoading } = useQuery({ queryKey: ["tasks-all", isVisitor ? user?.id : "all"], queryFn: () => api.get<Task[]>("/tasks", { per_page: 200, visitor_id: isVisitor ? user?.id : undefined }).then(r => r.data) });
   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
@@ -120,7 +122,7 @@ export default function TasksPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label>اولویت</Label><Select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value as TaskPriority }))}>{Object.entries(TASK_PRIORITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></div>
-            <div><Label>سررسید</Label><Input type="date" dir="ltr" className="text-left font-num" value={form.dueDate} onChange={e => setForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
+            <JalaliDatePicker label="سررسید" value={form.dueDate} onChange={dueDate => setForm(f => ({ ...f, dueDate }))} required />
           </div>
         </div>
       </Modal>

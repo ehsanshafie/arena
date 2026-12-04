@@ -20,6 +20,8 @@ import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, Input, Modal, Label, DemoBadge, useToast } from "@/components/ui";
 import { cn, formatJalali, toFaDigits, formatTime } from "@/lib/format";
 import { VISIT_STATUS_LABELS, type Visit, type User, type Customer } from "@/lib/types";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
+import { jalaliWeekday } from "@/lib/jalali";
 
 const statusTone = (s: string) => s === "completed" ? "green" : s === "missed" || s === "cancelled" ? "rose" : s === "in_progress" ? "sky" : "amber";
 
@@ -182,7 +184,7 @@ function VisitsPageInner() {
               const isToday = d === tehranDateKey(new Date());
               return <section key={d} className={cn("rounded-xl border p-3", isToday ? "border-brand-200 bg-brand-50/40" : "border-slate-100 bg-white")}>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2"><span className="text-xs font-extrabold text-slate-700">{new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`))}</span><span className="text-[10px] text-slate-400">{formatJalali(d)}</span></div>
+                  <div className="flex items-center gap-2"><span className="text-xs font-extrabold text-slate-700">{jalaliWeekday(d)}</span><span className="text-[10px] text-slate-400">{formatJalali(d)}</span></div>
                   <Badge tone={dayVisits.length ? "sky" : "slate"}>{toFaDigits(dayVisits.length)} ویزیت</Badge>
                 </div>
                 {dayVisits.length ? <div className="space-y-2">
@@ -202,7 +204,7 @@ function VisitsPageInner() {
               return (
                 <div key={d} className={cn("min-h-64 p-2", isToday && "bg-brand-50/40")}>
                   <div className="mb-2 border-b border-slate-100 pb-1.5 text-center">
-                    <div className="text-[10px] font-extrabold text-slate-500">{new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`))}</div>
+                    <div className="text-[10px] font-extrabold text-slate-500">{jalaliWeekday(d)}</div>
                     <div className={cn("text-[11px] font-extrabold font-num", isToday ? "text-brand-700" : "text-slate-700")}>{formatJalali(d)}</div>
                   </div>
                   <div className="space-y-1.5">
@@ -246,8 +248,7 @@ function VisitsPageInner() {
             </Select>
           </div>
           <div>
-            <Label>تاریخ و ساعت برنامه</Label>
-            <Input type="datetime-local" dir="ltr" className="text-left font-num" value={form.plannedAt} onChange={e => setForm(f => ({ ...f, plannedAt: e.target.value }))} />
+            <JalaliDatePicker label="تاریخ و ساعت برنامه" withTime value={form.plannedAt} onChange={plannedAt => setForm(f => ({ ...f, plannedAt }))} />
           </div>
           <div>
             <Label>هدف ویزیت</Label>
