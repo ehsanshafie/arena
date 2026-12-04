@@ -15,6 +15,8 @@ export class ApiError extends Error {
 const DEMO_AUTH_KEY = "cheraghestan-demo-auth";
 
 function readDemoToken(): string | null {
+  const inMemoryToken = useAuth.getState().token;
+  if (inMemoryToken) return inMemoryToken;
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(DEMO_AUTH_KEY);

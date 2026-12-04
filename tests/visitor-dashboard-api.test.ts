@@ -7,7 +7,8 @@ import { GET as getSalesSummary } from "@/app/api/v1/dashboard/sales-summary/rou
 import { GET as getNotifications, POST as markNotificationsRead } from "@/app/api/v1/notifications/route";
 import { PATCH as patchNotification } from "@/app/api/v1/notifications/[id]/route";
 import { demoStore } from "@/infrastructure/mock/store";
-import { __clearDemoTokens, issueDemoToken } from "@/lib/server-auth";
+import { DEMO_ACCOUNTS } from "@/lib/permissions";
+import { issueDemoToken } from "@/lib/server-auth";
 import type { AppNotification } from "@/lib/types";
 
 const request = (path: string, token?: string, method = "GET", body?: unknown) => new NextRequest(`http://localhost/api/v1${path}`, {
@@ -26,7 +27,6 @@ afterEach(() => {
     const ids = new Set(createdNotificationIds.splice(0));
     demoStore.mutate(data => { data.notifications = data.notifications.filter(notification => !ids.has(notification.id)); });
   }
-  __clearDemoTokens();
 });
 
 describe("role-specific dashboards", () => {
@@ -89,16 +89,32 @@ describe("role-specific dashboards", () => {
     expect(salesSummaryResponse.status).toBe(403);
   });
 
-  it("allows Kazem Naderi's manager account to load the management dashboard after login", async () => {
+  it.each(DEMO_ACCOUNTS)("authenticates $label across independent API routes", async account => {
     const loginResponse = await loginDemo(request("/auth/login", undefined, "POST", {
-      username: "gm@cheraghestan.ir", password: "demo1234",
+      username: account.username, password: account.password,
     }));
     expect(loginResponse.status).toBe(200);
     const loginBody = await loginResponse.json() as { data: { user: { id: string; name: string; role: string }; token: string } };
-    expect(loginBody.data.user).toMatchObject({ id: "user-gm-01", name: "کاظم نادری", role: "general_manager" });
+    expect(loginBody.data.user.id).toBe(account.userId);
 
-    const dashboard = await getOperationsDashboard(request("/dashboard/overview", loginBody.data.token));
-    expect(dashboard.status).toBe(200);
+    if (account.userId === "user-vis-01") {
+      const personalDashboard = await getVisitorDashboard(request("/dashboard/visitor", loginBody.data.token));
+      const managementDashboard = await getOperationsDashboard(request("/dashboard/overview", loginBody.data.token));
+      expect(personalDashboard.status).toBe(200);
+      expect(managementDashboard.status).toBe(403);
+    } else {
+      const dashboard = await getOperationsDashboard(request("/dashboard/overview", loginBody.data.token));
+      expect(dashboard.status).toBe(200);
+    }
+  });
+
+  it("rejects a token if its signature is modified", async () => {
+    const token = issueDemoToken("user-gm-01");
+    const [payloadAndTokenPrefix, signature] = token.split(".");
+    const firstSignatureChar = signature[0] === "A" ? "B" : "A";
+    const tamperedToken = `${payloadAndTokenPrefix}.${firstSignatureChar}${signature.slice(1)}`;
+    const response = await getOperationsDashboard(request("/dashboard/overview", tamperedToken));
+    expect(response.status).toBe(401);
   });
 
   it("continues to serve the operations overview to authorized non-visitor roles", async () => {

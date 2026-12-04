@@ -34,8 +34,8 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| POST | `/auth/login` | ورود دمو `{ username, password }` → `{ user, token, demo: true }`. توکن تصادفی ۱۲۸-بیتی (غیرقابل جعل)، نگه‌داری در رجیستری داخل‌فرآیندی؛ ری‌استارت ⇒ ابطال سشن‌ها. ۱۰ تلاش در ۱۰ دقیقه به‌ازای IP ⇒ `429 LOGIN_THROTTLED`. `DEMO_AUTH_ENABLED=false` ⇒ `403 DEMO_DISABLED` |
-| POST | `/auth/logout` | ابطال توکن همین سشن ⇒ `{ revoked }` |
+| POST | `/auth/login` | ورود دمو `{ username, password }` → `{ user, token, demo: true }`. توکن امضاشدهٔ HMAC و خودبسنده با انقضای ۷روزه است؛ برای اعتبارسنجی بین workerها/سرورها به رجیستری حافظه‌ای وابسته نیست. `DEMO_AUTH_SECRET` باید در همهٔ نمونه‌ها یکسان باشد (در صورت نبود، فقط برای دمو از کلید جایگزین عمومی استفاده می‌شود). ۱۰ تلاش در ۱۰ دقیقه به‌ازای IP ⇒ `429 LOGIN_THROTTLED`. `DEMO_AUTH_ENABLED=false` ⇒ `403 DEMO_DISABLED` |
+| POST | `/auth/logout` | خروج سمت کلاینت ⇒ `{ loggedOut: true }`؛ توکن دمو سمت سرور فهرست ابطال ندارد، پس حداکثر پس از ۷ روز منقضی می‌شود. تغییر `DEMO_AUTH_SECRET` همهٔ توکن‌ها را باطل می‌کند. |
 
 
 | متد | مسیر | توضیح | ورودی |

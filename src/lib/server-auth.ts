@@ -5,41 +5,67 @@ import { NextRequest, NextResponse } from "next/server";
 import { demoStore } from "@/infrastructure/mock/store";
 import { PERMISSION_MATRIX, type Permission } from "@/lib/permissions";
 import type { Role } from "@/lib/types";
+import crypto from "node:crypto";
 
 export interface ServerSession { userId: string; role: Role; name: string }
 
-// ─── Demo token registry (process-local, in-memory) ───
-// Tokens are random (128-bit) and only exist after a real login — they are NOT enumerable,
-// unlike the old `demo-token-<userId>` scheme where any token could be forged by hand.
-// Server restart ⇒ all sessions invalidated (re-login required). Production: Laravel Sanctum.
-import crypto from "node:crypto";
-
-type DemoAuthGlobal = typeof globalThis & { __cheraghestanDemoTokenRegistry?: Map<string, string> };
-const authGlobal = globalThis as DemoAuthGlobal;
-// Keep sessions stable through Next.js development HMR; a full server restart still expires them.
-const tokenRegistry = authGlobal.__cheraghestanDemoTokenRegistry ??= new Map<string, string>(); // token → userId
+// ─── Stateless signed demo tokens ───
+// API route bundles and serverless instances do not share process memory. Signed, expiring
+// claims let a token issued by /auth/login be verified by any API route without a registry.
+// This is demo-only; production authentication belongs in Laravel Sanctum.
 const TOKEN_PREFIX = "demo-token-";
+const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+const DEMO_FALLBACK_SECRET = "cheraghestan-demo-token-signing-key-change-for-production";
+interface DemoTokenClaims { sub: string; exp: number; nonce: string }
 
-export function issueDemoToken(userId: string): string {
-  const token = `${TOKEN_PREFIX}${crypto.randomBytes(16).toString("hex")}`;
-  tokenRegistry.set(token, userId);
-  return token;
+function signingSecret(): string {
+  // Set the same DEMO_AUTH_SECRET on every hosted instance to keep login valid across workers.
+  // The fallback only keeps this mock/demo app usable when no server secret is configured.
+  return process.env.DEMO_AUTH_SECRET || DEMO_FALLBACK_SECRET;
 }
 
-export function revokeDemoToken(token: string): void { tokenRegistry.delete(token); }
+function sign(payload: string): string {
+  return crypto.createHmac("sha256", signingSecret()).update(payload).digest("base64url");
+}
 
-/** TEST-ONLY: clears the registry between test runs. */
-export function __clearDemoTokens(): void { tokenRegistry.clear(); }
+export function issueDemoToken(userId: string): string {
+  const claims: DemoTokenClaims = {
+    sub: userId,
+    exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
+    nonce: crypto.randomBytes(16).toString("base64url"),
+  };
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  return `${TOKEN_PREFIX}${payload}.${sign(payload)}`;
+}
 
-/** Resolves the session from Authorization: Bearer <random demo token issued at login>. */
+function decodeDemoToken(token: string): DemoTokenClaims | null {
+  const match = /^demo-token-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(token);
+  if (!match) return null;
+  const [, payload, signature] = match;
+  const expected = Buffer.from(sign(payload), "base64url");
+  let received: Buffer;
+  try { received = Buffer.from(signature, "base64url"); } catch { return null; }
+  if (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) return null;
+
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<DemoTokenClaims>;
+    if (typeof claims.sub !== "string" || typeof claims.exp !== "number" || typeof claims.nonce !== "string") return null;
+    if (!Number.isSafeInteger(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)) return null;
+    return claims as DemoTokenClaims;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves the session from Authorization: Bearer <signed demo token issued at login>. */
 export function getSession(req: NextRequest): ServerSession | null {
   if (process.env.DEMO_AUTH_ENABLED === "false") return null; // demo auth explicitly disabled
   const h = req.headers.get("authorization") ?? "";
-  const m = /^Bearer\s+(demo-token-[a-f0-9]{32})$/.exec(h.trim());
-  if (!m) return null;
-  const id = tokenRegistry.get(m[1]);
-  if (!id) return null;
-  const u = demoStore.data.users.find(u => u.id === id);
+  const match = /^Bearer\s+(demo-token-[A-Za-z0-9_.-]+)$/.exec(h.trim());
+  if (!match) return null;
+  const claims = decodeDemoToken(match[1]);
+  if (!claims) return null;
+  const u = demoStore.data.users.find(user => user.id === claims.sub);
   if (!u) return null;
   return { userId: u.id, role: u.role, name: u.name };
 }

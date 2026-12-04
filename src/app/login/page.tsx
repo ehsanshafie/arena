@@ -84,7 +84,7 @@ export default function LoginPage() {
             </div>
             <DemoBadge />
           </div>
-          {sessionExpired && <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900">نشست قبلی معتبر نیست یا سرور دوباره راه‌اندازی شده است. دوباره وارد شوید تا داشبورد باز شود.</div>}
+          {sessionExpired && <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900">نشست قبلی معتبر نیست یا منقضی شده است؛ با حساب کاربری خود دوباره وارد شوید.</div>}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-pop">
             <div className="flex items-center gap-2.5">
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-700"><LockKeyhole size={19} /></div>

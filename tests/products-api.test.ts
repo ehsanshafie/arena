@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { POST as createProduct } from "@/app/api/v1/products/route";
 import { PATCH as updateProduct } from "@/app/api/v1/products/[id]/route";
 import { demoStore } from "@/infrastructure/mock/store";
-import { __clearDemoTokens, issueDemoToken } from "@/lib/server-auth";
+import { issueDemoToken } from "@/lib/server-auth";
 
 const createdIds: string[] = [];
 afterEach(() => {
@@ -11,7 +11,6 @@ afterEach(() => {
     const ids = new Set(createdIds.splice(0));
     demoStore.mutate(ds => { ds.products = ds.products.filter(product => !ids.has(product.id)); });
   }
-  __clearDemoTokens();
 });
 
 function postRequest(token: string | null, body: unknown) {
