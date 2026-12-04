@@ -79,6 +79,13 @@ export const POST = withErrors(async (req: NextRequest) => {
     if (existing) return ok(existing, undefined, 200);
   }
 
+  if (d.visitId) {
+    const visit = ds.visits.find(v => v.id === d.visitId);
+    if (!visit || visit.customerId !== customer.id || visit.visitorId !== visitorId)
+      return fail(422, "VISIT_MISMATCH", "ویزیت انتخاب‌شده با مشتری و ویزیتور سفارش مطابقت ندارد");
+    if (visit.orderId) return fail(409, "VISIT_HAS_ORDER", "برای این ویزیت قبلاً سفارش ثبت شده است؛ سفارش موجود را مشاهده کنید");
+  }
+
   // ── Resolve products from the authoritative catalog — client prices are discarded ──
   const productById = new Map(ds.products.map(p => [p.id, p] as const));
   const pricedItems: { productId: string; qty: number; unitPrice: number; discountPct: number; product: Product }[] = [];
@@ -95,11 +102,12 @@ export const POST = withErrors(async (req: NextRequest) => {
     return fail(403, "DISCOUNT_LIMIT_EXCEEDED", `حداکثر تخفیف مجاز برای نقش شما ${disc.maxPct}٪ است`, { maxDiscountPct: disc.maxPct, offending: disc.offending });
   }
 
-  // ── Stock validation (paid items) ──
-  for (const it of pricedItems) {
-    if (it.qty > it.product.stock) {
-      return fail(409, "INSUFFICIENT_STOCK", `موجودی «${it.product.name}» کافی نیست (موجودی: ${it.product.stock})`, { productId: it.productId, available: it.product.stock, requested: it.qty });
-    }
+  // Validate aggregate quantity, including repeated product lines.
+  const paidQtyByProduct = new Map<string, number>();
+  for (const it of pricedItems) paidQtyByProduct.set(it.productId, (paidQtyByProduct.get(it.productId) ?? 0) + it.qty);
+  for (const [productId, qty] of paidQtyByProduct) {
+    const product = productById.get(productId)!;
+    if (qty > product.stock) return fail(409, "INSUFFICIENT_STOCK", `موجودی «${product.name}» کافی نیست (موجودی: ${product.stock})`, { productId, available: product.stock, requested: qty });
   }
 
   // ── Authoritative totals (integer Rials, catalog prices) ──
@@ -165,7 +173,7 @@ export const POST = withErrors(async (req: NextRequest) => {
   for (const g of resolvedGifts) giftQtyByProduct.set(g.productId, (giftQtyByProduct.get(g.productId) ?? 0) + g.qty);
   for (const [productId, qty] of giftQtyByProduct) {
     const gp = productById.get(productId)!;
-    if (qty > gp.stock) return fail(409, "GIFT_STOCK_INSUFFICIENT", `موجودی کالای هدیه «${gp.name}» برای مجموع هدایا کافی نیست`, { productId, available: gp.stock, requested: qty });
+    if (qty + (paidQtyByProduct.get(productId) ?? 0) > gp.stock) return fail(409, "GIFT_STOCK_INSUFFICIENT", `موجودی کالای هدیه «${gp.name}» برای مجموع هدایا کافی نیست`, { productId, available: gp.stock, requested: qty });
   }
 
   // ── Credit restriction — managers may override (recorded), visitors may not ──

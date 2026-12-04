@@ -8,6 +8,8 @@ import {
   Wallet, Receipt, CalendarClock, Save, Building2, Pencil,
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
+import { useAuth } from "@/lib/store/auth";
+import { can } from "@/lib/permissions";
 import { outbox } from "@/lib/offline-outbox";
 import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea } from "@/components/ui";
 import { cn, formatToman, formatJalali, toFaDigits } from "@/lib/format";
@@ -33,6 +35,8 @@ export default function CustomerProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
+  const user = useAuth(s => s.user);
+  const canManageCustomer = can(user?.role, "customers.manage");
   const toast = useToast();
   const [tab, setTab] = useState("overview");
   const [note, setNote] = useState("");
@@ -129,7 +133,7 @@ export default function CustomerProfilePage() {
       </Card>
 
       {/* Assignment + location editing */}
-      <div className="grid gap-3 lg:grid-cols-2">
+      {canManageCustomer && <div className="grid gap-3 lg:grid-cols-2">
         <Card className="p-4">
           <div className="flex items-center justify-between"><h3 className="text-[12px] font-extrabold text-slate-700">تخصیص ویزیتور و قلمرو</h3><UserRound size={15} className="text-slate-400" /></div>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -164,7 +168,7 @@ export default function CustomerProfilePage() {
             <p className="mt-2 text-[11px] text-slate-500">{c.lat != null ? <>مختصات ثبت‌شده: <span dir="ltr" className="font-num font-bold text-slate-700">{c.lat.toFixed(5)}, {c.lng?.toFixed(5)}</span></> : "موقعیتی ثبت نشده است. ویزیتور می‌تواند در مراجعه حضوری موقعیت را ثبت کند."}</p>
           )}
         </Card>
-      </div>
+      </div>}
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
@@ -235,7 +239,7 @@ export default function CustomerProfilePage() {
               {!c.tasks.length && <p className="p-6 text-center text-[11px] text-slate-400">وظیفه‌ای ثبت نشده است.</p>}
             </div>
           </Card>
-          <Card className="p-4">
+          {can(user?.role, "tasks.manage") && <Card className="p-4">
             <h3 className="text-[12px] font-extrabold text-slate-700">ثبت وظیفه جدید</h3>
             <div className="mt-2 space-y-2">
               <Textarea value={taskTitle} onChange={e => setTaskTitle(e.target.value)} placeholder="شرح وظیفه…" rows={2} />
@@ -247,7 +251,7 @@ export default function CustomerProfilePage() {
               </div>
               <Button size="sm" className="w-full" disabled={taskTitle.trim().length < 3 || createTask.isPending} onClick={() => createTask.mutate()}>ثبت وظیفه</Button>
             </div>
-          </Card>
+          </Card>}
         </div>
       )}
 

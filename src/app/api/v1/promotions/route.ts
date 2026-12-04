@@ -6,12 +6,15 @@ import { settingsManageGate } from "@/lib/server-auth";
 import type { Promotion, PromotionKind } from "@/lib/types";
 
 // Promotions: list (any role) + create (settings.manage only — GM).
-export const GET = withErrors(async () => {
+export const GET = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
   // Enrich with resolved product names for UI display
   const productName = (id?: string | null) => ds.products.find(p => p.id === id)?.name ?? null;
+  const customerId = req.nextUrl.searchParams.get("customer_id");
   const data = ds.promotions.map(p => ({
     ...p,
+    usageCount: ds.orders.reduce((n, order) => n + (order.gifts ?? []).filter(g => g.promotionId === p.id).length, 0),
+    customerUsageCount: customerId ? ds.orders.filter(order => order.customerId === customerId).reduce((n, order) => n + (order.gifts ?? []).filter(g => g.promotionId === p.id).length, 0) : 0,
     giftProductName: productName(p.giftProductId),
     triggerProductName: productName(p.productId),
   }));

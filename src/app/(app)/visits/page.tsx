@@ -8,6 +8,7 @@ import {
   ClipboardCheck, Search, CalendarDays, Table2, Plus, PlayCircle, CheckCircle2, XCircle, MapPin, FileText,
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
+import { useAuth } from "@/lib/store/auth";
 import { outbox } from "@/lib/offline-outbox";
 import { iranianWeekDays } from "@/lib/calendar";
 import { VisitFormFillModal, type FillVisitRef } from "@/components/visits/VisitFormFillModal";
@@ -20,6 +21,8 @@ const statusTone = (s: string) => s === "completed" ? "green" : s === "missed" |
 
 function VisitsPageInner() {
   const searchParams = useSearchParams();
+  const user = useAuth(s => s.user);
+  const isVisitor = user?.role === "visitor";
   const qc = useQueryClient();
   const toast = useToast();
   const [view, setView] = useState<"table" | "week">("table");
@@ -30,7 +33,7 @@ function VisitsPageInner() {
   const [fillVisit, setFillVisit] = useState<FillVisitRef | null>(null);
   const [form, setForm] = useState({ visitorId: "", customerId: searchParams.get("new") ?? "", plannedAt: new Date().toISOString().slice(0, 10) + "T09:30", purpose: "بازدید روزانه" });
 
-  const { data: visits = [], isLoading } = useQuery({ queryKey: ["visits-all"], queryFn: () => api.get<Visit[]>("/visits", { per_page: 200 }).then(r => r.data) });
+  const { data: visits = [], isLoading } = useQuery({ queryKey: ["visits-all", isVisitor ? user?.id : "all"], queryFn: () => api.get<Visit[]>("/visits", { per_page: 200, visitor_id: isVisitor ? user?.id : undefined }).then(r => r.data) });
   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
   const { data: customers = [] } = useQuery({ queryKey: ["customers-lite"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
   const customerName = useMemo(() => new Map(customers.map(c => [c.id, c.name])), [customers]);
@@ -54,13 +57,13 @@ function VisitsPageInner() {
   }), [visits]);
 
   const createMutation = useMutation({
-    mutationFn: () => api.post("/visits", { ...form, plannedAt: new Date(form.plannedAt).toISOString() }),
-    onSuccess: () => { toast("ویزیت برنامه‌ریزی شد", "success"); setNewOpen(false); qc.invalidateQueries({ queryKey: ["visits-all"] }); },
+    mutationFn: () => api.post("/visits", { ...form, visitorId: isVisitor ? user!.id : form.visitorId, plannedAt: new Date(form.plannedAt).toISOString() }),
+    onSuccess: () => { toast("ویزیت برنامه‌ریزی شد", "success"); setNewOpen(false); qc.invalidateQueries({ queryKey: ["visits-all"] }); qc.invalidateQueries({ queryKey: ["visitor-dashboard"] }); },
     onError: (e) => toast(e instanceof ApiError ? e.message : "خطا در ثبت ویزیت", "error"),
   });
   const patchMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/visits/${id}`, { status }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["visits-all"] }); toast("وضعیت ویزیت بروزرسانی شد", "success"); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["visits-all"] }); qc.invalidateQueries({ queryKey: ["visitor-dashboard"] }); toast("وضعیت ویزیت بروزرسانی شد", "success"); },
     onError: (e, vars) => {
       // Network blip + «تکمیل» → durable queue instead of losing the completion
       const isNetwork = (e instanceof ApiError && e.status === 0)
@@ -83,7 +86,7 @@ function VisitsPageInner() {
   const columns: ColumnDef<Visit>[] = useMemo(() => [
     { accessorKey: "plannedAt", header: ({ column }) => <SortableHeader label="زمان برنامه" column={column} />,
       cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{formatJalali(row.original.plannedAt, true)}</span> },
-    { id: "customer", header: "مشتری", meta: { mobilePrimary: true }, cell: ({ row }) => <Link href={`/customers/${row.original.customerId}`} className="text-[11px] font-bold text-slate-700 hover:text-brand-700">{customerName.get(row.original.customerId) ?? row.original.customerId}</Link> },
+    { id: "customer", header: "مشتری", meta: { mobilePrimary: true }, cell: ({ row }) => <Link href={`/visits/${row.original.id}`} className="text-[11px] font-bold text-slate-700 hover:text-brand-700">{customerName.get(row.original.customerId) ?? row.original.customerId}</Link> },
     { id: "visitor", header: "ویزیتور", cell: ({ row }) => <Link href={`/visitors/${row.original.visitorId}`} className="text-[11px] text-slate-600 hover:text-brand-700">{visitorName.get(row.original.visitorId)}</Link> },
     { accessorKey: "purpose", header: "هدف", cell: ({ row }) => <span className="text-[10px] text-slate-500">{row.original.purpose}</span> },
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={statusTone(row.original.status)}>{VISIT_STATUS_LABELS[row.original.status]}</Badge> },
@@ -212,11 +215,11 @@ function VisitsPageInner() {
 
       {/* New visit modal */}
       <Modal open={newOpen} onClose={() => setNewOpen(false)} title="برنامه‌ریزی ویزیت جدید"
-        footer={<><Button variant="secondary" onClick={() => setNewOpen(false)}>انصراف</Button><Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || !form.visitorId || !form.customerId}>ثبت ویزیت</Button></>}>
+        footer={<><Button variant="secondary" onClick={() => setNewOpen(false)}>انصراف</Button><Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || (!isVisitor && !form.visitorId) || !form.customerId}>ثبت ویزیت</Button></>}>
         <div className="space-y-3">
           <div>
             <Label>ویزیتور *</Label>
-            <Select value={form.visitorId} onChange={e => setForm(f => ({ ...f, visitorId: e.target.value }))}>
+            <Select value={isVisitor ? user!.id : form.visitorId} disabled={isVisitor} onChange={e => setForm(f => ({ ...f, visitorId: e.target.value }))}>
               <option value="">انتخاب ویزیتور…</option>
               {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
             </Select>

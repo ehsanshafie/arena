@@ -102,8 +102,8 @@ export function VisitorDashboard() {
         </div>
         <div className="relative mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Link href="/attendance" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/70 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:w-auto sm:px-4 sm:text-sm"><CalendarCheck2 size={15} />{checkedOut ? "حضور امروز ثبت شد" : nextAttendanceAction === "check_out" ? "ثبت خروج GPS" : "ثبت ورود GPS"}</Link>
-          <Link href="/visits" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/70 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:w-auto sm:px-4 sm:text-sm"><Target size={15} />{nextVisit ? "پیگیری ویزیت‌ها" : "برنامهٔ ویزیت‌ها"}</Link>
-          <Link href={nextVisit?.customerId ? `/orders/new?customer=${encodeURIComponent(nextVisit.customerId)}` : "/orders/new"} className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 text-xs font-extrabold text-emerald-950 shadow-sm transition-colors hover:bg-amber-300 sm:col-span-1 sm:w-auto sm:text-sm"><ShoppingCart size={15} />ثبت سفارش</Link>
+          <Link href={nextVisit ? `/visits/${nextVisit.id}` : "/visits"} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/70 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:w-auto sm:px-4 sm:text-sm"><Target size={15} />{nextVisit ? "ادامهٔ ویزیت بعدی" : "برنامهٔ ویزیت‌ها"}</Link>
+          <Link href={nextVisit?.status === "in_progress" && nextVisit.orderId ? `/orders/${nextVisit.orderId}` : nextVisit?.status === "in_progress" ? `/orders/new?customer=${encodeURIComponent(nextVisit.customerId)}&visit=${encodeURIComponent(nextVisit.id)}` : "/orders/new"} className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 text-xs font-extrabold text-emerald-950 shadow-sm transition-colors hover:bg-amber-300 sm:col-span-1 sm:w-auto sm:text-sm"><ShoppingCart size={15} />{nextVisit?.status === "in_progress" && nextVisit.orderId ? "مشاهدهٔ سفارش" : "ثبت سفارش"}</Link>
         </div>
       </section>
 
@@ -114,6 +114,16 @@ export function VisitorDashboard() {
         <KpiCard label="سفارش در جریان" value={toFaDigits(data.summary.pendingOrders)} icon={PackageCheck} tone="violet" onClick={() => window.location.assign("/orders")} />
         <KpiCard label="فروش سفارش‌های امروز" value={formatToman(data.summary.todaySales, true)} icon={ShoppingCart} tone="brand" />
       </section>
+
+      <Card className="overflow-hidden">
+        <CardHeader title="ویزیت‌های امروز" subtitle="از اینجا مراجعه را شروع کنید و نتیجه یا سفارش را ثبت کنید" icon={CalendarCheck2} action={<Link href="/visits" className="text-xs font-bold text-brand-700 hover:underline">همهٔ ویزیت‌ها</Link>} />
+        {data.visits.length ? <ul className="divide-y divide-slate-100">{data.visits.map(visit => <li key={visit.id} className="flex flex-wrap items-center gap-3 p-4">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"><Target size={18} /></span>
+          <div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-800">{visit.customer?.name ?? "مشتری"}</p><p className="mt-1 text-xs text-slate-500">{formatTime(visit.plannedAt)} · {visit.purpose}</p></div>
+          <Badge tone={visitTone(visit.status)}>{VISIT_STATUS_LABELS[visit.status]}</Badge>
+          <Link href={`/visits/${visit.id}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-3 text-xs font-bold text-brand-800 hover:bg-brand-100">{visit.status === "in_progress" ? "ادامهٔ ویزیت" : visit.status === "planned" || visit.status === "assigned" ? "شروع مراجعه" : "جزئیات"}<ArrowLeft size={14} /></Link>
+        </li>)}</ul> : <p className="p-5 text-center text-sm text-slate-500">برای امروز ویزیتی برنامه‌ریزی نشده است.</p>}
+      </Card>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(19rem,.85fr)]">
         <Card className="overflow-hidden">
@@ -131,7 +141,7 @@ export function VisitorDashboard() {
                   {stop.customer?.address && <p className="mt-1 flex items-start gap-1 text-[11px] leading-5 text-slate-500"><MapPin size={12} className="mt-1 shrink-0" />{stop.customer.address}</p>}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {stop.customer?.phones?.[0] && <a href={`tel:${stop.customer.phones[0]}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700"><Phone size={13} />تماس با مشتری</a>}
-                    {stop.customer && <Link href={`/orders/new?customer=${encodeURIComponent(stop.customer.id)}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 text-[11px] font-bold text-brand-800 hover:bg-brand-100"><ShoppingCart size={13} />سفارش</Link>}
+                    {visit && <Link href={`/visits/${visit.id}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 text-[11px] font-bold text-brand-800 hover:bg-brand-100"><Target size={13} />جزئیات ویزیت</Link>}
                   </div>
                 </div>
                 {stop.etaMinutes != null && <span className="shrink-0 text-[10px] text-slate-400">حدود {toFaDigits(stop.etaMinutes)} دقیقه</span>}

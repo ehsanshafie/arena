@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, Search, ShoppingCart, Trash2, Minus, Plus, Save, Send, Building2, Package,
   Gift, BadgePercent, CreditCard, AlertCircle, Info, XCircle, ShieldCheck,
@@ -10,6 +10,7 @@ import { api, ApiError } from "@/infrastructure/api/client";
 import { Button, Card, Badge, Input, Select, Textarea, DemoBadge, useToast, EmptyState } from "@/components/ui";
 import { cn, formatToman, toFaDigits } from "@/lib/format";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
+import { DISCOUNT_LIMIT_PCT, computeOrderTotals } from "@/lib/order-math";
 import { resolveUnitPrice, PRICE_TIER_SHORT } from "@/lib/pricing";
 import { outbox } from "@/lib/offline-outbox";
 import { useAuth } from "@/lib/store/auth";
@@ -27,16 +28,18 @@ const CATEGORY_TONE: Record<string, string> = {
   "محافظ و حفاظت": "bg-rose-50 text-rose-700", "آسانسور و پروژه‌ای": "bg-orange-50 text-orange-700", "لوله و حفاظ": "bg-lime-50 text-lime-700",
 };
 
-type PromotionRow = Promotion & { giftProductName?: string | null };
+type PromotionRow = Promotion & { giftProductName?: string | null; usageCount: number; customerUsageCount: number };
 
 function NewOrderInner() {
   const router = useRouter();
+  const qc = useQueryClient();
   const searchParams = useSearchParams();
   const toast = useToast();
   const { user } = useAuth();
   const [customerId, setCustomerId] = useState(searchParams.get("customer") ?? "");
-  const [visitorId, setVisitorId] = useState("");
-  const [visitId, setVisitId] = useState("");
+  const [visitorId, setVisitorId] = useState(searchParams.get("visitor") ?? "");
+  const [visitId, setVisitId] = useState(searchParams.get("visit") ?? "");
+  const effectiveVisitorId = user?.role === "visitor" ? user.id : visitorId;
   const [notes, setNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>("transfer");
   const [q, setQ] = useState("");
@@ -49,15 +52,15 @@ function NewOrderInner() {
   // Idempotency: one key per cart session — duplicate submits replay the same order
   const clientRequestId = useRef(`req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
-  const { data: products = [] } = useQuery({ queryKey: ["products-all"], queryFn: () => api.get<Product[]>("/products", { per_page: 50 }).then(r => r.data) });
+  const { data: products = [], isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useQuery({ queryKey: ["order-products"], queryFn: () => api.get<Product[]>("/products", { per_page: 200 }).then(r => r.data) });
   const { data: customers = [] } = useQuery({ queryKey: ["customers-lite"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
-  const { data: openVisits = [] } = useQuery({
+  const { data: openVisits = [], isLoading: visitsLoading, isError: visitsError } = useQuery({
     queryKey: ["open-visits", customerId],
-    queryFn: () => api.get<Array<{ id: string; plannedAt: string; status: string }>>("/visits", { customer_id: customerId, per_page: 10 }).then(r => r.data),
+    queryFn: () => api.get<Array<{ id: string; plannedAt: string; status: string; visitorId: string; orderId: string | null }>>("/visits", { customer_id: customerId, per_page: 200 }).then(r => r.data),
     enabled: !!customerId,
   });
-  const { data: promotions = [] } = useQuery({ queryKey: ["promotions"], queryFn: () => api.get<PromotionRow[]>("/promotions").then(r => r.data), staleTime: 60_000 });
+  const { data: promotions = [], isLoading: promotionsLoading, isError: promotionsError, refetch: refetchPromotions } = useQuery({ queryKey: ["promotions", customerId], queryFn: () => api.get<PromotionRow[]>("/promotions", { customer_id: customerId }).then(r => r.data), staleTime: 60_000 });
 
   // customer price tier resolution — preview only; server re-resolves authoritatively
   const priceTier = useMemo(() => {
@@ -74,26 +77,30 @@ function NewOrderInner() {
   }), [products, category, q]);
 
   const addToCart = (p: Product) => setCart(c => {
+    if (p.stock <= 0 || (c.find(l => l.product.id === p.id)?.qty ?? 0) >= p.stock) return c;
     const i = c.findIndex(l => l.product.id === p.id);
     if (i >= 0) { const next = [...c]; next[i] = { ...next[i], qty: next[i].qty + 1 }; return next; }
     return [...c, { product: p, qty: 1, discountPct: 0 }];
   });
-  const setQty = (id: string, qty: number) => setCart(c => qty <= 0 ? c.filter(l => l.product.id !== id) : c.map(l => l.product.id === id ? { ...l, qty } : l));
-  const setDiscount = (id: string, discountPct: number) => setCart(c => c.map(l => l.product.id === id ? { ...l, discountPct: Math.min(50, Math.max(0, discountPct)) } : l));
+  const setQty = (id: string, qty: number) => {
+    if (!Number.isFinite(qty)) return;
+    setCart(c => qty <= 0 ? c.filter(l => l.product.id !== id) : c.map(l => l.product.id === id ? { ...l, qty: Math.min(l.product.stock, Math.floor(qty)) } : l));
+  };
+  const maxDiscount = user ? DISCOUNT_LIMIT_PCT[user.role] : 0;
+  const setDiscount = (id: string, discountPct: number) => setCart(c => c.map(l => l.product.id === id ? { ...l, discountPct: Math.min(maxDiscount, Math.max(0, discountPct || 0)) } : l));
   const removeLine = (id: string) => setCart(c => c.filter(l => l.product.id !== id));
 
   // ── Totals (preview; server recomputes authoritative values at submit) ──
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
-  const subtotal = cart.reduce((s, l) => s + l.qty * effPrice(l.product), 0);
-  const total = cart.reduce((s, l) => s + l.qty * effPrice(l.product) * (1 - l.discountPct / 100), 0);
+  const { subtotal, total } = computeOrderTotals(cart.map(l => ({ productId: l.product.id, qty: l.qty, unitPrice: effPrice(l.product), discountPct: l.discountPct })));
   const discountSum = subtotal - total;
 
   // ── Free-goods engine (preview) ──
   const promoLines: PromoCartLine[] = useMemo(() => cart.map(l => ({
     productId: l.product.id, category: l.product.category, brand: l.product.brand,
-    qty: l.qty, unitPrice: effPrice(l.product) * (1 - l.discountPct / 100),
+    qty: l.qty, unitPrice: effPrice(l.product),
   })), [cart, effPrice]);
-  const promoEval = useMemo(() => evaluatePromotions(promoLines, promotions, productById, new Date()), [promoLines, promotions, productById]);
+  const promoEval = useMemo(() => evaluatePromotions(promoLines, promotions, productById, new Date(), { customerId, territoryId: customers.find(c => c.id === customerId)?.territoryId, visitorId: effectiveVisitorId, usageByPromotionId: new Map(promotions.map(p => [p.id, p.usageCount])), customerUsageByPromotionId: new Map(promotions.map(p => [p.id, p.customerUsageCount])) }), [promoLines, promotions, productById, customers, customerId, effectiveVisitorId]);
   const appliedPromoGifts = promoEval.applied.map(a => ({ productId: a.giftProductId, qty: a.giftQty, reason: "promotion" as const, promotionId: a.promotion.id, promotionName: a.promotion.name, unitPrice: productById.get(a.giftProductId)?.price ?? 0 }));
   const manualGiftLines = manualGifts.map(g => ({ productId: g.product.id, qty: g.qty, reason: "manual" as const, promotionId: null, promotionName: null, manualReason: g.reason, unitPrice: g.product.price }));
   const allGifts = [...appliedPromoGifts, ...manualGiftLines];
@@ -117,7 +124,7 @@ function NewOrderInner() {
   };
 
   const buildPayload = (asDraft: boolean) => ({
-    customerId, visitorId, visitId: visitId || null, notes, asDraft,
+    customerId, visitorId: effectiveVisitorId, visitId: visitId || null, notes, asDraft,
     paymentMethod, clientRequestId: clientRequestId.current,
     items: cart.map(l => ({ productId: l.product.id, qty: l.qty, unitPrice: effPrice(l.product), discountPct: l.discountPct })),
     gifts: allGifts.map(g => ({ ...g, promotionId: g.promotionId ?? null, promotionName: g.promotionName ?? null, manualReason: "manualReason" in g ? g.manualReason : null })),
@@ -132,6 +139,14 @@ function NewOrderInner() {
     mutationFn: async (asDraft: boolean) => api.post<{ id: string }>("/orders", buildPayload(asDraft)),
     onSuccess: (res, asDraft) => {
       toast(asDraft ? "پیش‌نویس سفارش ذخیره شد" : "سفارش ثبت و برای تأیید ارسال شد", "success");
+      void qc.invalidateQueries({ queryKey: ["visitor-dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["visits-all"] });
+      void qc.invalidateQueries({ queryKey: ["visit", visitId] });
+      void qc.invalidateQueries({ queryKey: ["open-visits"] });
+      void qc.invalidateQueries({ queryKey: ["products-all"] });
+      void qc.invalidateQueries({ queryKey: ["order-products"] });
+      void qc.invalidateQueries({ queryKey: ["orders-all"] });
+      void qc.invalidateQueries({ queryKey: ["promotions"] });
       resetForNext();
       router.push(`/orders/${res.data.id}`);
     },
@@ -158,11 +173,13 @@ function NewOrderInner() {
     },
   });
 
-  const valid = customerId && visitorId && cart.length > 0;
+  const eligibleVisits = openVisits.filter(v => v.visitorId === effectiveVisitorId && !v.orderId);
+  const invalidVisit = !!visitId && (visitsError || (!visitsLoading && !eligibleVisits.some(v => v.id === visitId)));
+  const valid = !!selectedCustomer && !!effectiveVisitorId && cart.length > 0 && !promotionsLoading && !promotionsError && !invalidVisit && (!visitId || !visitsLoading);
   const nameOf = (id?: string | null) => (id ? productById.get(id)?.name ?? id : "—");
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24 xl:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button onClick={() => router.push("/orders")} className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-brand-700"><ArrowRight size={14} />سفارشات</button>
@@ -186,8 +203,8 @@ function NewOrderInner() {
           </div>
           <div className="grid max-h-[560px] grid-cols-1 gap-2 overflow-y-auto p-3 sm:grid-cols-2">
             {filteredProducts.map(p => (
-              <button key={p.id} onClick={() => addToCart(p)}
-                className="group flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/40 p-2.5 text-right transition-all hover:border-brand-400 hover:bg-brand-50/50 hover:shadow-sm">
+              <button key={p.id} onClick={() => addToCart(p)} disabled={p.stock <= 0 || (cart.find(line => line.product.id === p.id)?.qty ?? 0) >= p.stock}
+                className="group flex min-h-20 items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/40 p-2.5 text-right transition-all hover:border-brand-400 hover:bg-brand-50/50 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
                 <div className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-lg", CATEGORY_TONE[p.category] ?? "bg-slate-100 text-slate-500")}><Package size={20} /></div>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[10.5px] font-bold leading-5 text-slate-700" title={p.name}>{p.name}</span>
@@ -197,18 +214,20 @@ function NewOrderInner() {
                 <Plus size={16} className="shrink-0 text-slate-300 transition-colors group-hover:text-brand-600" />
               </button>
             ))}
-            {!filteredProducts.length && <div className="col-span-full"><EmptyState title="محصولی یافت نشد" icon={Package} /></div>}
+            {productsLoading && <p className="col-span-full p-4 text-center text-sm text-slate-500">در حال دریافت کالاها…</p>}
+            {productsError && <div className="col-span-full p-4 text-center text-sm text-rose-700">دریافت کالاها ناموفق بود. <button className="font-bold underline" onClick={() => void refetchProducts()}>تلاش دوباره</button></div>}
+            {!productsLoading && !productsError && !filteredProducts.length && <div className="col-span-full"><EmptyState title="محصولی یافت نشد" icon={Package} /></div>}
           </div>
         </Card>
 
         {/* ── Cart & checkout ── */}
-        <Card className="flex flex-col xl:col-span-2">
+        <div id="order-cart" className="scroll-mt-20 xl:col-span-2"><Card className="flex flex-col">
           {/* Customer / visitor / credit */}
           <div className="border-b border-slate-100 p-3">
             <div className="grid gap-2">
               <div>
                 <label className="mb-1 block text-[10px] font-bold text-slate-500">مشتری *</label>
-                <Select value={customerId} onChange={e => setCustomerId(e.target.value)} aria-label="انتخاب مشتری">
+                <Select value={customerId} onChange={e => { setCustomerId(e.target.value); setVisitId(""); }} aria-label="انتخاب مشتری">
                   <option value="">انتخاب مشتری…</option>
                   {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </Select>
@@ -226,8 +245,9 @@ function NewOrderInner() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-[10px] font-bold text-slate-500">ویزیتور ثبت‌کننده *</label>
-                  <Select value={visitorId} onChange={e => setVisitorId(e.target.value)}>
+                  <Select value={effectiveVisitorId} onChange={e => { setVisitorId(e.target.value); setVisitId(""); }} disabled={user?.role === "visitor"} aria-label="ویزیتور ثبت‌کننده">
                     <option value="">انتخاب…</option>
+                    {user?.role === "visitor" && !visitors.some(v => v.id === user.id) && <option value={user.id}>{user.name}</option>}
                     {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                   </Select>
                 </div>
@@ -235,8 +255,10 @@ function NewOrderInner() {
                   <label className="mb-1 block text-[10px] font-bold text-slate-500">مرتبط با ویزیت</label>
                   <Select value={visitId} onChange={e => setVisitId(e.target.value)} disabled={!customerId}>
                     <option value="">بدون ویزیت</option>
-                    {openVisits.map(v => <option key={v.id} value={v.id}>{new Date(v.plannedAt).toLocaleDateString("fa-IR")}</option>)}
+                    {invalidVisit && <option value={visitId}>ویزیت نامعتبر یا دارای سفارش</option>}
+                    {eligibleVisits.map(v => <option key={v.id} value={v.id}>{new Date(v.plannedAt).toLocaleDateString("fa-IR")} · {v.status === "in_progress" ? "در حال انجام" : "ویزیت"}</option>)}
                   </Select>
+                  {invalidVisit && <p role="alert" className="mt-1 text-xs text-rose-700">ویزیت انتخاب‌شده در دسترس نیست یا سفارش دارد؛ گزینهٔ دیگری انتخاب کنید.</p>}
                 </div>
               </div>
               <div>
@@ -277,7 +299,7 @@ function NewOrderInner() {
                         <span className="mr-1 text-[9px] text-slate-400">{l.product.unit}</span>
                       </div>
                       <label className="flex items-center gap-1 text-[9px] text-slate-400">تخفیف٪
-                        <input type="number" min={0} max={50} value={l.discountPct} onChange={e => setDiscount(l.product.id, Number(e.target.value))} className="h-6 w-12 rounded-md border border-slate-200 text-center text-[10px] font-num" />
+                        <input type="number" min={0} max={maxDiscount} value={l.discountPct} onChange={e => setDiscount(l.product.id, Number(e.target.value))} className="h-8 w-14 rounded-md border border-slate-200 text-center text-[10px] font-num" title={`حداکثر تخفیف مجاز: ${maxDiscount} درصد`} />
                       </label>
                       <span className="text-[10.5px] font-extrabold text-slate-700 font-num">{formatToman(l.qty * effPrice(l.product) * (1 - l.discountPct / 100), true)}</span>
                     </div>
@@ -332,6 +354,8 @@ function NewOrderInner() {
             <Textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="یادداشت سفارش (اختیاری)…" className="mt-2" aria-label="یادداشت سفارش" />
           </div>
 
+          {promotionsError && <p role="alert" className="px-3 text-xs text-rose-700">دریافت پروموشن‌ها ناموفق بود؛ برای محاسبهٔ صحیح هدایا <button className="font-bold underline" onClick={() => void refetchPromotions()}>دوباره تلاش کنید</button>.</p>}
+          {promotionsLoading && <p className="px-3 text-xs text-slate-500">در حال بررسی پروموشن‌ها…</p>}
           {/* Totals + submit */}
           <div className="border-t border-slate-100 p-3">
             <div className="space-y-1 text-[10.5px] text-slate-500">
@@ -341,13 +365,15 @@ function NewOrderInner() {
               <div className="flex justify-between border-t border-slate-100 pt-1.5 text-[13px] font-extrabold text-slate-800"><span>مبلغ قابل پرداخت</span><span className="font-num text-brand-800">{formatToman(total)}</span></div>
             </div>
             <p className="mt-1 flex items-center gap-1 text-[8px] text-slate-400"><Info size={9} />مبالغ نمایشی؛ قیمت و ارزش هدایا در ثبت نهایی توسط سرور از مأخذ کالا بازمحاسبه می‌شود.</p>
+            <p className="mt-2 text-xs leading-5 text-slate-500">{!customerId ? "ابتدا مشتری را انتخاب کنید." : !effectiveVisitorId ? "ویزیتور ثبت‌کننده را انتخاب کنید." : !cart.length ? "حداقل یک کالا به سبد اضافه کنید." : creditExceeded && !canManageDiscount ? "برای این مبلغ، فقط پیش‌نویس قابل ذخیره است؛ با سرپرست هماهنگ کنید." : "سفارش برای بررسی نهایی آماده است."}</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Button variant="secondary" disabled={!valid || submit.isPending} onClick={() => submit.mutate(true)}><Save size={14} />ذخیره پیش‌نویس</Button>
-              <Button disabled={!valid || submit.isPending} onClick={() => submit.mutate(false)} className="bg-brand-700 hover:bg-brand-800"><Send size={14} />ثبت و ارسال برای تأیید</Button>
+              <Button disabled={!valid || submit.isPending || (creditExceeded && !canManageDiscount)} onClick={() => submit.mutate(false)} className="bg-brand-700 hover:bg-brand-800"><Send size={14} />ثبت و ارسال برای تأیید</Button>
             </div>
           </div>
-        </Card>
+        </Card></div>
       </div>
+      {cart.length > 0 && <a href="#order-cart" className="fixed inset-x-3 bottom-20 z-20 flex min-h-14 items-center justify-between rounded-xl bg-[#123b30] px-4 text-sm font-bold text-white shadow-pop md:bottom-4 xl:hidden"><span>سبد سفارش · {toFaDigits(cartCount)} عدد</span><span>{formatToman(total, true)} ← مشاهدهٔ سبد</span></a>}
     </div>
   );
 }

@@ -83,6 +83,8 @@ export default function OrderDetailPage() {
         <DemoBadge />
       </div>
 
+      {o.visitId && <Link href={`/visits/${o.visitId}`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 text-sm font-bold text-brand-800 hover:bg-brand-100"><span>بازگشت به ویزیت و ثبت نتیجهٔ مراجعه</span><ArrowRight size={16} /></Link>}
+
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Items */}
         <Card className="lg:col-span-2">

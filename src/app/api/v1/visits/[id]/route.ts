@@ -24,6 +24,7 @@ const patchSchema = z.object({
   result: z.string().nullable().optional(),
   notes: z.string().optional(),
   followUpRequired: z.boolean().optional(),
+  followUpDueAt: z.iso.datetime().optional(),
   visitorId: z.string().optional(),
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
@@ -41,6 +42,10 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   if ("response" in parsed) return parsed.response;
   if (!elevated && parsed.data.visitorId && parsed.data.visitorId !== session.userId)
     return fail(403, "FORBIDDEN", "ویزیتور نمی‌تواند ویزیت را به فرد دیگری واگذار کند");
+  if (parsed.data.followUpDueAt && (parsed.data.status !== "completed" || !parsed.data.followUpRequired))
+    return fail(422, "INVALID_FOLLOW_UP", "تاریخ پیگیری فقط هنگام تکمیل ویزیت نیازمند پیگیری قابل ثبت است");
+  if (parsed.data.followUpDueAt && current.completedAt)
+    return fail(409, "VISIT_ALREADY_COMPLETED", "این ویزیت قبلاً تکمیل شده است؛ برای پیگیری جدید از بخش وظایف استفاده کنید");
   const updated = demoStore.mutate(ds => {
     const v = ds.visits.find(v => v.id === id);
     if (!v) return null;
@@ -53,10 +58,18 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
     if (d.status === "completed" && !v.completedAt) {
       v.completedAt = new Date().toISOString();
       const c = ds.customers.find(c => c.id === v.customerId);
-      if (c?.lat != null) { v.checkOut = { lat: c.lat, lng: c.lng ?? 0 }; c.lastVisitAt = v.completedAt; }
+      if (c) {
+        if (c.lat != null && c.lng != null) v.checkOut = { lat: c.lat, lng: c.lng };
+        c.lastVisitAt = v.completedAt;
+        c.nextVisitAt = ds.visits.filter(other => other.id !== v.id && other.customerId === v.customerId && ["planned", "assigned"].includes(other.status) && other.plannedAt >= v.completedAt!).map(other => other.plannedAt).sort()[0] ?? null;
+      }
+      if (d.followUpRequired && d.followUpDueAt) {
+        ds.tasks.push({ id: `task-${crypto.randomUUID()}`, title: `پیگیری ${c?.name ?? "مشتری"}`, description: d.notes ?? "پیگیری پس از ویزیت", visitorId: v.visitorId, customerId: v.customerId, priority: "medium", dueDate: d.followUpDueAt, status: "open", createdAt: v.completedAt, completedAt: null });
+      }
       ds.activities.unshift({ id: `act-${Date.now().toString(36)}`, type: "visit.completed", message: "ویزیت با موفقیت تکمیل شد", visitorId: v.visitorId, customerId: v.customerId, createdAt: v.completedAt, demo: true });
     }
-    Object.assign(v, { ...d, plannedAt: d.plannedAt ? new Date(d.plannedAt).toISOString() : v.plannedAt });
+    const { followUpDueAt: _followUpDueAt, ...visitFields } = d;
+    Object.assign(v, { ...visitFields, plannedAt: d.plannedAt ? new Date(d.plannedAt).toISOString() : v.plannedAt });
     return v;
   });
   return updated ? ok(updated) : notFound("ویزیت");

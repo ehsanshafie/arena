@@ -5,6 +5,8 @@ import {
   ListTodo, Plus, CheckCircle2, RotateCcw, AlertOctagon, UserRound, Building2, CalendarDays, Flag,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
+import { useAuth } from "@/lib/store/auth";
+import { can } from "@/lib/permissions";
 import { Button, Card, Badge, Modal, Input, Label, Select, Textarea, useToast, Spinner } from "@/components/ui";
 import { cn, formatJalali, toFaDigits } from "@/lib/format";
 import { TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, type Task, type User, type Customer, type TaskStatus, type TaskPriority } from "@/lib/types";
@@ -19,12 +21,14 @@ const PRIORITY_DOT: Record<TaskPriority, string> = { low: "bg-slate-300", medium
 
 export default function TasksPage() {
   const qc = useQueryClient();
+  const user = useAuth(s => s.user);
+  const isVisitor = user?.role === "visitor";
   const toast = useToast();
   const [createOpen, setCreateOpen] = useState(false);
   const [visitorFilter, setVisitorFilter] = useState("");
   const [form, setForm] = useState({ title: "", description: "", visitorId: "", customerId: "", priority: "medium" as TaskPriority, dueDate: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10) });
 
-  const { data: tasks = [], isLoading } = useQuery({ queryKey: ["tasks-all"], queryFn: () => api.get<Task[]>("/tasks", { per_page: 60 }).then(r => r.data) });
+  const { data: tasks = [], isLoading } = useQuery({ queryKey: ["tasks-all", isVisitor ? user?.id : "all"], queryFn: () => api.get<Task[]>("/tasks", { per_page: 200, visitor_id: isVisitor ? user?.id : undefined }).then(r => r.data) });
   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
   const { data: customers = [] } = useQuery({ queryKey: ["customers-lite"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
   const visitorName = useMemo(() => new Map(visitors.map(v => [v.id, v.name])), [visitors]);
@@ -34,7 +38,7 @@ export default function TasksPage() {
 
   const toggle = useMutation({
     mutationFn: ({ id, status }: { id: string; status: TaskStatus }) => api.patch(`/tasks/${id}`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks-all"] }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["tasks-all"] }); void qc.invalidateQueries({ queryKey: ["visitor-dashboard"] }); },
     onError: () => toast("خطا در بروزرسانی وظیفه", "error"),
   });
   const createMutation = useMutation({
@@ -53,11 +57,11 @@ export default function TasksPage() {
           <p className="mt-0.5 text-[11px] text-slate-500">پیگیری تعهدات میدانی، سررسیدها و ارجاعات</p>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={visitorFilter} onChange={e => setVisitorFilter(e.target.value)} className="w-44" aria-label="فیلتر ویزیتور">
+          {!isVisitor && <Select value={visitorFilter} onChange={e => setVisitorFilter(e.target.value)} className="w-44" aria-label="فیلتر ویزیتور">
             <option value="">همه ویزیتورها</option>
             {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </Select>
-          <Button onClick={() => setCreateOpen(true)}><Plus size={15} />وظیفه جدید</Button>
+          </Select>}
+          {can(user?.role, "tasks.manage") && <Button onClick={() => setCreateOpen(true)}><Plus size={15} />وظیفه جدید</Button>}
         </div>
       </div>
 
