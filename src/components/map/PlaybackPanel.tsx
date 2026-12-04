@@ -2,19 +2,20 @@
 // Historical GPS playback: review a visitor's day on the map with play/pause/seek,
 // stop detection and a transparent location-quality score. DEMO-labelled simulation.
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import * as maplibregl from "maplibre-gl";
+import * as maplibregl from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Play, Pause, SkipBack, SkipForward, Gauge, MapPin, OctagonPause, Route as RouteIcon,
-  ShieldCheck, ShieldAlert, ShieldQuestion, AlertTriangle, Info,
+  ShieldCheck, ShieldAlert, ShieldQuestion, AlertTriangle, Info, Check, X, OctagonX,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
-import { Card, Badge, Spinner } from "@/components/ui";
+import { Card, Badge, Spinner, useToast } from "@/components/ui";
 import { cn, toFaDigits, formatJalali } from "@/lib/format";
 import { haversineM } from "@/infrastructure/maps/geo";
-import { detectStops, locationQuality, nearestCustomer, type DetectedStop } from "@/lib/geo-intel";
-import type { Customer, LocationRecord } from "@/lib/types";
+import { detectStops, locationQuality, nearestCustomer, splitSessions, type DetectedStop } from "@/lib/geo-intel";
+import { STOP_REVIEW_ACTION_LABELS, type Customer, type LocationRecord, type StopReview } from "@/lib/types";
+import type { GeofenceEvent } from "@/lib/geofence";
 
 const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const QUALITY_META = {
@@ -44,6 +45,28 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
     queryFn: () => api.get<Customer[]>("/customers", { per_page: 200, has_location: 1 }).then(r => r.data),
     staleTime: Infinity,
   });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data: geofence } = useQuery({
+    queryKey: ["geofence-events", visitorId],
+    queryFn: () => api.get<{ events: GeofenceEvent[]; note: string }>(`/geofence`, { visitorId }).then(r => r.data),
+    staleTime: 60_000,
+  });
+  const { data: stopReviews = [] } = useQuery({
+    queryKey: ["stop-reviews", visitorId],
+    queryFn: () => api.get<StopReview[]>("/stop-reviews", { visitorId }).then(r => r.data),
+    staleTime: 30_000,
+  });
+  const latestReview = useMemo(() => {
+    const m = new Map<string, StopReview>();
+    for (const r of stopReviews) if (!m.has(r.stopStartTs)) m.set(r.stopStartTs, r);
+    return m;
+  }, [stopReviews]);
+  const reviewMutation = useMutation({
+    mutationFn: (body: { visitorId: string; stopStartTs: string; action: StopReview["action"] }) => api.post("/stop-reviews", { ...body, note: "" }),
+    onSuccess: () => { toast("طبقه‌بندی ثبت شد", "success"); qc.invalidateQueries({ queryKey: ["stop-reviews", visitorId] }); },
+    onError: e => toast(e instanceof Error ? e.message : "ثبت طبقه‌بندی ممکن نشد (فقط مدیر/سرپرست)", "error"),
+  });
 
   const sorted = useMemo(() => [...points].sort((a, b) => a.ts.localeCompare(b.ts)), [points]);
   const firstTs = sorted.length ? Date.parse(sorted[0].ts) : 0;
@@ -52,6 +75,11 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
 
   const stops = useMemo(() => detectStops(sorted), [sorted]);
   const quality = useMemo(() => locationQuality(sorted), [sorted]);
+  // tracking sessions: consecutive observations closer than 10 minutes. Gaps are NEVER drawn as route.
+  const sessionSegments = useMemo(() => {
+    const sessions = splitSessions(sorted.map(p => ({ ...p, ts: Date.parse(p.ts) })), 10);
+    return sessions.map(sess => sess.map(p => [p.lng, p.lat] as [number, number]));
+  }, [sorted]);
   const stats = useMemo(() => {
     let dist = 0, maxSpeed = 0;
     for (let i = 1; i < sorted.length; i++) {
@@ -101,8 +129,19 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
     });
     mapRef.current = map;
     const onLoad = () => {
-      map.addSource("trail", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: sorted.map(p => [p.lng, p.lat]) } } });
-      map.addLayer({ id: "trail-line", type: "line", source: "trail", paint: { "line-color": "#94a3b8", "line-width": 3, "line-opacity": 0.85, "line-dasharray": [1.5, 1.5] } });
+      const trailFC = { type: "FeatureCollection" as const, features: sessionSegments.filter(seg => seg.length > 1).map(seg => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: seg } })) };
+      map.addSource("trail", { type: "geojson", data: trailFC });
+      map.addLayer({ id: "trail-line", type: "line", source: "trail", paint: { "line-color": "#94a3b8", "line-width": 3, "line-opacity": 0.9, "line-dasharray": [1.5, 1.5] } });
+      // session boundary markers — «داده‌ای ثبت نشده» points
+      for (let i = 1; i < sorted.length; i++) {
+        if (Date.parse(sorted[i].ts) - Date.parse(sorted[i - 1].ts) > 10 * 60_000) {
+          const mid: [number, number] = [(sorted[i - 1].lng + sorted[i].lng) / 2, (sorted[i - 1].lat + sorted[i].lat) / 2];
+          const el = document.createElement("div");
+          el.title = "شکاف بدون مشاهده — مسیری بین این دو نقطه ترسیم نشده است";
+          el.innerHTML = '<div style="width:20px;height:20px;border-radius:50%;background:#fff;border:2px dashed #94a3b8;display:grid;place-items:center;font-size:10px;color:#64748b">؟</div>';
+          new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(mid).addTo(map);
+        }
+      }
       // stop markers
       for (const s of stops) {
         const el = document.createElement("div");
@@ -184,6 +223,13 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
           </div>
         </div>
 
+        {sessionSegments.length > 1 && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] leading-5 text-amber-800">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <span>ردپای این ویزیتور در <b className="font-num">{toFaDigits(sessionSegments.length)}</b> نشست جدا ثبت شده است؛ بین آن‌ها <b>هیچ مشاهده‌ای وجود ندارد</b> — مسیر پیوسته‌ای بین این فاصله‌ها ترسیم نشده و نباید به‌عنوان واقعیت نمایش داده شود.</span>
+          </div>
+        )}
+
         {/* Side panel: stats + stops + quality */}
         <div className="space-y-2">
           <div className="grid grid-cols-3 gap-1.5">
@@ -215,15 +261,49 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
                           <span className="flex items-center gap-1 text-[9px] font-bold text-slate-600"><OctagonPause size={10} className="text-amber-500" />توقف {toFaDigits(i + 1)} — {Math.round(s.durationSec / 60)} دقیقه</span>
                           <span className="mt-0.5 block truncate text-[8px] text-slate-400">{near ? <>نزدیک «{near.customer.name}» ({toFaDigits(near.distanceM)} متر)</> : "مشتری ثبت‌شده‌ای نزدیک نیست"}</span>
                         </span>
-                        <Badge tone={s.confidence === "high" ? "green" : s.confidence === "medium" ? "amber" : "rose"}>{s.confidence === "high" ? "اطمینان بالا" : s.confidence === "medium" ? "متوسط" : "پایین"}</Badge>
+                        <Badge title={s.reasons.join(" · ")} tone={s.confidence === "high" ? "green" : s.confidence === "medium" ? "amber" : "rose"}>{s.confidence === "high" ? "اطمینان بالا" : s.confidence === "medium" ? "متوسط" : "پایین"}</Badge>
                       </button>
+                      <div className="mt-1 flex flex-wrap items-center gap-1 pr-1">
+                        {latestReview.get(s.startTs) ? (
+                          <span className="flex items-center gap-1 text-[8px] font-bold text-slate-500">
+                            <Check size={9} className="text-emerald-600" />{STOP_REVIEW_ACTION_LABELS[latestReview.get(s.startTs)!.action]}
+                            <span className="font-normal text-slate-400">— {latestReview.get(s.startTs)!.reviewedBy}</span>
+                          </span>
+                        ) : <span className="text-[8px] text-slate-400">طبقه‌بندی نشده</span>}
+                        <span className="flex-1" />
+                        {([["confirmed_visit", Check, "تأیید ویزیت"], ["confirmed_stop", OctagonX, "تأیید توقف"], ["rejected", X, "رد"]] as const).map(([action, Icon, label]) => (
+                          <button key={action} disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ visitorId, stopStartTs: s.startTs, action })}
+                            className="flex items-center gap-0.5 rounded-md border border-slate-200 px-1.5 py-0.5 text-[8px] font-bold text-slate-500 transition-colors hover:border-brand-300 hover:text-brand-700 disabled:opacity-50">
+                            <Icon size={9} />{label}
+                          </button>
+                        ))}
+                      </div>
                     </li>
                   );
                 })}
               </ul>
             )}
-            <p className="mt-1.5 border-t border-slate-50 pt-1 text-[8px] text-slate-400">توقف الزاماً به‌معنی ویزیت نیست؛ تطبیق با ویزیت‌های ثبت‌شده و اصلاح دستی توسط مدیر، در فاز بعد. هیچ طبقه‌بندی خودکار قطعی انجام نمی‌شود.</p>
+            <p className="mt-1.5 border-t border-slate-50 pt-1 text-[8px] text-slate-400">توقف الزاماً به‌معنی ویزیت نیست — هیچ طبقه‌بندی خودکار قطعی انجام نمی‌شود. مدیر/سرپرست هر توقف را «ویزیت تأیید شد» یا «توقف تأیید شد» یا «رد» می‌کند؛ هر نظر با نام ثبت‌کننده و زمان در تاریخچهٔ سرور نگه داشته می‌شود و جدیدترین نظر معتبر است.</p>
           </Card>
+
+          {geofence && geofence.events.length > 0 && (
+            <Card className="p-3">
+              <h4 className="text-[10px] font-extrabold text-slate-600">رویدادهای ژئوفنس (ورود/خروج از حریم مشتری)</h4>
+              <ul className="mt-1.5 max-h-36 space-y-1 overflow-y-auto">
+                {geofence.events.slice(-12).reverse().map((e, i) => (
+                  <li key={i} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 px-2 py-1 text-[8.5px]">
+                    <span className="flex items-center gap-1.5">
+                      <span className={cn("h-2 w-2 rounded-full", e.type === "entered" ? "bg-emerald-500" : "bg-slate-400")} />
+                      <b className="text-slate-600">{e.type === "entered" ? "ورود" : "خروج"}</b>
+                      <span className="max-w-36 truncate text-slate-500">{e.customerName ?? e.customerId}</span>
+                    </span>
+                    <span className="font-num shrink-0 text-slate-400" dir="ltr">{new Date(e.ts).toLocaleTimeString("fa-IR", { hour12: false })}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 border-t border-slate-50 pt-1 text-[8px] text-slate-400">{geofence.note} — با hysteresis (۳ مشاهدهٔ متوالی برای ورود/خروج) و حداقل دقت ۱۰۰ متر.</p>
+            </Card>
+          )}
 
           {(quality.issues.length > 0 || quality.maxGapMinutes > 0) && (
             <Card className="p-3">
@@ -232,6 +312,17 @@ export function PlaybackPanel({ visitorId }: { visitorId: string }) {
                 {quality.issues.map((iss, i) => <li key={i}>• {iss}</li>)}
                 {quality.maxGapMinutes > 0 && <li>• بزرگ‌ترین شکاف داده: {toFaDigits(quality.maxGapMinutes)} دقیقه</li>}
               </ul>
+              <details className="mt-1.5 border-t border-slate-50 pt-1">
+                <summary className="cursor-pointer text-[8px] font-bold text-slate-500">جزئیات امتیاز (تفکیک عامل‌ها)</summary>
+                <ul className="mt-1 space-y-0.5 text-[8px] text-slate-500">
+                  {quality.factors.map(f => (
+                    <li key={f.key} className="flex items-center justify-between gap-2">
+                      <span>{f.label}: {f.detail}</span>
+                      <span className={cn("font-num shrink-0", f.impact > 0 ? "text-rose-500" : "text-emerald-600")}>{f.impact > 0 ? `−${toFaDigits(f.impact)}` : "۰"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </Card>
           )}
         </div>

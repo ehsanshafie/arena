@@ -13,7 +13,7 @@ const config: DataProviderConfig = {
 };
 
 export const getProviderConfig = () => config;
-export const getDataProviderName = () => (process.env.DATA_PROVIDER ?? "mock").toLowerCase();
+export const getDataProviderName = () => (process.env.DATA_PROVIDER?.trim() ? process.env.DATA_PROVIDER.trim() : "mock").toLowerCase();
 
 /** Laravel API provider — contract-complete, inert until LARAVEL_* env vars are configured. */
 export class LaravelApiProvider {

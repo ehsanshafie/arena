@@ -3,7 +3,7 @@
 ## نمای کلی
 
 ```
-مرورگر (React 19 / Next.js 15 App Router)
+مرورگر (React 19 / Next.js 16.5 App Router)
    │  fetch same-origin  →  /api/v1/*
    ▼
 لایهٔ BFF نمایشی (Route Handlers در src/app/api/v1)
@@ -25,7 +25,7 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 ### 2) دریافت داده
 - **TanStack Query** برای کش/refetch/invalidation (`queryKey`ها به‌ازای هر ماژول).
 - **Zustand** برای دو استور کاملاً کلاینتی:
-  - `useAuth` — نشست جاری (`localStorage`، کاربر + نقش + توکن دمو).
+  - `useAuth` — حساب نمایشی انتخاب‌شده (`localStorage`، کاربر + نقش؛ هیچ توکن/cookie نشست صادر نمی‌شود).
   - `useSimulation` — موتور شبیه‌سازی زنده (۱ ثانیه‌ای): موقعیت ویزیتورها، پیشرفت ویزیت‌ها، رویدادهای تصادفی.
 - خطاها با Toast سراسری؛ حالت خالی (`EmptyState`) و خطا (`ErrorState`) اجباری در هر فهرست.
 
@@ -38,13 +38,14 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 - **MapLibre GL**؛ تایل پیش‌فرض OSM (قابل تعویض با `NEXT_PUBLIC_MAP_TILE_URL`). توجه: استفادهٔ سنگین/تجاری نیازمند تایل‌سرور اختصاصی یا سرویس دارای SLA است.
 - کلاسترینگ مشتریان با `supercluster`-مانند سمت کلاینت؛ نشان ویزیتور با `.visitor-marker` (چرخش ۴۵ درجه + پالس برای `at_customer`).
 - مسیریابی از طریق `RoutingProvider` (`src/infrastructure/maps/routing.ts`):
-  - `DemoRoutingProvider` (پیش‌فرض): ماتریس فاصلهٔ هابانی بین نقاط + nearest-neighbor/2-opt ساده؛ خروجی `{ orderedStopIds, totalDistanceKm, totalDurationMin, perLegKm, path }`.
-  - `OSRMProvider` (اسکلت آماده): فعال‌سازی با `NEXT_PUBLIC_ROUTING_PROVIDER=osrm` و `OSRM_BASE_URL`. بدون کلید در باندل؛ URL فقط در سمت سرور/env.
+  - `OsrmRoutingProvider` پیش‌فرض: سرویس عمومی و رایگان OSRM (`https://router.project-osrm.org`)، بدون کلید؛ ماتریس جاده‌ای distance/time برای ترتیب توقف‌ها + هندسهٔ route واقعی. از `NEXT_PUBLIC_OSRM_BASE_URL` برای نمونهٔ جایگزین استفاده می‌شود.
+  - `DemoRoutingProvider` فقط fallback آفلاین و به‌صورت شفاف برچسب‌خورده است؛ فاصلهٔ هندسی آن نباید با مسافت جاده‌ای اشتباه گرفته شود.
+  - سرویس عمومی OSRM تضمین دسترس‌پذیری یا ترافیک زنده ندارد؛ برای تولید پرترافیک، OSRM را خودتان میزبانی کنید.
 - قلمروها: چندضلعی‌های نمایشی (octagon) حول مراکز مناطق اصفهان (`ISFAHAN_DISTRICTS`)؛ دادهٔ واقعی نیازمند پلی‌گون GIS است.
 
 ### 5) مجوزها (Permissions)
-- ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش: `general_manager`، `sales_supervisor`، `operations_manager`.
-- **هشدار امنیتی:** کنترل فعلی سمت کلاینت است و صرفاً UX را شکل می‌دهد؛ در تولید باید در Laravel با **Policy + Gate** اعمال شود و نقش‌ها داخل توکن Sanctum/Claims حمل شوند.
+- ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش سازمانی و نقش `visitor`. مدیریت کاتالوگ کالا (`products.manage`) به مدیرعامل و مدیر عملیات داده شده و API نیز سمت سرور آن را کنترل می‌کند.
+- **هشدار امنیتی:** در mock، routeها نقش را با `x-demo-user-id` قابل‌جعل‌شده resolve می‌کنند و permissionها را سمت سرور بررسی می‌کنند؛ این فقط برای دادهٔ ساختگی است. در تولید احراز هویت باید با Laravel Sanctum و **Policy + Gate** انجام شود.
 
 ### 5.5) موتور هدایا و پروموشن‌ها
 - منطق خالص در `src/lib/promotions.ts`: `evaluatePromotions(lines, promos, products, now)` — بدون وابستگی به UI.
@@ -59,9 +60,17 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 - `src/lib/geo-intel.ts` (خالص، تست‌شده): `detectStops` (پنجرهٔ غلتان حول مرکز تجمعی؛ حداقل نمونه/مدت/شعاع قابل تنظیم؛ سطح اطمینان از دقت و تعداد نمونه) و `locationQuality` (شکاف >۱۰ دقیقه، پرش غیرممکن >۶۰ m/s، timestamp تکراری، در دسترس نبودن دقت ⇒ نمرهٔ ۰–۱۰۰ و سطح high/medium/low/insufficient).
 - بازپخش در تب «پخش مسیر GPS» (`PlaybackPanel`): پخش/مکث/سرعت ۱–۳۰x، نوار زمان جلالی، نشانگر حرکت روی نقشه، توقف‌های تطبیق‌شده با نزدیک‌ترین مشتری (≤۱۵۰ متر) — همراه با برچسب «توقف الزاماً ویزیت نیست».
 
+- **Seam سفارشات پشت `OrderRepository`**: اینترفیس + پیاده‌سازی mock (روی demoStore، اثبات‌شده با تست) + پیاده‌سازی Laravel خنثی (بدون env خطای شفاف می‌دهد)؛ مسیرها هنوز مهاجرت نکرده‌اند.
+
 ### 5.8) حالت آفلاین — الگوی Outbox
-- `src/lib/offline-outbox.ts`: صف محلی (localStorage) با وضعیت‌های صریح `pending|syncing|failed` + `clientRequestId` برای ایدمپوتنسی؛ `flushOutbox()` با رویداد `window.online` و دکمهٔ «تلاش مجدد» در چیپ بالای صفحه (`SyncChip`) اجرا می‌شود.
+- `src/lib/offline-outbox.ts`: صف محلی با وضعیت‌های صریح `pending|syncing|failed` + `clientRequestId` برای ایدمپوتنسی. ذخیره‌سازی **IndexedDB اول با fallback محلی localStorage** و مهاجرت یک‌بارهٔ تأییدشدهٔ دادهٔ قدیمی (کلید قدیمی rename می‌شود، حذف نمی‌شود). Kind های پشتیبانی‌شده: `order.create`، `visit.complete`، `customer.note` (در فلوهای سفارش/ویزیت/مشتری هنگام قطعی شبکه وارد صف می‌شوند). `flushOutbox()` با رویداد `window.online`، در چیپ بالای صفحه و در «مرکز همگام‌سازی» (تنظیمات › مرکز همگام‌سازی) از طریق `SyncChip`/`SyncCenter` اجرا می‌شود.
 - سفارش بدون اتصال هرگز به‌عنوان «ثبت‌شده» نمایش داده نمی‌شود: توست زرد صریح + چیپ همگام‌سازی + حذف از فرم برای ادامهٔ کار.
+
+### 5.9) مرز امنیت و قابلیت اطمینان (از ممیزی v3)
+- **مرجعیت سرور در سفارش**: قیمت از مأخذ (`products.price`)، مجموع‌ها با ریاضی صحیح ریالی (`order-math.ts`)، سقف تخفیف به تفکیک نقش، بررسی موجودی پرداختی+هدیه، سقف اعتبار (مدیر override مجاز و ثبت می‌شود)، اجرای مجدد موتور پروموشن روی سرور برای هدایا، ایدمپوتنسی با `clientRequestId`. جزئیات: `docs/CODE_AUDIT.md`.
+- **احراز/مجوز دمو سمت سرور**: routeهای محافظت‌شده هویت را از `x-demo-user-id` (فقط در mock) resolve می‌کنند و gateهای `requireAuth`/`requirePermission` نقش را بررسی می‌کنند. این هدر قابل جعل است و مرز امنیتی برای دادهٔ واقعی نیست؛ ورود محدودیت تلاش دارد، خروج کلاینت state محلی را پاک می‌کند. Sanctum/Policy برای تولید الزامی است.
+- **پایداری ذخیرهٔ دمو**: نوشتن اتمیک (tmp+rename)، قرنطینهٔ اسنپ‌شات خراب، پرتاب خطا در persistence ناموفق، غیرفعال با `DATA_PROVIDER≠mock` یا `DEMO_STORE_PERSIST=0`.
+- **Outbox آفلاین**: بازیابی lease خراب‌شده (syncing↦pending)، Backoff نمایی با سقف، طبقه‌بندی خطا (network/5xx دوباره‌تلاش؛ 4xx/validation → failed)، قفل بین‌تبی + BroadcastChannel. هستهٔ خالص: `outbox-core.ts`.
 
 ### 6) تاریخ و اعداد
 - تقویم **جلالی** برای نمایش (`jalaali-js` + `formatJalali`)، ارقام فارسی (`toFaDigits`) فقط در رندر؛ در API/ذخیره‌سازی همیشه ASCII/ISO.

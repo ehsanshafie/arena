@@ -4,9 +4,12 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database,
-  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers,
+  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload,
 } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
+import { RulesManager } from "@/components/settings/RulesManager";
+import { VisitFormBuilder } from "@/components/settings/VisitFormBuilder";
+import { SyncCenter } from "@/components/settings/SyncCenter";
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, CardHeader, Badge, Input, Label, Select, useToast, DemoBadge } from "@/components/ui";
 import { cn, formatJalali, toFaDigits } from "@/lib/format";
@@ -20,10 +23,13 @@ const SECTIONS = [
   { key: "profile", label: "پروفایل کاربری", icon: UserRound },
   { key: "users", label: "کاربران و دسترسی‌ها", icon: Users },
   { key: "custom-fields", label: "فیلدهای سفارشی مشتری", icon: Layers },
+  { key: "rules", label: "قواعد و هشدارها", icon: Siren },
+  { key: "visit-forms", label: "فرم گزارش ویزیت", icon: ClipboardList },
   { key: "schedule", label: "برنامه کاری ویزیتورها", icon: CalendarClock },
   { key: "visits", label: "تنظیمات بازدید و GPS", icon: MapPin },
   { key: "notifications", label: "ترجیحات اعلان‌ها", icon: BellRing },
   { key: "map", label: "تنظیمات نقشه", icon: Globe },
+  { key: "sync", label: "مرکز همگام‌سازی", icon: CloudUpload },
   { key: "demo", label: "حالت نمایشی و داده‌ها", icon: Database },
   { key: "api", label: "اتصال API و Laravel", icon: Plug2 },
 ] as const;
@@ -46,7 +52,7 @@ const useLocalToggle = (key: string, initial: boolean) => {
 const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
   "dashboard.view": "مشاهده داشبورد", "map.view": "نقشه عملیات", "visitors.view": "مشاهده ویزیتورها", "visitors.manage": "مدیریت ویزیتورها",
   "customers.view": "مشاهده مشتریان", "customers.manage": "مدیریت مشتریان", "visits.view": "مشاهده ویزیت‌ها", "visits.manage": "مدیریت ویزیت‌ها",
-  "orders.view": "مشاهده سفارشات", "orders.create": "ثبت سفارش", "orders.approve": "تأیید / رد سفارش", "routes.view": "مشاهده مسیرها", "routes.manage": "مدیریت و بهینه‌سازی مسیر",
+  "orders.view": "مشاهده سفارشات", "orders.create": "ثبت سفارش", "orders.approve": "تأیید / رد سفارش", "orders.fulfill": "آماده‌سازی و تحویل سفارش", "routes.view": "مشاهده مسیرها", "routes.manage": "مدیریت و بهینه‌سازی مسیر",
   "territories.view": "مشاهده قلمروها", "territories.manage": "مدیریت قلمروها", "attendance.view": "مشاهده حضور و غیاب", "attendance.manage": "مدیریت حضور و غیاب",
   "tasks.view": "مشاهده وظایف", "tasks.manage": "مدیریت وظایف", "reports.view": "گزارش‌ها و تحلیل", "notifications.view": "مرکز اعلان‌ها",
   "settings.view": "مشاهده تنظیمات", "settings.manage": "مدیریت تنظیمات", "demo.reset": "بازنشانی داده دمو",
@@ -203,6 +209,20 @@ export default function SettingsPage() {
             </Card>
           )}
 
+          {section === "rules" && (
+            <Card className="p-5">
+              <CardHeader title="قواعد و هشدارهای خودکار" subtitle="قانون‌گذاری بدون تغییر کد: GPS بی‌داده، توقف طولانی، ویزیت از دست‌رفته، تأیید معوق سفارش، مشتری غیرفعال و عبور از اعتبار — خروجی فقط اعلان است" icon={Siren} />
+              <div className="mt-2"><RulesManager /></div>
+            </Card>
+          )}
+
+          {section === "visit-forms" && (
+            <Card className="p-5">
+              <CardHeader title="فرم گزارش ویزیت" subtitle="تعریف فرم گزارش ویزیت بدون تغییر کد: سوالات، جدول کالا/رقبا، امضا و موقعیت GPS — نسخه‌بندی شده و قابل غیرفعال‌سازی" icon={ClipboardList} />
+              <div className="mt-2"><VisitFormBuilder /></div>
+            </Card>
+          )}
+
           {section === "schedule" && (
             <Card className="p-5">
               <CardHeader title="برنامه کاری و تارگت ویزیتورها" subtitle="تارگت روزانه هر ویزیتور (تعداد ویزیت)" icon={CalendarClock} />
@@ -221,7 +241,7 @@ export default function SettingsPage() {
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-[9px] text-slate-400">ساعات کاری پیش‌فرض: شنبه تا چهارشنبه ۸:۰۰–۱۷:۰۰، پنج‌شنبه ۸:۰۰–۱۳:۰۰. حضور از طریق اپلیکیشن اندروید ویزیتوری ثبت خواهد شد.</p>
+              <p className="mt-2 text-[9px] text-slate-400">ساعات بالا پیش‌فرض دمو هستند، نه سیاست قطعی شرکت. شیفت‌ها، روزهای کاری و مختصات محل ثابت از تنظیمات محیطی حضور و غیاب تعیین می‌شوند و باید پیش از استقرار با مسئول سامانه تأیید شوند.</p>
             </Card>
           )}
 
@@ -263,6 +283,8 @@ export default function SettingsPage() {
               <Button onClick={() => toast("تنظیمات نقشه ذخیره شد (محلی)", "success")}><Save size={14} />ذخیره تنظیمات نقشه</Button>
             </Card>
           )}
+
+          {section === "sync" && <SyncCenter />}
 
           {section === "demo" && (
             <Card className="p-5">

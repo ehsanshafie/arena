@@ -1,11 +1,16 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { requireAuth, requirePermission } from "@/lib/server-auth";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const l = listQuery(ds.customers as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+  const visitor = auth.session.role === "visitor" ? ds.users.find(u => u.id === auth.session.userId && u.role === "visitor") : null;
+  const visible = auth.session.role === "visitor" ? ds.customers.filter(c => visitor && canPlanCustomer(visitor, c)) : ds.customers;
+  const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (c, sp) => {
       const t = sp.get("territory_id"); if (t && c.territoryId !== t) return false;
       const v = sp.get("visitor_id"); if (v && c.assignedVisitorId !== v) return false;
@@ -33,9 +38,12 @@ const createSchema = z.object({
   assignedVisitorId: z.string().nullable().optional(),
   tags: z.array(z.string()).default([]),
   status: z.enum(["active","inactive","prospect"]).default("active"),
+  priceTier: z.enum(["retail", "wholesale", "key_account"]).optional().default("retail"),
   bypassDuplicateCheck: z.boolean().optional(),
 });
 export const POST = withErrors(async (req: NextRequest) => {
+  const auth = requirePermission(req, "customers.manage");
+  if ("response" in auth) return auth.response;
   const parsed = await parseBody(req, createSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
@@ -53,6 +61,7 @@ export const POST = withErrors(async (req: NextRequest) => {
       territoryId: d.territoryId ?? null, assignedVisitorId: d.assignedVisitorId ?? null,
       tags: d.tags, status: d.status, outstandingBalance: 0,
       creditLimit: 500_000_000, // سقف پیش‌فرض برای مشتری جدید — قابل تنظیم توسط مالی
+      priceTier: d.priceTier,
       customValues: {},
       createdAt: new Date().toISOString(), createdBy: d.assignedVisitorId ?? "user-gm-01",
       notes: [], totalPurchases: 0, lastVisitAt: null, nextVisitAt: null,

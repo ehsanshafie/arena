@@ -11,11 +11,15 @@ export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type RouteStatus = "planned" | "assigned" | "in_progress" | "completed" | "cancelled";
 export type AttendanceStatus = "present" | "late" | "early_departure" | "absent" | "on_break";
 
+export interface VisitPlanningAccess { mode: "all" | "assigned" | "selected"; territoryIds: string[]; customerIds: string[]; }
+
 export interface User {
   id: string; role: Role; name: string; phone: string; email: string;
   title: string; supervisorId: string | null; territoryIds: string[];
   status: VisitorStatus; dailyTarget: number; hireDate: string;
   avatarColor: string; initials: string;
+  /** Demo policy governing which customers may be selected for new visits and routes. */
+  visitPlanningAccess?: VisitPlanningAccess;
 }
 
 export interface Territory {
@@ -32,15 +36,26 @@ export interface Customer {
   territoryId: string | null; assignedVisitorId: string | null;
   tags: string[]; status: CustomerStatus; outstandingBalance: number;
   creditLimit: number;
+  /** which price list this customer buys from (server re-prices orders against it) */
+  priceTier: PriceTier;
   createdAt: string; createdBy: string; notes: string[]; totalPurchases: number;
   lastVisitAt: string | null; nextVisitAt: string | null;
   /** Admin-defined custom field values keyed by definition key (never columns) */
   customValues?: Record<string, CustomFieldValue>;
+  /** bounded audit trail of value changes (latest last, max 20) — «تاریخچهٔ مقادیر» */
+  customValuesHistory?: Array<{ at: string; by: string; values: Record<string, CustomFieldValue> }>;
 }
 
+export type PriceTier = "retail" | "wholesale" | "key_account";
+export const PRICE_TIER_LABELS: Record<PriceTier, string> = {
+  retail: "خرده‌فروشی", wholesale: "عمده‌فروشی", key_account: "مشتری کلیدی",
+};
 export interface Product {
   id: string; sku: string; name: string; category: string;
   unit: string; price: number; stock: number; brand: string;
+  /** optional tier prices in integer Rials — fall back down the chain when absent */
+  wholesalePrice?: number;
+  keyAccountPrice?: number;
 }
 
 export interface OrderItem { productId: string; qty: number; unitPrice: number; discountPct: number; }
@@ -56,8 +71,18 @@ export interface OrderGift {
   reason: "promotion" | "manual";
   promotionId: string | null; promotionName: string | null;
   manualReason?: string | null;
+  /** approving manager's user id — set for manual gifts (audit trail) */
+  approvedById?: string | null;
   /** unit price snapshot recomputed server-side from product master at submit */
   unitPrice: number; totalValue: number;
+}
+
+export interface OrderStatusHistoryEntry {
+  status: OrderStatus;
+  at: string;
+  userId: string;
+  userName: string;
+  note?: string | null;
 }
 
 export interface Order {
@@ -66,11 +91,18 @@ export interface Order {
   gifts: OrderGift[]; paymentMethod: OrderPaymentMethod;
   /** idempotency key generated client-side; server replays the original order on duplicates */
   clientRequestId?: string | null;
+  /** true once stock has been committed for this order (released on cancel/reject) */
+  stockCommitted?: boolean;
+  /** Append-only lifecycle history for submit/approve/prepare/deliver/cancel/reject actions. */
+  statusHistory?: OrderStatusHistoryEntry[];
   createdAt: string; approvedAt: string | null; rejectedReason: string | null;
 }
 
 // ─── Promotions & free goods ───
 export type PromotionKind = "buy_x_get_y" | "buy_value_get_gift" | "category_gift" | "brand_gift";
+/** quantity/value tier: when the trigger reaches `minQty` units or `minValue` Rials, grant `giftQty`.
+ *  Tier offsets are alternative thresholds — the deepest qualified tier wins (single grant), never stacked with each other. */
+export interface PromotionTier { minQty?: number | null; minValue?: number | null; giftQty: number }
 export interface Promotion {
   id: string; name: string; description: string; kind: PromotionKind;
   priority: number; active: boolean;
@@ -85,22 +117,40 @@ export interface Promotion {
   buyQty?: number | null;
   /** value threshold (ریال) for buy_value_get_gift */
   minValue?: number | null;
+  /** optional tiered thresholds — deepest qualified tier grants its giftQty (replaces buyQty/minValue/giftQty single-tier behavior) */
+  tiers?: PromotionTier[] | null;
+  /** false ⇒ once this promo applies, all other promos are skipped (stacking_blocked) */
+  stackable?: boolean;
+  /** total campaign grants allowed across all orders (null = unlimited) */
+  usageLimitTotal?: number | null;
+  /** per-customer grant cap (null = unlimited) */
+  usageLimitPerCustomer?: number | null;
+  /** campaign scope: limit to specific customers / territories / visitors (null/empty = all) */
+  customerIds?: string[] | null;
+  territoryIds?: string[] | null;
+  visitorIds?: string[] | null;
   giftProductId: string; giftQty: number;
 }
 
 // ─── Dynamic customer fields (definitions are DATA, never schema columns) ───
-export type CustomFieldValue = string | number | boolean | string[] | null;
+/** table («گروه تکرارشونده»): a list of flat row objects keyed by column value from definition.options */
+export type CustomFieldValue = string | number | boolean | string[] | null | Array<Record<string, string | number | boolean | null>>;
+export interface FieldCondition {
+  key: string; op: "equals" | "not_equals" | "filled";
+  /** compared as text against the referenced field's rendered value (ignored for `filled`) */
+  value?: string | null;
+}
 export type CustomFieldType =
   | "text" | "textarea" | "number" | "decimal" | "currency" | "percent"
   | "select" | "multiSelect" | "boolean" | "date" | "datetime"
   | "phone" | "email" | "url" | "address" | "gps"
-  | "brand" | "product" | "productCategory" | "rating" | "image" | "file";
+  | "brand" | "product" | "productCategory" | "rating" | "image" | "file" | "table";
 export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
   text: "متن کوتاه", textarea: "متن بلند", number: "عدد صحیح", decimal: "عدد اعشاری",
   currency: "مبلغ (ریال)", percent: "درصد", select: "گزینه تکی", multiSelect: "چندگزینه‌ای",
   boolean: "بله/خیر", date: "تاریخ", datetime: "تاریخ و زمان", phone: "تلفن", email: "ایمیل",
   url: "نشانی وب", address: "آدرس", gps: "موقعیت GPS", brand: "برند", product: "کالا",
-  productCategory: "رده کالا", rating: "امتیاز (۱ تا ۵)", image: "تصویر", file: "فایل",
+  productCategory: "رده کالا", rating: "امتیاز (۱ تا ۵)", image: "تصویر", file: "فایل", table: "گروه تکرارشونده (جدول)",
 };
 export interface CustomFieldOption { value: string; label: string }
 export interface CustomFieldGroup {
@@ -111,9 +161,76 @@ export interface CustomFieldDefinition {
   description: string; placeholder: string;
   type: CustomFieldType; required: boolean; active: boolean;
   options: CustomFieldOption[];
+  // ── Advanced validation rules (P8) — enforced server-side in validateCustomValues ──
+  /** string-like: min length (after trim) */
+  minLength?: number | null; /** string-like: max length (after trim) */
+  maxLength?: number | null;
+  /** string-like: ECMAScript regex (validated at write time) */
+  pattern?: string | null;
+  /** numeric: lower bound (inclusive) */
+  min?: number | null; /** numeric: upper bound (inclusive) */
+  max?: number | null;
+  /** numeric format for `table` cells is free text; max rows (default 40) */
+  maxRows?: number | null;
+  /** conditional visibility — the field is hidden (and not required) unless the condition holds */
+  visibleIf?: FieldCondition | null;
+  /** conditional required — required only when the condition holds (in addition to `required`) */
+  requiredIf?: FieldCondition | null;
   displayOrder: number; searchable: boolean; reportable: boolean;
   appliesTo: "all" | "retail" | "project"; // مشتریان عادی / پروژه‌ای
+  /** definition revision — bumped on every PATCH; lets readers interpret stored answers against the definition they were given under */
+  version: number;
+  updatedAt?: string;
 }
+
+// ─── Visit form builder (P9) ───
+export type VisitFormFieldType =
+  | "text" | "textarea" | "number" | "rating" | "select" | "boolean"
+  | "gps" | "signature" | "photo" | "table";
+export interface ReportTemplate {
+  id: string; name: string; metric: string; dimension: string; days: number;
+  createdAt: string; createdBy: string; demo: true;
+}
+
+export interface StopReview {
+  id: string; visitorId: string; stopStartTs: string;
+  action: "confirmed_visit" | "confirmed_stop" | "rejected";
+  note: string; reviewedBy: string; reviewedAt: string; demo: true;
+}
+export const STOP_REVIEW_ACTION_LABELS: Record<StopReview["action"], string> = {
+  confirmed_visit: "ویزیت تأیید شد",
+  confirmed_stop: "توقف تأیید شد",
+  rejected: "رد شد",
+};
+
+export interface VisitFormField {
+  id: string; key: string; label: string;
+  /** section title the field is grouped under in the fill-in form */
+  section: string;
+  type: VisitFormFieldType; required: boolean;
+  placeholder: string;
+  /** select options / table columns (as option objects) */
+  options: CustomFieldOption[];
+  maxRows?: number | null;
+  displayOrder: number;
+}
+export interface VisitFormDefinition {
+  id: string; name: string; description: string; active: boolean; version: number;
+  createdAt: string; updatedAt: string;
+  fields: VisitFormField[]; demo: true;
+}
+export interface VisitFormResponse {
+  id: string; visitId: string | null; formId: string; formVersion: number;
+  customerId: string | null; visitorId: string; submittedAt: string;
+  /** gps answers are "lat,lng" strings; signature/photo answers are image data URLs; tables reuse the row-array shape */
+  answers: Record<string, CustomFieldValue>;
+  demo: true;
+}
+export const VISIT_FORM_FIELD_TYPE_LABELS: Record<VisitFormFieldType, string> = {
+  text: "متن کوتاه", textarea: "متن بلند", number: "عدد", rating: "امتیاز (۱ تا ۵)",
+  select: "گزینه تکی", boolean: "بله/خیر", gps: "موقعیت GPS", signature: "امضا",
+  photo: "تصویر", table: "جدول تکرارشونده",
+};
 
 export interface Visit {
   id: string; visitorId: string; customerId: string;
@@ -121,6 +238,8 @@ export interface Visit {
   status: VisitStatus; purpose: string; result: string | null; notes: string;
   checkIn: { lat: number; lng: number } | null; checkOut: { lat: number; lng: number } | null;
   orderId: string | null; followUpRequired: boolean;
+  planningRequestId?: string;
+  lastPlanningEditId?: string;
 }
 
 export interface RouteStop { customerId: string; sequence: number; etaMinutes: number | null; }
@@ -134,30 +253,94 @@ export interface SalesRoute {
 export interface Task {
   id: string; title: string; description: string; visitorId: string; customerId: string | null;
   priority: TaskPriority; dueDate: string; status: TaskStatus; createdAt: string; completedAt: string | null;
+  /** Explicit source visit for follow-ups created on completion; absent in older records. */
+  visitId?: string | null;
 }
 
+export type AttendanceMode = "fixed_staff" | "route_visitor";
+export interface AttendanceTarget {
+  label: string; lat: number; lng: number;
+}
+export interface AttendanceShift {
+  start: string; end: string; workingDay: boolean; graceMinutes: number; timezone: string;
+}
+export interface AttendanceSelfState {
+  mode: AttendanceMode;
+  modeLabel: string;
+  checkInTarget: AttendanceTarget | null;
+  checkOutTarget: AttendanceTarget | null;
+  radiusM: number;
+  maxAccuracyM: number;
+  shift: AttendanceShift;
+  record: Attendance | null;
+}
+export interface AttendanceRecord extends Attendance {
+  userName: string;
+  userRole: Role;
+}
 export interface Attendance {
-  id: string; visitorId: string; date: string;
+  id: string; userId: string; visitorId: string | null; mode: AttendanceMode; date: string;
   checkIn: string | null; checkOut: string | null; breakMinutes: number;
   status: AttendanceStatus; gpsVerified: boolean;
   checkInLocation: { lat: number; lng: number } | null;
-  checkOutLocation: { lat: number; lng: number } | null; simulated: true;
+  checkOutLocation: { lat: number; lng: number } | null;
+  checkInAccuracyM?: number | null; checkOutAccuracyM?: number | null;
+  lateMinutes?: number; earlyDepartureMinutes?: number;
+  simulated: boolean;
 }
 
 export type NotificationCategory =
   | "visitor_offline" | "gps_unavailable" | "route_deviation" | "late_arrival" | "missed_visit"
-  | "new_order" | "order_approval" | "new_customer" | "task_overdue" | "attendance_issue" | "territory_violation";
+  | "new_order" | "order_approval" | "new_customer" | "task_overdue" | "attendance_issue" | "territory_violation"
+  | "long_stop" | "customer_inactive" | "credit_exceeded";
+
+// ─── Automation rules (rule engine) ───
+export type RuleTrigger =
+  | "stale_gps"                 // tracked visitor has no fresh location
+  | "long_stop"                 // stop longer than threshold (via geo-intel)
+  | "missed_visit"              // planned visit start time passed with no check-in
+  | "pending_approval_hours"    // order awaiting approval longer than threshold
+  | "customer_inactive_days"    // active customer with no order in N days
+  | "credit_exceeded"           // customer outstandingBalance > creditLimit
+  | "overdue_followup_days";    // open task past dueDate by N days
+export type RuleSeverity = "low" | "medium" | "high";
+export interface RuleQuietHours { from: string; to: string } // "HH:mm" local 24h, overnight supported
+export interface AutomationRule {
+  id: string; name: string; trigger: RuleTrigger; enabled: boolean;
+  /** threshold in the trigger's unit: minutes (stale_gps/long_stop), hours (pending_approval_hours), days (customer_inactive_days/overdue_followup_days), none (credit_exceeded) */
+  threshold: number;
+  severity: RuleSeverity;
+  /** roles that should see the resulting notification (e.g. supervisors only) */
+  targetRoles: Role[];
+  quietHours: RuleQuietHours | null;
+  /** per (rule, entity) suppression window in minutes */
+  cooldownMin: number;
+  createdAt: string; updatedAt: string; demo: true;
+}
+export const RULE_TRIGGER_LABELS: Record<RuleTrigger, string> = {
+  stale_gps: "GPS بی‌داده / قدیمی",
+  long_stop: "توقف طولانی غیرمنتظره",
+  missed_visit: "ویزیت از دست رفته",
+  pending_approval_hours: "سفارش در انتظار تأیید",
+  customer_inactive_days: "مشتری بدون خرید",
+  credit_exceeded: "عبور از سقف اعتبار",
+  overdue_followup_days: "پیگیری سررسید گذشته",
+};
 
 export interface AppNotification {
   id: string; category: NotificationCategory; title: string; body: string;
   priority: "low" | "medium" | "high"; createdAt: string; read: boolean;
   entityType?: string; entityId?: string; demo: true;
+  /** Resolved per-request only when the target is visible to the current user. */
+  relatedHref?: string | null;
+  /** set when created by the automation rule engine (suppresses duplicates by rule+entity+cooldown) */
+  ruleId?: string | null;
 }
 
 export type ActivityType =
   | "visitor.moving" | "visitor.arrived" | "visit.started" | "visit.completed" | "visit.missed"
   | "order.created" | "customer.created" | "visitor.offline" | "visitor.online"
-  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "task.completed" | "order.approved" | "shift.completed" | "route.created";
+  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "attendance.checkout" | "task.completed" | "order.approved" | "order.rejected" | "order.processing" | "order.completed" | "order.cancelled" | "shift.completed" | "route.created";
 
 export interface ActivityEvent {
   id: string; type: ActivityType; message: string;
@@ -181,6 +364,11 @@ export interface DemoDataset {
   customerFieldGroups: CustomFieldGroup[];
   customerFieldDefinitions: CustomFieldDefinition[];
   promotions: Promotion[];
+  automationRules: AutomationRule[];
+  visitFormDefinitions: VisitFormDefinition[];
+  visitFormResponses: VisitFormResponse[];
+  stopReviews: StopReview[];
+  reportTemplates: ReportTemplate[];
   seedVersion: number; generatedAt: string;
 }
 
@@ -211,7 +399,7 @@ export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   draft: "پیش‌نویس", submitted: "ثبت‌شده", pending_approval: "در انتظار تأیید", approved: "تأیید شده",
-  rejected: "رد شده", processing: "در حال پردازش", completed: "تکمیل شده", cancelled: "لغو شده",
+  rejected: "رد شده", processing: "در حال آماده‌سازی", completed: "تحویل‌شده", cancelled: "لغو شده",
 };
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {

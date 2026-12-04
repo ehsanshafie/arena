@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { canPlanCustomer } from "@/lib/visit-planning";
+import { routesManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
@@ -27,20 +29,28 @@ const createSchema = z.object({
   stopCustomerIds: z.array(z.string()).default([]),
   distanceKm: z.number().min(0).default(0),
   durationMin: z.number().min(0).default(0),
+  simulated: z.boolean().default(false),
 });
 export const POST = withErrors(async (req: NextRequest) => {
+  const gate = routesManageGate(req); if (gate) return gate;
   const parsed = await parseBody(req, createSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
   const ds = demoStore.data;
-  if (!ds.users.some(u => u.id === d.visitorId)) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
+  const visitor = ds.users.find(u => u.id === d.visitorId && u.role === "visitor");
+  if (!visitor) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
+  for (const id of d.stopCustomerIds) {
+    const customer = ds.customers.find(c => c.id === id);
+    if (!customer) return fail(404, "CUSTOMER_NOT_FOUND", "مشتری مقصد یافت نشد");
+    if (!canPlanCustomer(visitor, customer)) return fail(403, "CUSTOMER_NOT_ALLOWED", "دسترسی برنامه‌ریزی برای یکی از مقصدها وجود ندارد");
+  }
   const route = demoStore.mutate(ds2 => {
     const r = {
       id: `route-${Date.now().toString(36)}`, name: d.name, visitorId: d.visitorId, date: d.date.slice(0, 10),
       startPoint: d.startPoint, endPoint: d.endPoint,
       stops: d.stopCustomerIds.map((customerId, i) => ({ customerId, sequence: i + 1, etaMinutes: (i + 1) * 45 })),
       status: "assigned" as const, distanceKm: d.distanceKm, durationMin: d.durationMin,
-      simulated: true, createdAt: new Date().toISOString(),
+      simulated: d.simulated, createdAt: new Date().toISOString(),
     };
     ds2.routes.push(r);
     return r;

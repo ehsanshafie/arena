@@ -4,6 +4,9 @@
 
 ## قواعد عمومی
 
+> **احراز هویت دمو:** endpointهای محافظت‌شده یک `x-demo-user-id` معتبر از حساب‌های دمو می‌خواهند؛ رابط پس از `POST /auth/login` این شناسه را در هر درخواست same-origin می‌فرستد. این فقط انتخاب هویت برای دادهٔ ساختگی است، قابل جعل است و **احراز هویت امن نیست**؛ فقط برای `DATA_PROVIDER=mock` مجاز است. شناسهٔ نامعتبر/غایب ⇒ `401 UNAUTHENTICATED`؛ نقش غیرمجاز ⇒ `403 FORBIDDEN`. در تولید باید Laravel Sanctum + Policy جایگزین شود. ورود همچنان ۱۰ تلاش در ۱۰ دقیقه را محدود می‌کند.
+> **مرجعیت سرور:** `POST /orders` قیمت را همیشه از مأخذ کالا می‌خواند (unitPrice ارسالی نادیده گرفته می‌شود)، مجموع را با ریاضی صحیح ریالی می‌سازد، سقف تخفیف نقش را اعمال می‌کند (ویزیتور ۱۰٪ / سرپرست ۳۰٪ / مدیرعامل ۱۰۰٪)، موجودی را بررسی و پس از ثبت کسر می‌کند (لغو/رد ⇒ آزادسازی)، سقف اعتبار را اعتبارسنجی می‌کند (ویزیتور: `409 CREDIT_LIMIT_EXCEEDED`؛ مدیر/سرپرست: مجاز + ثبت در فعالیت ممیزی) و همهٔ هدایا را با اجرای مجدد موتور پروموشن روی سرور بررسی می‌کند (`422 GIFT_NOT_ELIGIBLE`).
+
 - **آدرس پایه:** `same-origin` و زیر مسیر `/api/v1` (در production: `${LARAVEL_API_BASE_URL}/${LARAVEL_API_VERSION}`)
 - **نوع محتوا:** `application/json; charset=utf-8`
 - **پاکت پاسخ (Envelope):**
@@ -21,7 +24,7 @@
 
 ## احراز هویت
 
-نسخهٔ دمو: ورود با `POST /auth/login` و توکن ساختگی `demo-token-<userId>` (صرفاً نشانگر؛ هدر `Authorization` توسط کلاینت فرستاده نمی‌شود چون نشست در `localStorage` نگه داشته می‌شود).
+نسخهٔ دمو: `POST /auth/login` رمز را بررسی و کاربر انتخاب‌شده را برمی‌گرداند؛ رابط فقط شناسهٔ همان حساب را به‌صورت `x-demo-user-id` در درخواست‌های API بعدی می‌فرستد. هیچ توکن یا cookie نشست صادر نمی‌شود و `POST /auth/logout` در UI با پاک‌کردن حساب ذخیره‌شده انجام می‌شود. این هدر قابل جعل است و فقط برای دادهٔ mock مناسب است، نه برای دادهٔ واقعی/تولید. حساب‌های دمو شامل مدیرعامل، سرپرست، مدیر عملیات و یک ویزیتور نمونه (`visitor@cheraghestan.ir`، رمز `demo1234`) هستند.
 
 نسخهٔ تولید: **Laravel Sanctum** — توکن Bearer در هدر `Authorization: Bearer <token>`؛ روت‌ها با middleware `auth:sanctum` و هر عملیات حساس با **Policy** کنترل می‌شود. راهبرد از `LARAVEL_AUTH_STRATEGY` خوانده می‌شود (`bearer` | `cookie`).
 
@@ -29,9 +32,15 @@
 
 ## ۱) احراز هویت و جستجو
 
+| متد | مسیر | توضیح |
+|---|---|---|
+| POST | `/auth/login` | ورود دمو `{ username, password }` → `{ user, demo: true }`؛ هیچ توکن/cookie صادر نمی‌شود. بعد از موفقیت، کلاینت `user.id` را در `x-demo-user-id` برای APIهای بعدی می‌فرستد (فقط هویت mock و قابل جعل). ۱۰ تلاش در ۱۰ دقیقه به‌ازای IP ⇒ `429 LOGIN_THROTTLED`. `DEMO_AUTH_ENABLED=false` یا `DATA_PROVIDER!=mock` ⇒ `403 DEMO_DISABLED` |
+| POST | `/auth/logout` | endpoint بی‌حالت ⇒ `{ loggedOut: true }`; رابط دمو با پاک‌کردن شناسهٔ انتخاب‌شده از state/localStorage خارج می‌شود. هیچ cookie یا توکن سمت سرور وجود ندارد. |
+
+
 | متد | مسیر | توضیح | ورودی |
 |---|---|---|---|
-| POST | `/auth/login` | ورود دمو | `{ username, password }` → `{ user, token, demo:true }` |
+| POST | `/auth/login` | ورود دمو | `{ username, password }` → `{ user, demo:true }` |
 | GET  | `/search`    | جستجوی سراسری (v۲+h+c… حداقل ۲ کاراکتر) | `?q=` → `{ visitors, customers, orders, visits, routes, tasks }` (هرکدام تا ۵–۶ رکورد) |
 
 ## ۲) داشبورد
@@ -75,33 +84,35 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/orders` | لیست. فیلترها: `status(draft|pending_approval|approved|rejected|delivered|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
-| POST | `/orders` | ثبت (توسط ویزیتور). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice?, discountPct? }] (≥1), notes?, asDraft?, gifts?, paymentMethod?, clientRequestId? }` → `201` (یا `200` با همان سفارش در صورت تکرار `clientRequestId`).
+| GET | `/orders` | لیست. فیلترها: `status(draft|submitted|pending_approval|approved|rejected|processing|completed|cancelled)`، `visitor_id`، `customer_id`، `date`؛ جستجو: `code` |
+| POST | `/orders` | ثبت (نیازمند مجوز `orders.create`؛ ویزیتور فقط سفارش خودش را ثبت می‌کند). بدنه: `{ customerId, visitorId, visitId?, items:[{ productId, qty, unitPrice?, discountPct? }] (≥1), notes?, asDraft?, gifts?, paymentMethod?, clientRequestId? }` → `201` (یا `200` با همان سفارش در صورت تکرار `clientRequestId`).
 **هدایا (`gifts`)**: `[{ productId, qty, reason: "promotion"|"manual", promotionId?, promotionName?, manualReason? }]`. ارزش هر هدیه **در سرور** از مأخذ کالا (`products.price`) بازمحاسبه و در `totalValue` ذخیره می‌شود؛ مقدار ارسالی کلاینت هرگز مبنا قرار نمی‌گیرد. هدیه دستی بدون `manualReason` رد می‌شود (`422 MANUAL_GIFT_REASON_REQUIRED`).
 **روش‌های پرداخت**: `cash|card|transfer|cheque|credit|other` → در `ORDER_PAYMENT_METHOD_LABELS`.
 **ایدمپوتنسی**: `clientRequestId` تکراری ⇒ سرور همان سفارش موجود را با `200` برمی‌گرداند و سفارش دوم ساخته نمی‌شود. |
 | GET | `/orders/{id}` | جزئیات + اقلام و مشتری/ویزیتور |
-| PATCH | `/orders/{id}` | ویرایش پیش‌نویس/یادداشت |
-| POST | `/orders/{id}/approve` | تأیید مدیر/سرپرست (`{ note? }`) → وضعیت `approved` |
-| POST | `/orders/{id}/reject` | رد (`{ reason }`) → وضعیت `rejected` |
+| PATCH | `/orders/{id}` | گذار کنترل‌شدهٔ وضعیت: `draft|submitted → pending_approval`، `approved → processing`، `processing → completed`، یا لغو سفارش فعال. آماده‌سازی/تحویل نیازمند `orders.fulfill` است؛ ثبت‌کننده یا مدیر می‌تواند سفارش را لغو کند. هر گذار در `statusHistory` و Activity ثبت می‌شود. |
+| PATCH | `/orders/{id}/approve` | تأیید فقط از `pending_approval` توسط مدیر/سرپرست (`orders.approve`) → وضعیت `approved` |
+| PATCH | `/orders/{id}/reject` | رد فقط از `pending_approval` توسط مدیر/سرپرست؛ بدنه `{ reason }` → وضعیت `rejected` و آزادسازی موجودی رزروشده |
 
 ## ۷) محصولات (`/products`)
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/products` | کاتالوگ (جستجو: `name,sku,category`؛ فیلتر `category`) |
+| GET | `/products` | فهرست کاتالوگ (جستجو: `name,sku,category,brand`؛ فیلترهای `category` و `brand`) |
 | GET | `/products/{id}` | جزئیات محصول |
+| POST | `/products` | افزودن کالا، نیازمند `products.manage` (مدیرعامل/مدیر عملیات). بدنه: `{ sku, name, category, unit, price, stock, brand?, wholesalePrice?, keyAccountPrice? }`؛ قیمت‌ها ریال صحیح و نامنفی‌اند، SKU یکتا و بدون حساسیت به بزرگی/کوچکی حروف. |
+| PATCH | `/products/{id}` | ویرایش فیلدهای ارسالی کالا، نیازمند `products.manage`. قیمت‌های `wholesalePrice` و `keyAccountPrice` با `null` پاک می‌شوند. SKU تکراری ⇒ `409 SKU_TAKEN`. حذف کالا در UI ارائه نشده تا سفارش‌ها و پروموشن‌های تاریخی آسیب نبینند. |
 
 ## ۸) مسیرها (`/routes`)
 
 | متد | مسیر | توضیح |
 |---|---|---|
 | GET | `/routes` | لیست مسیرها (روز، ویزیتور، وضعیت `assigned|in_progress|completed`، مقاصد، فاصله/زمان) |
-| POST | `/routes` | ایجاد. بدنه: `{ name, visitorId, date, startPoint?, endPoint?, stopCustomerIds: string[], distanceKm?, durationMin? }` → مقاصد به‌صورت `stops:[{customerId,sequence,etaMinutes=45×seq}]` ساخته می‌شوند |
+| POST | `/routes` | ایجاد. بدنه: `{ name, visitorId, date, startPoint?, endPoint?, stopCustomerIds: string[], distanceKm?, durationMin?, simulated? }` → مقاصد به‌صورت `stops:[{customerId,sequence,etaMinutes=45×seq}]` ساخته می‌شوند؛ وضعیت `simulated` مشخص می‌کند مسیر از fallback هندسی آمده یا از شبکهٔ جاده‌ای OSRM. |
 | GET | `/routes/{id}` | جزئیات مسیر |
 | PATCH | `/routes/{id}` | تغییر وضعیت (`in_progress` با «شروع مسیر»، `completed` با «تکمیل مسیر») |
 
-> بهینه‌سازی ترتیب مقاصد سمت فرانت‌اند انجام می‌شود (`DemoRoutingProvider`) و نتیجه از طریق همین بدنه ذخیره می‌شود؛ سرویس مسیریابی واقعی (OSRM/Valhalla) بدون تغییر قرارداد قابل جایگزینی است — نگاه کنید به `docs/ARCHITECTURE.md`.
+ > بهینه‌سازی پیش‌فرض با سرویس عمومی و رایگان OSRM انجام می‌شود: ماتریس فاصله/زمان جاده‌ای برای مرتب‌سازی مقصدها و endpoint مسیر برای هندسه و برآورد زمان. کلید لازم نیست؛ سرویس عمومی ترافیک زنده و SLA ندارد. در صورت قطعی، مسیر هندسی دمو به‌وضوح به‌عنوان fallback علامت می‌خورد.
 
 ## ۹) قلمروها (`/territories`)
 
@@ -115,7 +126,8 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/attendance` | لیست. فیلترها: `visitor_id`، `status(present|late|leave|absent)`، `date`؛ خروجی شامل `checkIn/checkOut`, `breakMinutes`, `gpsVerified` |
+| GET | `/attendance` | نیازمند ورود. مدیران همهٔ رکوردها و ویزیتور فقط رکوردهای خودش را می‌بیند. فیلترها: `user_id`، `mode(fixed_staff|route_visitor)`، `status`، `date`؛ پاسخ علاوه بر فهرست و خلاصه، `self` شامل نوع حضور، شیفت، شعاع مجاز، مقصد ورود/خروج و رکورد امروز است. |
+| POST | `/attendance` | ثبت ورود/خروج با موقعیت واقعی دستگاه: `{ action: "check_in"|"check_out", location: { lat, lng, accuracy } }`. شناسه از نشست گرفته می‌شود. پرسنل ثابت در geofence محل ثابت؛ ویزیتور در اولین/آخرین ویزیت مسیر. شیفت، روزهای کاری، مختصات، شعاع مجاز، دقت GPS و منطقهٔ زمانی از متغیرهای `NEXT_PUBLIC_ATTENDANCE_*` تنظیم می‌شوند؛ نمونه‌های `.env.example` صرفاً پیش‌فرض دمو هستند و باید پیش از استقرار تأیید شوند. تأخیر/خروج زودهنگام محاسبه می‌شود. |
 
 ## ۱۱) وظایف (`/tasks`)
 
@@ -134,6 +146,17 @@
 | PATCH | `/notifications/{id}` | `{ read: boolean }` |
 | GET | `/events` | تایم‌لاین فعالیت‌ها (ActivityFeed) — همان منبع صفحه گزارش‌ها نیست |
 
+**لیست قیمت مشتری‌محور:** روی `products` فیلدهای اختیاری `wholesalePrice`/`keyAccountPrice` (ریال صحیح؛ در فقدان، زنجیرهٔ fallback کلیدی→عمده→کاتالوگ اعمال می‌شود). `customers.priceTier` ∈ `retail|wholesale|key_account` (پیش‌فرض `retail`، قابل تنظیم در `POST /customers`). سرور در `POST /orders` قیمت واحد را از روی ردهٔ مشتری بازمحاسبه می‌کند (فرانت فقط پیش‌نمایش است) و `GET /orders/new`-معادل آن در UI از همان تابع `resolveUnitPrice` استفاده می‌کند.
+
+### گزارش سفارشی — `/reports/custom` + `/report-templates`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| POST | `/reports/custom` | بدنه `{ metric, dimension, days }` ⇒ `{ rows: [{ key, label, value, orders }], metricLabel, dimensionLabel }`. متریک‌ها: `sales|orders|avgOrderValue|items|visits|visitCompletionRate`؛ بعدها: `day|visitor|customer|territory|productCategory|brand|orderStatus|paymentMethod|priceTier`. محاسبهٔ زنده روی دادهٔ دمو (در production: GROUP BY در Laravel) |
+| GET | `/report-templates` | الگوهای ذخیره‌شده |
+| POST | `/report-templates` | ذخیرهٔ الگو `{ name, metric, dimension, days }` — نیازمند احراز هویت |
+| DELETE | `/report-templates?id=…` | حذف — فقط سازندهٔ الگو یا مدیرعامل (`403` در غیر این صورت) |
+
 ## ۱۳) گزارش‌ها (`/reports`)
 
 | متد | مسیر | توضیح |
@@ -141,6 +164,19 @@
 | GET | `/reports/sales` | `?days=7|30|90` ⇒ `{ totalSales, totalOrders, avgOrderValue, byDay[], byCategory[], byVisitor[], byCustomer[] }` |
 | GET | `/reports/visitors` | عملکرد هر ویزیتور: `visits, completed, missed, conversionRate, orders, sales, avgOrderValue, distanceKm, workingHours` |
 | GET | `/reports/territories` | عملکرد هر قلمرو: `customers, coveragePct, orders, sales, visits, visitCompletionRate` |
+
+## ۱۴-مکرر) فرم گزارش ویزیت — `/visit-forms` + `/visit-form-responses`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| GET | `/visit-forms` | فهرست فرم‌ها (`?active=1` فقط فعال‌ها) — نیازمند احراز هویت |
+| POST | `/visit-forms` | ایجاد — فقط مدیرعامل. بدنه: `{ name, description?, fields: [{ key, label, section?, type, required?, placeholder?, options?[{value,label}], maxRows?, displayOrder }] }`. اعتبارسنجی ساختاری سمت سرور (کلید یکتا/الگو، فرمت، گزینه‌ها برای select/table) ⇒ `422 FORM_INVALID` |
+| PATCH | `/visit-forms/{id}` | ویرایش/فعال/غیرفعال — فقط مدیرعامل؛ با هر ویرایش **version +۱** (`updatedAt` به‌روز می‌شود) |
+| DELETE | `/visit-forms/{id}` | حذف فقط اگر هیچ پاسخی ثبت نشده باشد؛ در غیر این صورت `409 FORM_IN_USE` (غیرفعالش کنید) |
+| GET | `/visit-form-responses` | فهرست پاسخ‌ها؛ فیلترها: `visitId`, `customerId`, `formId` |
+| POST | `/visit-form-responses` | ثبت پاسخ — نیازمند احراز هویت. بدنه: `{ visitId?, formId, customerId?, answers{ [key]: value } }`؛ سرور پاسخ را sanitize و طبق تعریف (همان نسخه) اعتبارسنجی می‌کند ⇒ `422 FORM_VALIDATION`؛ فرم غیرفعال ⇒ `409 FORM_INACTIVE`. پاسخ با `formVersion` ثبت می‌شود. مقادیر امضا/تصویر: data URL تصویری (سقف حجم)؛ GPS: رشتهٔ `"lat,lng"` با اعتبارسنجی برد؛ جدول: فقط ستون‌های تعریف‌شده و سقف ردیف |
+
+انواع فیلد: `text | textarea | number | rating | select | boolean | gps | signature | photo | table` — گروه‌بندی در UI بر اساس `section`.
 
 ## ۱۴) فیلدهای سفارشی مشتری و پروموشن‌ها
 
@@ -159,15 +195,34 @@
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| GET | `/promotions` | فهرست پروموشن‌های تعریف‌شده (read-only در دمو). هر آیتم: `{ id, name, description, kind, priority, active, startsAt, endsAt, productId?, category?, brand?, buyQty?, minValue?, giftProductId, giftQty, giftProductName }` |
+| GET | `/promotions` | فهرست پروموشن‌ها (+ نام کالای هدیه). هر آیتم: `{ id, name, description, kind, priority, active, startsAt, endsAt, productId?, category?, brand?, buyQty?, minValue?, giftProductId, giftQty, giftProductName }` |
+
+| POST | `/promotions` | ایجاد کمپین — فقط مدیرعامل (`settings.manage`؛ در غیر این صورت `403`). اعتبارسنجی: شرط محرک متناسب با نوع (`PROMOTION_TRIGGER_REQUIRED`)، وجود کالاها، سلامت بازهٔ تاریخ (`PROMOTION_WINDOW_INVALID`) |
+| PATCH | `/promotions/{id}` | ویرایش / فعال / غیرفعال — فقط مدیرعامل |
+| DELETE | `/promotions/{id}` | حذف؛ اگر کمپین در سفارشی استفاده شده باشد به‌جای حذف **غیرفعال** می‌شود (`{ deactivated: true }`) |
+
+همچنین ردهٔ‌بندی (`tiers: [{minQty?, minValue?, giftQty}]`) و `stackable: false` پشتیبانی می‌شود؛ ردهٔ عمیق‌تر برنده است.
+
+کمپین‌های محدود و دامنه‌دار (همگی اختیاری): `usageLimitTotal` (سقف کل اعطا)، `usageLimitPerCustomer` (سقف هر مشتری)، `customerIds[]` / `territoryIds[]` / `visitorIds[]` (دامنهٔ کمپین). سرور در ثبت سفارش، اعطاهای قبلی را از روی `orders[].gifts[].promotionId` می‌شمارد و در صورت عبور از سقف/خروج از دامنه با دلیل صریح رد می‌کند (`usage_limit` / `customer_limit` / `out_of_scope`).
 
 موتور اعمال (فرانت برای پیش‌نمایش؛ سرور مبالغ را دوباره محاسبه می‌کند): اولویت بالاتر اول اعمال می‌شود؛ هر پروموشن تعداد/مبلغ محرک را مصرف می‌کند؛ هر کالای هدیه فقط یک‌بار در سفارش اعطا می‌شود (`conflict_gift`)؛ پروموشن منقضی/غیرفعال با دلیل صریح رد می‌شود. پروموشن هرگز از مبلغ پرداختی کم نمی‌کند — اقلام هدیه جداگانه و با `reason` گزارش می‌شوند.
+
+### قواعد و هشدارهای خودکار — `/rules`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| GET | `/rules` | فهرست قاعده‌ها (`{ id, name, trigger, enabled, threshold, severity, targetRoles[], quietHours{from,to}|null, cooldownMin, triggerLabel }`) |
+| POST | `/rules` | ایجاد — فقط مدیرعامل (`settings.manage`؛ در غیر این صورت `403`). `trigger` ∈ `stale_gps|long_stop|missed_visit|pending_approval_hours|customer_inactive_days|credit_exceeded|overdue_followup_days`؛ آستانه واحدش به نوع تریگر بستگی دارد (دقیقه/ساعت/روز)؛ `quietHours` فرمت `HH:mm` (پنجرهٔ شبانه پشتیبانی می‌شود)؛ `cooldownMin` ۱ تا ۱۰۰۸۰ |
+| PATCH | `/rules/{id}` | ویرایش/فعال/غیرفعال — فقط مدیرعامل |
+| DELETE | `/rules/{id}` | حذف — فقط مدیرعامل |
+
+موتور (`src/lib/rules.ts`) خالص و تست‌پذیری است؛ ارزیابی به‌صورت تنبل روی `GET /notifications` انجام می‌شود و اعلان‌های ساخته‌شده با `ruleId`+`entityId` ثبت می‌شوند تا کولداون از روی همان‌ها اعمال شود. قاعده‌ها فقط اعلان می‌سازند و دادهٔ کسب‌وکار را تغییر نمی‌دهند. **در production این ارزیابی باید در worker/زمان‌بند Laravel اجرا شود** (همین endpointها می‌توانند توسط یک صف لاراول مصرف شوند).
 
 ## ۱۵) مدیریت دمو
 
 | متد | مسیر | توضیح |
 |---|---|---|
-| POST | `/demo/reset` | بازتولید قطعی (deterministic seed، v2) — همهٔ تغییرات کاربر و شبیه‌سازی پاک می‌شود |
+| POST | `/demo/reset` | بازتولید قطعی (deterministic seed، نسخهٔ فعلی SEED_VERSION = 4) — همهٔ تغییرات کاربر و شبیه‌سازی پاک می‌شود |
 
 ---
 

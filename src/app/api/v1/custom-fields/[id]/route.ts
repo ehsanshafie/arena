@@ -2,7 +2,13 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { settingsManageGate } from "@/lib/server-auth";
 
+const conditionSchema = z.object({
+  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{1,40}$/),
+  op: z.enum(["equals", "not_equals", "filled"]),
+  value: z.string().max(120).nullable().optional(),
+});
 const patchSchema = z.object({
   label: z.string().min(2).max(80).optional(),
   description: z.string().max(200).optional(),
@@ -15,9 +21,22 @@ const patchSchema = z.object({
   reportable: z.boolean().optional(),
   appliesTo: z.enum(["all", "retail", "project"]).optional(),
   groupId: z.string().optional(),
+  minLength: z.number().int().min(0).max(500).nullable().optional(),
+  maxLength: z.number().int().min(1).max(2000).nullable().optional(),
+  pattern: z.string().max(300).nullable().optional(),
+  min: z.number().nullable().optional(),
+  max: z.number().nullable().optional(),
+  maxRows: z.number().int().min(1).max(100).nullable().optional(),
+  visibleIf: conditionSchema.nullable().optional(),
+  requiredIf: conditionSchema.nullable().optional(),
+}).superRefine((d, ctx) => {
+  if (d.pattern) { try { new RegExp(d.pattern); } catch { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["pattern"], message: "الگوی regex نامعتبر است" }); } }
+  if (typeof d.min === "number" && typeof d.max === "number" && d.min > d.max) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["min"], message: "حداقل نباید از حداکثر بزرگ‌تر باشد" });
+  if (typeof d.minLength === "number" && typeof d.maxLength === "number" && d.minLength > d.maxLength) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["minLength"], message: "حداقل طول نباید از حداکثر بزرگ‌تر باشد" });
 });
 
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = settingsManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
@@ -25,7 +44,7 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
     const f = ds.customerFieldDefinitions.find(f => f.id === id);
     if (!f) return null;
     if (parsed.data.groupId && !ds.customerFieldGroups.some(g => g.id === parsed.data.groupId)) return "group-not-found" as const;
-    Object.assign(f, parsed.data);
+    Object.assign(f, parsed.data, { version: (f.version ?? 1) + 1, updatedAt: new Date().toISOString() });
     return f;
   });
   if (updated === null) return notFound("فیلد");
@@ -33,7 +52,8 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   return ok(updated);
 });
 
-export const DELETE = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const DELETE = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = settingsManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const ds = demoStore.data;
   const field = ds.customerFieldDefinitions.find(f => f.id === id);

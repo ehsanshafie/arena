@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
+import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
+import { requireAuth, hasPermission } from "@/lib/server-auth";
 
 const patchSchema = z.object({
   title: z.string().min(3).optional(),
@@ -14,13 +16,31 @@ const patchSchema = z.object({
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
+  const auth = requireAuth(req);
+  if ("response" in auth) return auth.response;
+  const { session } = auth;
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
+  const d = parsed.data;
+  const t0 = demoStore.data.tasks.find(t => t.id === id);
+  if (!t0) return notFound("وظیفه");
+  if (session.role === "visitor" && t0.customerId) {
+    const visitor = demoStore.data.users.find(u => u.id === session.userId && u.role === "visitor");
+    const customer = demoStore.data.customers.find(c => c.id === t0.customerId);
+    if (!visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("وظیفه");
+  }
+  const statusOnly = Object.keys(d).every(k => k === "status");
+  const isOwner = t0.visitorId === session.userId;
+  // owner may only flip status of their own task; anything broader needs tasks.manage
+  if (!(statusOnly && isOwner) && !hasPermission(session.role, "tasks.manage")) {
+    return fail(403, "FORBIDDEN", "فقط مدیر/سرپرست می‌تواند محتوای وظیفه را تغییر دهد؛ شما می‌توانید وضعیت وظیفهٔ خودتان را تغییر دهید");
+  }
   const updated = demoStore.mutate(ds => {
     const t = ds.tasks.find(t => t.id === id);
     if (!t) return null;
     const d = parsed.data;
     if (d.status === "done" && t.status !== "done") t.completedAt = new Date().toISOString();
+    else if (d.status && d.status !== "done") t.completedAt = null;
     Object.assign(t, { ...d, dueDate: d.dueDate ? new Date(d.dueDate).toISOString() : t.dueDate });
     return t;
   });

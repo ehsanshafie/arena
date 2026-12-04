@@ -1,151 +1,106 @@
-// Pure analytics functions over the demo dataset — shared by API routes, dashboard and tests.
-import type { DemoDataset, Order, Visit } from "@/lib/types";
+// Dashboard analytics for the demo dataset. Business days use the configured attendance timezone.
+import type { DemoDataset, Order } from "@/lib/types";
+import { ATTENDANCE_TIMEZONE, tehranDateKey } from "@/lib/attendance";
 
 export type RangeKey = "today" | "yesterday" | "7d" | "30d";
-
 export interface DashboardFilters { range?: RangeKey; visitorId?: string | null; territoryId?: string | null; supervisorId?: string | null; }
 
-export const rangeBounds = (range: RangeKey, now: Date = new Date()): { from: Date; to: Date } => {
-  const start = new Date(now); start.setHours(0, 0, 0, 0);
-  const end = new Date(now); end.setHours(23, 59, 59, 999);
-  if (range === "today") return { from: start, to: end };
-  if (range === "yesterday") {
-    const y = new Date(start); y.setDate(y.getDate() - 1);
-    const ye = new Date(y); ye.setHours(23, 59, 59, 999);
-    return { from: y, to: ye };
+const shiftDateKey = (key: string, days: number) => {
+  const date = new Date(`${key}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+// Resolve local midnight without relying on the server's timezone, including offset transitions.
+function startOfBusinessDay(key: string): Date {
+  const target = Date.parse(`${key}T00:00:00Z`);
+  const formatter = new Intl.DateTimeFormat("en-CA", { timeZone: ATTENDANCE_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  let result = target;
+  for (let i = 0; i < 3; i++) {
+    const p = Object.fromEntries(formatter.formatToParts(new Date(result)).map(part => [part.type, part.value]));
+    const represented = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second));
+    result += target - represented;
   }
-  const days = range === "7d" ? 6 : 29;
-  const f = new Date(start); f.setDate(f.getDate() - days);
-  return { from: f, to: end };
-};
+  return new Date(result);
+}
 
-const inRange = (isoStr: string | null, from: Date, to: Date) => {
-  if (!isoStr) return false;
-  const d = new Date(isoStr).getTime();
-  return d >= from.getTime() && d <= to.getTime();
+export const rangeBounds = (range: RangeKey, now: Date = new Date()): { from: Date; to: Date } => {
+  const today = tehranDateKey(now);
+  const lastDay = shiftDateKey(today, range === "yesterday" ? -1 : 0);
+  const firstDay = shiftDateKey(lastDay, range === "7d" ? -6 : range === "30d" ? -29 : 0);
+  return { from: startOfBusinessDay(firstDay), to: new Date(startOfBusinessDay(shiftDateKey(lastDay, 1)).getTime() - 1) };
 };
-
-const salesOrders = (orders: Order[]) => orders.filter(o => o.status !== "cancelled" && o.status !== "rejected" && o.status !== "draft");
+const inRange = (iso: string | null, from: Date, to: Date) => !!iso && new Date(iso).getTime() >= from.getTime() && new Date(iso).getTime() <= to.getTime();
+// Only approved and later stages count as confirmed sales; recorded by order creation date.
+const salesOrders = (orders: Order[]) => orders.filter(o => ["approved", "processing", "completed"].includes(o.status));
 
 export function computeDashboard(ds: DemoDataset, filters: DashboardFilters = {}, now: Date = new Date()) {
   const range = filters.range ?? "today";
   const { from, to } = rangeBounds(range, now);
-  const weekStart = new Date(now); weekStart.setDate(weekStart.getDate() - 29); weekStart.setHours(0, 0, 0, 0);
-
-  let visitors = ds.users.filter(u => u.role === "visitor");
-  if (filters.visitorId) visitors = visitors.filter(v => v.id === filters.visitorId);
-  if (filters.supervisorId) visitors = visitors.filter(v => v.supervisorId === filters.supervisorId);
-  if (filters.territoryId) visitors = visitors.filter(v => v.territoryIds.includes(filters.territoryId!));
+  const visitors = ds.users.filter(u => u.role === "visitor" && (!filters.visitorId || u.id === filters.visitorId) && (!filters.supervisorId || u.supervisorId === filters.supervisorId) && (!filters.territoryId || u.territoryIds.includes(filters.territoryId)));
   const visitorIds = new Set(visitors.map(v => v.id));
-
-  const customersOfTerritory = filters.territoryId
-    ? new Set(ds.customers.filter(c => c.territoryId === filters.territoryId).map(c => c.id)) : null;
-
-  const visitMatches = (v: Visit) =>
-    visitorIds.has(v.visitorId) &&
-    (!customersOfTerritory || customersOfTerritory.has(v.customerId));
-
-  const visits = ds.visits.filter(visitMatches);
-  const orders = ds.orders.filter(o => visitorIds.has(o.visitorId) && (!customersOfTerritory || customersOfTerritory.has(o.customerId)));
-
+  const customersOfTerritory = filters.territoryId ? new Set(ds.customers.filter(c => c.territoryId === filters.territoryId).map(c => c.id)) : null;
+  const matchCustomer = (id: string) => !customersOfTerritory || customersOfTerritory.has(id);
+  const visits = ds.visits.filter(v => visitorIds.has(v.visitorId) && matchCustomer(v.customerId));
+  const orders = ds.orders.filter(o => visitorIds.has(o.visitorId) && matchCustomer(o.customerId));
   const rangeVisits = visits.filter(v => inRange(v.plannedAt, from, to));
   const completedVisits = rangeVisits.filter(v => v.status === "completed");
-  const pendingVisits = rangeVisits.filter(v => v.status === "planned" || v.status === "assigned" || v.status === "in_progress");
-  const missedVisits = rangeVisits.filter(v => v.status === "missed" || v.status === "cancelled");
-
+  const pendingVisits = rangeVisits.filter(v => ["planned", "assigned", "in_progress"].includes(v.status));
+  const missedVisits = rangeVisits.filter(v => ["missed", "cancelled"].includes(v.status));
   const rangeOrders = orders.filter(o => inRange(o.createdAt, from, to));
-  const rangeSales = salesOrders(rangeOrders).reduce((s, o) => s + o.total, 0);
-
-  const newCustomers = ds.customers.filter(c =>
-    visitorIds.has(c.createdBy) && inRange(c.createdAt, weekStart, now) &&
-    (!filters.territoryId || c.territoryId === filters.territoryId));
-
-  const onlineStatuses = new Set(["online", "moving", "at_customer"]);
-  const onlineVisitors = visitors.filter(v => onlineStatuses.has(v.status));
-  const offlineVisitors = visitors.filter(v => !onlineStatuses.has(v.status) && v.status !== "shift_completed");
-  const atCustomer = visitors.filter(v => v.status === "at_customer");
-  const onBreak = visitors.filter(v => v.status === "on_break");
-
-  // Sales by day (last 14 days)
-  const salesByDay: Array<{ day: string; date: string; sales: number; orders: number }> = [];
-  const persianDay = new Intl.DateTimeFormat("fa-IR", { weekday: "short", day: "numeric" });
-  for (let d = 13; d >= 0; d--) {
-    const day = new Date(now); day.setDate(day.getDate() - d); day.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(day); dayEnd.setHours(23, 59, 59, 999);
-    const dayOrders = salesOrders(ds.orders.filter(o => inRange(o.createdAt, day, dayEnd) && visitorIds.has(o.visitorId)));
-    salesByDay.push({ day: persianDay.format(day), date: day.toISOString().slice(0, 10), sales: dayOrders.reduce((s, o) => s + o.total, 0), orders: dayOrders.length });
-  }
-
-  // Visit activity by day (last 14 days)
-  const visitsByDay: Array<{ day: string; date: string; completed: number; missed: number; planned: number }> = [];
-  for (let d = 13; d >= 0; d--) {
-    const day = new Date(now); day.setDate(day.getDate() - d); day.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(day); dayEnd.setHours(23, 59, 59, 999);
-    const dv = visits.filter(v => inRange(v.plannedAt, day, dayEnd));
-    visitsByDay.push({
-      day: persianDay.format(day), date: day.toISOString().slice(0, 10),
-      completed: dv.filter(v => v.status === "completed").length,
-      missed: dv.filter(v => v.status === "missed" || v.status === "cancelled").length,
-      planned: dv.filter(v => v.status === "planned" || v.status === "assigned").length,
-    });
-  }
-
-  // Order status distribution
-  const orderStatusDist = ["pending_approval", "approved", "processing", "completed", "rejected", "cancelled"].map(st => ({
-    status: st, count: rangeOrders.filter(o => o.status === st).length,
-  })).filter(x => x.count > 0);
-
-  // Territory performance
-  const territoryPerformance = ds.territories.map(t => {
-    const tCustomers = ds.customers.filter(c => c.territoryId === t.id);
-    const tOrders = salesOrders(ds.orders.filter(o => tCustomers.some(c => c.id === o.customerId)));
-    const tVisits = ds.visits.filter(v => tCustomers.some(c => c.id === v.customerId) && v.status === "completed");
-    return { id: t.id, name: t.name, color: t.color, customers: tCustomers.length, sales: tOrders.reduce((s, o) => s + o.total, 0), visits: tVisits.length };
+  const confirmedOrders = salesOrders(rangeOrders);
+  const customerScope = ds.customers.filter(c => matchCustomer(c.id) && visitorIds.has(c.createdBy));
+  const { from: last30 } = rangeBounds("30d", now);
+  const today = tehranDateKey(now);
+  const label = new Intl.DateTimeFormat("fa-IR", { timeZone: "UTC", weekday: "short", day: "numeric" });
+  const days = Array.from({ length: 14 }, (_, index) => shiftDateKey(today, index - 13));
+  const onDay = (value: string, day: string) => tehranDateKey(new Date(value)) === day;
+  const salesByDay = days.map(date => {
+    const dayOrders = salesOrders(orders.filter(o => onDay(o.createdAt, date)));
+    return { day: label.format(new Date(`${date}T12:00:00Z`)), date, sales: dayOrders.reduce((sum, o) => sum + o.total, 0), orders: dayOrders.length };
+  });
+  const visitsByDay = days.map(date => {
+    const dayVisits = visits.filter(v => onDay(v.plannedAt, date));
+    return { day: label.format(new Date(`${date}T12:00:00Z`)), date, completed: dayVisits.filter(v => v.status === "completed").length, missed: dayVisits.filter(v => ["missed", "cancelled"].includes(v.status)).length, planned: dayVisits.filter(v => ["planned", "assigned"].includes(v.status)).length };
+  });
+  const orderStatusDist = ["draft", "submitted", "pending_approval", "approved", "processing", "completed", "rejected", "cancelled"].map(status => ({ status, count: rangeOrders.filter(o => o.status === status).length })).filter(x => x.count);
+  const territoryPerformance = ds.territories.filter(t => !filters.territoryId || t.id === filters.territoryId).map(t => {
+    const ids = new Set(ds.customers.filter(c => c.territoryId === t.id).map(c => c.id));
+    return { id: t.id, name: t.name, color: t.color, customers: ids.size, sales: confirmedOrders.filter(o => ids.has(o.customerId)).reduce((sum, o) => sum + o.total, 0), visits: completedVisits.filter(v => ids.has(v.customerId)).length };
   }).sort((a, b) => b.sales - a.sales);
-
-  // Top visitors
   const topVisitors = visitors.map(v => {
-    const vOrders = salesOrders(ds.orders.filter(o => o.visitorId === v.id));
-    const vVisits = ds.visits.filter(x => x.visitorId === v.id && x.status === "completed");
-    const vSales = vOrders.reduce((s, o) => s + o.total, 0);
-    return { id: v.id, name: v.name, sales: vSales, visits: vVisits.length, orders: vOrders.length, aov: vOrders.length ? vSales / vOrders.length : 0 };
-  }).sort((a, b) => b.sales - a.sales).slice(0, 6);
-
-  // Attendance overview (today)
-  const todayIso = now.toISOString().slice(0, 10);
-  const todayAttendance = ds.attendance.filter(a => a.date === todayIso && visitorIds.has(a.visitorId));
+    const vOrders = confirmedOrders.filter(o => o.visitorId === v.id);
+    const sales = vOrders.reduce((sum, o) => sum + o.total, 0);
+    return { id: v.id, name: v.name, sales, visits: completedVisits.filter(x => x.visitorId === v.id).length, orders: vOrders.length, aov: vOrders.length ? sales / vOrders.length : 0 };
+  }).filter(v => v.sales > 0 || v.visits > 0).sort((a, b) => b.sales - a.sales).slice(0, 6);
+  const todayAttendance = ds.attendance.filter(a => a.date === today && a.mode === "route_visitor" && visitorIds.has(a.userId));
+  const latestAttendance = new Map(todayAttendance.map(a => [a.userId, a]));
+  const attendance = [...latestAttendance.values()];
   const attendanceOverview = {
-    present: todayAttendance.filter(a => a.status === "present").length,
-    late: todayAttendance.filter(a => a.status === "late").length,
-    absent: Math.max(0, visitors.length - todayAttendance.length),
-    gpsVerified: todayAttendance.filter(a => a.gpsVerified).length,
+    present: attendance.filter(a => a.status === "present").length,
+    late: attendance.filter(a => a.status === "late").length,
+    absent: Math.max(0, visitors.length - attendance.length) + attendance.filter(a => a.status === "absent").length,
+    gpsVerified: attendance.filter(a => a.gpsVerified).length,
   };
-
-  const recentOrders = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
-  const recentCustomers = [...ds.customers].filter(c => visitorIds.has(c.createdBy))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
-
+  const taskScope = ds.tasks.filter(t => visitorIds.has(t.visitorId) && (!customersOfTerritory || (!!t.customerId && customersOfTerritory.has(t.customerId))));
+  const overdueTasks = taskScope.filter(t => t.status !== "done" && (t.status === "overdue" || tehranDateKey(new Date(t.dueDate)) < today));
+  const activities = ds.activities.filter(a => (!filters.visitorId && !filters.territoryId && !filters.supervisorId) || (!!a.visitorId && visitorIds.has(a.visitorId) && (!customersOfTerritory || (!!a.customerId && customersOfTerritory.has(a.customerId))))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
+  const recentOrders = [...rangeOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
+  const recentCustomers = [...customerScope].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
   return {
-    range, from: from.toISOString(), to: to.toISOString(),
+    range, from: from.toISOString(), to: to.toISOString(), timezone: ATTENDANCE_TIMEZONE,
     kpis: {
-      totalVisitors: visitors.length,
-      activeVisitors: visitors.filter(v => v.status !== "shift_completed" && v.status !== "not_started" && v.status !== "offline").length,
-      onlineVisitors: onlineVisitors.length,
-      offlineVisitors: offlineVisitors.length,
-      visitorsOnVisit: atCustomer.length,
-      onBreak: onBreak.length,
-      todayCompletedVisits: completedVisits.length,
-      todayPendingVisits: pendingVisits.length,
-      todayMissedVisits: missedVisits.length,
-      todayOrders: rangeOrders.length,
-      todaySales: rangeSales,
-      pendingApproval: orders.filter(o => o.status === "pending_approval").length,
-      newCustomers30d: newCustomers.length,
-      avgVisitsPerVisitor: visitors.length ? Math.round((completedVisits.length / visitors.length) * 10) / 10 : 0,
-      totalCustomers: ds.customers.length,
+      totalVisitors: visitors.length, activeVisitors: visitors.filter(v => !["shift_completed", "not_started", "offline"].includes(v.status)).length,
+      onlineVisitors: visitors.filter(v => ["online", "moving", "at_customer"].includes(v.status)).length,
+      offlineVisitors: visitors.filter(v => ["offline", "gps_disabled"].includes(v.status)).length,
+      visitorsOnVisit: visitors.filter(v => v.status === "at_customer").length, onBreak: visitors.filter(v => v.status === "on_break").length,
+      todayCompletedVisits: completedVisits.length, todayPendingVisits: pendingVisits.length, todayMissedVisits: missedVisits.length,
+      todayOrders: rangeOrders.length, todaySales: confirmedOrders.reduce((sum, o) => sum + o.total, 0), confirmedOrders: confirmedOrders.length,
+      pendingApproval: orders.filter(o => o.status === "pending_approval").length, overdueTasks: overdueTasks.length,
+      newCustomers30d: customerScope.filter(c => inRange(c.createdAt, last30, now)).length,
+      avgVisitsPerVisitor: visitors.length ? Math.round(completedVisits.length / visitors.length * 10) / 10 : 0,
+      totalCustomers: filters.visitorId || filters.supervisorId || filters.territoryId ? ds.customers.filter(c => matchCustomer(c.id) && !!c.assignedVisitorId && visitorIds.has(c.assignedVisitorId)).length : ds.customers.length,
     },
     salesByDay, visitsByDay, orderStatusDist, territoryPerformance, topVisitors, attendanceOverview,
-    recentOrders: recentOrders.map(o => o.id),
-    recentCustomers: recentCustomers.map(c => c.id),
+    recentOrders: recentOrders.map(o => o.id), recentCustomers: recentCustomers.map(c => c.id), latestActivities: activities,
   };
 }

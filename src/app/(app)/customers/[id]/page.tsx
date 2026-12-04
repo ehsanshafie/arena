@@ -2,12 +2,16 @@
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
+import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound,
   Wallet, Receipt, CalendarClock, Save, Building2, Pencil,
 } from "lucide-react";
-import { api } from "@/infrastructure/api/client";
+import { api, ApiError } from "@/infrastructure/api/client";
+import { useAuth } from "@/lib/store/auth";
+import { can } from "@/lib/permissions";
+import { outbox } from "@/lib/offline-outbox";
 import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea } from "@/components/ui";
 import { cn, formatToman, formatJalali, toFaDigits } from "@/lib/format";
 import {
@@ -15,6 +19,7 @@ import {
   type Customer, type Visit, type Order, type Task, type Territory, type User,
 } from "@/lib/types";
 import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
+import { VisitorCustomerProfile } from "@/components/customers/VisitorCustomerProfile";
 
 interface CustomerDetail extends Customer {
   assignedVisitor: User | null;
@@ -32,6 +37,8 @@ export default function CustomerProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
+  const user = useAuth(s => s.user);
+  const canManageCustomer = can(user?.role, "customers.manage");
   const toast = useToast();
   const [tab, setTab] = useState("overview");
   const [note, setNote] = useState("");
@@ -48,7 +55,25 @@ export default function CustomerProfilePage() {
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.patch(`/customers/${id}`, body),
     onSuccess: () => { toast("ذخیره شد", "success"); setEditCoords(false); setNote(""); qc.invalidateQueries({ queryKey: ["customer", id] }); },
-    onError: () => toast("خطا در ذخیره تغییرات", "error"),
+    onError: (e, vars) => {
+      // Network blip + addNote → durable queue instead of losing the note
+      const isNetwork = (e instanceof ApiError && e.status === 0)
+        || (!(e instanceof ApiError) && (e instanceof TypeError || (e instanceof Error && /fetch|network|failed/i.test(e.message))));
+      if (isNetwork && typeof vars.addNote === "string" && vars.addNote.trim()) {
+        const noteText = vars.addNote.trim();
+        void (async () => {
+          try {
+            await outbox.add({ kind: "customer.note", clientRequestId: `note-${id}-${Date.now()}`, payload: { customerId: id, note: noteText } });
+            toast("اتصال برقرار نیست؛ یادداشت در صف همگام‌سازی قرار گرفت", "info");
+            setNote("");
+          } catch (storageErr) {
+            toast(`ذخیره‌سازی محلی هم ناموفق بود (${storageErr instanceof Error ? storageErr.message : "خطای ناشناخته"})؛ یادداشت ثبت نشد`, "error");
+          }
+        })();
+        return;
+      }
+      toast("خطا در ذخیره تغییرات", "error");
+    },
   });
 
   const createTask = useMutation({
@@ -59,6 +84,8 @@ export default function CustomerProfilePage() {
 
   if (isLoading) return <Spinner label="در حال بارگذاری پرونده مشتری…" />;
   if (isError || !c) return <Card className="p-8 text-center text-slate-500">مشتری یافت نشد.</Card>;
+
+  if (user?.role === "visitor") return <div className="space-y-4"><VisitorCustomerProfile customer={c} visitorId={user.id} note={note} onNoteChange={setNote} onSaveNote={() => patch.mutate({ addNote: note.trim() })} saving={patch.isPending} /><RelatedDocuments kind="customer" id={id} /></div>;
 
   const status = STATUS_LABEL[c.status];
   const orderCount = c.orders.length;
@@ -110,7 +137,7 @@ export default function CustomerProfilePage() {
       </Card>
 
       {/* Assignment + location editing */}
-      <div className="grid gap-3 lg:grid-cols-2">
+      {canManageCustomer && <div className="grid gap-3 lg:grid-cols-2">
         <Card className="p-4">
           <div className="flex items-center justify-between"><h3 className="text-[12px] font-extrabold text-slate-700">تخصیص ویزیتور و قلمرو</h3><UserRound size={15} className="text-slate-400" /></div>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -145,8 +172,9 @@ export default function CustomerProfilePage() {
             <p className="mt-2 text-[11px] text-slate-500">{c.lat != null ? <>مختصات ثبت‌شده: <span dir="ltr" className="font-num font-bold text-slate-700">{c.lat.toFixed(5)}, {c.lng?.toFixed(5)}</span></> : "موقعیتی ثبت نشده است. ویزیتور می‌تواند در مراجعه حضوری موقعیت را ثبت کند."}</p>
           )}
         </Card>
-      </div>
+      </div>}
 
+      <RelatedDocuments kind="customer" id={id} />
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === "overview" && (
@@ -155,7 +183,7 @@ export default function CustomerProfilePage() {
             {[
               { label: "مجموع خرید", value: formatToman(c.totalPurchases, true), icon: Wallet, tone: "text-emerald-700 bg-emerald-50" },
               { label: "تعداد سفارشات", value: toFaDigits(orderCount), icon: Receipt, tone: "text-violet-700 bg-violet-50" },
-              { label: "میانگین هر سفارش", value: formatToman(avgOrder, true), icon: ShoppingCart, tone: "text-sky-700 bg-sky-50" },
+              { label: "میانگین سفارش‌ها (همهٔ وضعیت‌ها)", value: formatToman(avgOrder, true), icon: ShoppingCart, tone: "text-sky-700 bg-sky-50" },
               { label: "تعداد ویزیت‌ها", value: toFaDigits(c.visits.length), icon: ClipboardCheck, tone: "text-amber-700 bg-amber-50" },
             ].map(x => (
               <Card key={x.label} className="p-3.5">
@@ -165,7 +193,7 @@ export default function CustomerProfilePage() {
               </Card>
             ))}
           </div>
-          <CustomFieldsCard customerId={c.id} initialValues={c.customValues ?? {}} />
+          <CustomFieldsCard customerId={c.id} initialValues={c.customValues ?? {}} history={c.customValuesHistory ?? []} />
                     <Card className="p-4">
             <div className="flex items-center gap-2 text-[12px] font-extrabold text-slate-700"><CalendarClock size={15} />برنامه و آخرین تعامل</div>
             <div className="mt-2 grid gap-2 text-[11px] text-slate-600 sm:grid-cols-2">
@@ -184,7 +212,7 @@ export default function CustomerProfilePage() {
           <div className="overflow-x-auto"><table className="w-full text-right text-[11px]">
             <thead><tr className="border-b border-slate-100 text-[10px] text-slate-400"><th className="px-3 py-2">تاریخ</th><th className="px-3 py-2">هدف</th><th className="px-3 py-2">وضعیت</th><th className="px-3 py-2">نتیجه</th></tr></thead>
             <tbody>{c.visits.map(v => (
-              <tr key={v.id} className="border-b border-slate-50"><td className="px-3 py-2 font-num text-slate-500">{formatJalali(v.plannedAt, true)}</td><td className="px-3 py-2 text-slate-600">{v.purpose}</td><td className="px-3 py-2"><Badge tone={v.status === "completed" ? "green" : v.status === "missed" ? "rose" : "amber"}>{VISIT_STATUS_LABELS[v.status]}</Badge></td><td className="px-3 py-2 text-slate-500">{v.result ?? "—"}</td></tr>
+              <tr key={v.id} className="border-b border-slate-50"><td className="px-3 py-2 font-num text-slate-500"><Link href={`/visits/${v.id}`} className="font-bold text-brand-700 hover:underline">{formatJalali(v.plannedAt, true)}</Link></td><td className="px-3 py-2 text-slate-600">{v.purpose}</td><td className="px-3 py-2"><Badge tone={v.status === "completed" ? "green" : v.status === "missed" ? "rose" : "amber"}>{VISIT_STATUS_LABELS[v.status]}</Badge></td><td className="px-3 py-2 text-slate-500">{v.result ?? "—"}</td></tr>
             ))}</tbody>
           </table></div>
         </Card>
@@ -209,14 +237,14 @@ export default function CustomerProfilePage() {
             <div className="divide-y divide-slate-50">
               {c.tasks.map(t => (
                 <div key={t.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <div className="min-w-0"><p className="truncate text-[11px] font-semibold text-slate-700">{t.title}</p><p className="text-[9px] text-slate-400 font-num">سررسید: {formatJalali(t.dueDate)} · اولویت: {TASK_PRIORITY_LABELS[t.priority]}</p></div>
+                  <div className="min-w-0"><Link href={`/tasks/${t.id}`} className="text-[11px] font-semibold text-brand-700 hover:underline">{t.title}</Link><p className="text-[9px] text-slate-400 font-num">سررسید: {formatJalali(t.dueDate)} · اولویت: {TASK_PRIORITY_LABELS[t.priority]}</p></div>
                   <Badge tone={t.status === "done" ? "green" : t.status === "overdue" ? "rose" : "amber"}>{TASK_STATUS_LABELS[t.status]}</Badge>
                 </div>
               ))}
               {!c.tasks.length && <p className="p-6 text-center text-[11px] text-slate-400">وظیفه‌ای ثبت نشده است.</p>}
             </div>
           </Card>
-          <Card className="p-4">
+          {can(user?.role, "tasks.manage") && <Card className="p-4">
             <h3 className="text-[12px] font-extrabold text-slate-700">ثبت وظیفه جدید</h3>
             <div className="mt-2 space-y-2">
               <Textarea value={taskTitle} onChange={e => setTaskTitle(e.target.value)} placeholder="شرح وظیفه…" rows={2} />
@@ -228,7 +256,7 @@ export default function CustomerProfilePage() {
               </div>
               <Button size="sm" className="w-full" disabled={taskTitle.trim().length < 3 || createTask.isPending} onClick={() => createTask.mutate()}>ثبت وظیفه</Button>
             </div>
-          </Card>
+          </Card>}
         </div>
       )}
 

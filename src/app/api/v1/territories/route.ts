@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, parseBody, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { territoriesManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async () => {
   const ds = demoStore.data;
@@ -26,6 +27,7 @@ const createSchema = z.object({
   color: z.string().default("#276e54"), priority: z.number().int().min(1).max(5).default(2),
 });
 export const POST = withErrors(async (req: NextRequest) => {
+  const gate = territoriesManageGate(req); if (gate) return gate;
   const parsed = await parseBody(req, createSchema);
   if ("response" in parsed) return parsed.response;
   if (parsed.data.polygon.length < 3) return fail(422, "POLYGON_TOO_SMALL", "چندضلعی باید حداقل ۳ رأس داشته باشد");

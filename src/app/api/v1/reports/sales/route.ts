@@ -1,20 +1,24 @@
 import { NextRequest } from "next/server";
 import { ok, withErrors } from "@/lib/api-helpers";
+import { requirePermission } from "@/lib/server-auth";
+import { scopeReportData, isConfirmedSale } from "@/lib/report-scope";
+import { tehranDateKey } from "@/lib/attendance";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requirePermission(req, "reports.view"); if ("response" in auth) return auth.response;
   const sp = req.nextUrl.searchParams;
   const days = Math.min(90, Math.max(7, Number(sp.get("days") ?? "30") || 30));
-  const ds = demoStore.data;
+  const ds = scopeReportData(demoStore.data,auth.session);
   const now = new Date();
-  const from = new Date(now); from.setDate(from.getDate() - days);
-  const inRange = (isoS: string) => new Date(isoS) >= from;
-  const orders = ds.orders.filter(o => inRange(o.createdAt) && o.status !== "cancelled" && o.status !== "rejected");
+  const from = new Date(now.getTime() - days * 86400000);
+  const inRange = (isoS: string) => new Date(isoS) >= from && new Date(isoS) <= now;
+  const orders = ds.orders.filter(o => inRange(o.createdAt) && isConfirmedSale(o));
 
   const byDay: Record<string, number> = {};
   const byProduct: Record<string, { revenue: number; qty: number }> = {};
   for (const o of orders) {
-    const d = o.createdAt.slice(0, 10);
+    const d = tehranDateKey(new Date(o.createdAt));
     byDay[d] = (byDay[d] ?? 0) + o.total;
     for (const it of o.items) {
       const p = ds.products.find(p => p.id === it.productId);
@@ -36,7 +40,11 @@ export const GET = withErrors(async (req: NextRequest) => {
     return { customerId: c.id, name: c.name, orders: co.length, sales: co.reduce((s, o) => s + o.total, 0) };
   }).filter(x => x.orders > 0).sort((a, b) => b.sales - a.sales).slice(0, 12);
 
+  const completedVisits = ds.visits.filter(v => v.status === "completed" && inRange(v.plannedAt));
+  const confirmedAll = ds.orders.filter(o => isConfirmedSale(o) && Date.parse(o.createdAt) <= now.getTime());
+  const converted = completedVisits.filter(v => confirmedAll.some(o => o.visitId === v.id || o.id === v.orderId)).length;
   const conversion = {
+    visitConversionRate: completedVisits.length ? Math.round(converted / completedVisits.length * 100) : null,
     totalOrders: orders.length,
     avgOrderValue: orders.length ? Math.round(orders.reduce((s, o) => s + o.total, 0) / orders.length) : 0,
   };

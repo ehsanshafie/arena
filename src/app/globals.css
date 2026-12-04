@@ -60,3 +60,19 @@ body {
 
 /* Focus visibility */
 :focus-visible { outline: 2px solid #276e54; outline-offset: 2px; border-radius: 4px; }
+
+/* Dialog transitions leave positioning to Radix and respect reduced motion. */
+@keyframes dialog-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-content-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.dialog-overlay[data-state="open"] { animation: dialog-overlay-in .18s ease-out; }
+.dialog-content[data-state="open"] { animation: dialog-content-in .2s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+.visitor-route-marker { width: 34px; height: 34px; border: 2px solid #fff; border-radius: 50%; background: #276e54; color: white; font-family: inherit; font-size: 13px; font-weight: 800; box-shadow: 0 2px 8px #0f172a66; cursor: pointer; }
+.visitor-route-marker:hover, .visitor-route-marker:focus-visible { background: #123b30; outline: 3px solid #fbbf24; outline-offset: 2px; }
+
+.planner-map-marker { width: 30px; height: 30px; border-radius: 50%; border: 2px solid white; background: #276e54; color: white; font-weight: 800; font-size: 18px; box-shadow: 0 2px 5px #0005; cursor: pointer; }
+.planner-map-marker-selected { background: #d97706; }
+.planner-map-marker:focus-visible { outline: 3px solid #0ea5e9; outline-offset: 2px; }

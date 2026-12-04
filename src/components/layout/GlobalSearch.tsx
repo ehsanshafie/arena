@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Users, Building2, ShoppingCart, ClipboardCheck, Route as RouteIcon, ListTodo, Command, X } from "lucide-react";
+import { Search, Users, Building2, ShoppingCart, ClipboardCheck, Route as RouteIcon, ListTodo, Package, Command, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/infrastructure/api/client";
 import { toFaDigits } from "@/lib/format";
@@ -13,15 +13,17 @@ interface SearchResults {
   visits: Array<{ id: string; purpose: string }>;
   routes: Array<{ id: string; name: string }>;
   tasks: Array<{ id: string; title: string }>;
+  products: Array<{ id: string; name: string; sku: string }>;
 }
 
 const GROUPS: Array<{ key: keyof SearchResults; label: string; icon: typeof Users; href: (id: string) => string }> = [
   { key: "visitors", label: "ویزیتورها", icon: Users, href: id => `/visitors/${id}` },
   { key: "customers", label: "مشتریان", icon: Building2, href: id => `/customers/${id}` },
   { key: "orders", label: "سفارشات", icon: ShoppingCart, href: id => `/orders/${id}` },
-  { key: "visits", label: "ویزیت‌ها", icon: ClipboardCheck, href: () => `/visits` },
-  { key: "routes", label: "مسیرها", icon: RouteIcon, href: () => `/routes` },
-  { key: "tasks", label: "وظایف", icon: ListTodo, href: () => `/tasks` },
+  { key: "visits", label: "ویزیت‌ها", icon: ClipboardCheck, href: id => `/visits/${encodeURIComponent(id)}` },
+  { key: "routes", label: "مسیرها", icon: RouteIcon, href: id => `/routes/${encodeURIComponent(id)}` },
+  { key: "products", label: "کالاها", icon: Package, href: id => `/products/${encodeURIComponent(id)}` },
+  { key: "tasks", label: "وظایف", icon: ListTodo, href: id => `/tasks/${encodeURIComponent(id)}` },
 ];
 
 export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -36,7 +38,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
     return () => window.removeEventListener("keydown", h);
   }, [onClose]);
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ["global-search", q],
     queryFn: () => api.get<SearchResults>("/search", { q }).then(r => r.data),
     enabled: q.trim().length >= 2,
@@ -60,7 +62,8 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
         <div className="max-h-96 overflow-y-auto p-2">
           {q.trim().length < 2 && <p className="px-3 py-6 text-center text-[11px] text-slate-400">حداقل ۲ حرف وارد کنید… مثال: «رضا»، «رفیعی»، «CH-10021»</p>}
           {q.trim().length >= 2 && isFetching && <p className="px-3 py-6 text-center text-[11px] text-slate-400">در حال جستجو…</p>}
-          {q.trim().length >= 2 && !isFetching && !hasResults && <p className="px-3 py-6 text-center text-[11px] text-slate-400">نتیجه‌ای یافت نشد.</p>}
+          {q.trim().length >= 2 && isError && <p role="alert" className="px-3 py-6 text-center text-xs text-rose-700">جستجو ناموفق بود. <button className="underline" onClick={() => void refetch()}>تلاش دوباره</button></p>}
+          {q.trim().length >= 2 && !isFetching && !isError && !hasResults && <p className="px-3 py-6 text-center text-[11px] text-slate-400">نتیجه‌ای یافت نشد.</p>}
           {data && GROUPS.map(group => {
             const items = data[group.key];
             if (!items.length) return null;
@@ -73,7 +76,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
                     className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-right text-[12px] text-slate-700 transition-colors hover:bg-brand-50">
                     <group.icon size={15} className="shrink-0 text-slate-400" />
                     <span className="flex-1 truncate font-semibold">{String(item.name ?? item.code ?? item.purpose ?? item.title)}</span>
-                    <span className="truncate text-[10px] text-slate-400 max-w-[40%]">{String(item.phone ?? item.address ?? item.total ?? "")}</span>
+                    <span className="truncate text-[10px] text-slate-400 max-w-[40%]">{String(item.phone ?? item.address ?? item.sku ?? item.total ?? "")}</span>
                   </button>
                 ))}
               </div>

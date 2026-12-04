@@ -127,25 +127,25 @@ export const CUSTOMER_FIELD_GROUPS: CustomFieldGroup[] = [
 ];
 
 export const CUSTOMER_FIELD_DEFINITIONS: CustomFieldDefinition[] = [
-  { id: "fld-cats", groupId: "grp-shop", key: "storeCategories", label: "دسته‌بندی‌های فروخته‌شده", description: "دسته‌بندی‌های کالایی که فروشگاه عرضه می‌کند", placeholder: "انتخاب کنید", type: "multiSelect", required: false, active: true, displayOrder: 1, searchable: true, reportable: true, appliesTo: "all",
+  { id: "fld-cats", groupId: "grp-shop", key: "storeCategories", label: "دسته‌بندی‌های فروخته‌شده", description: "دسته‌بندی‌های کالایی که فروشگاه عرضه می‌کند", placeholder: "انتخاب کنید", type: "multiSelect", required: false, active: true, displayOrder: 1, searchable: true, reportable: true, appliesTo: "all", version: 1,
     options: CUSTOMER_CATEGORIES.map(c => ({ value: c, label: c })) },
-  { id: "fld-brands", groupId: "grp-shop", key: "brandsHandled", label: "برندهای تحت پوشش", description: "برندهایی که فروشگاه با آن‌ها کار می‌کند", placeholder: "انتخاب برندها", type: "multiSelect", required: false, active: true, displayOrder: 2, searchable: true, reportable: true, appliesTo: "all",
+  { id: "fld-brands", groupId: "grp-shop", key: "brandsHandled", label: "برندهای تحت پوشش", description: "برندهایی که فروشگاه با آن‌ها کار می‌کند", placeholder: "انتخاب برندها", type: "multiSelect", required: false, active: true, displayOrder: 2, searchable: true, reportable: true, appliesTo: "all", version: 1,
     options: [...new Set(Object.values(BRAND_POOL).flat())].map(b => ({ value: b, label: b })) },
-  { id: "fld-keybrands", groupId: "grp-shop", key: "keyBrands", label: "برندهای کلیدی (پرفروش)", description: "برندهایی که بیشترین گردش فروشگاه را دارند", placeholder: "انتخاب برندها", type: "multiSelect", required: false, active: true, displayOrder: 3, searchable: true, reportable: true, appliesTo: "all",
+  { id: "fld-keybrands", groupId: "grp-shop", key: "keyBrands", label: "برندهای کلیدی (پرفروش)", description: "برندهایی که بیشترین گردش فروشگاه را دارند", placeholder: "انتخاب برندها", type: "multiSelect", required: false, active: true, displayOrder: 3, searchable: true, reportable: true, appliesTo: "all", version: 1,
     options: [...new Set(Object.values(BRAND_POOL).flat())].map(b => ({ value: b, label: b })) },
-  { id: "fld-share", groupId: "grp-shop", key: "brandShareEstimate", label: "سهم تقریبی برند پرفروش (٪)", description: "درصد تقریبی فروش برند پرفروش از کل فروش فروشگاه", placeholder: "مثلاً ۴۰", type: "percent", required: false, active: true, displayOrder: 4, searchable: false, reportable: true, appliesTo: "all", options: [] },
-  { id: "fld-freq", groupId: "grp-shop", key: "purchaseFrequency", label: "تناوب خرید معمول", description: "هر چند وقت یک‌بار سفارش می‌دهد", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 5, searchable: true, reportable: true, appliesTo: "all",
+  { id: "fld-share", groupId: "grp-shop", key: "brandShareEstimate", label: "سهم تقریبی برند پرفروش (٪)", description: "درصد تقریبی فروش برند پرفروش از کل فروش فروشگاه", placeholder: "مثلاً ۴۰", type: "percent", required: false, active: true, displayOrder: 4, searchable: false, reportable: true, appliesTo: "all", version: 1, options: [] },
+  { id: "fld-freq", groupId: "grp-shop", key: "purchaseFrequency", label: "تناوب خرید معمول", description: "هر چند وقت یک‌بار سفارش می‌دهد", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 5, searchable: true, reportable: true, appliesTo: "all", version: 1,
     options: [{ value: "weekly", label: "هفتگی" }, { value: "biweekly", label: "دو هفته یک‌بار" }, { value: "monthly", label: "ماهانه" }, { value: "quarterly", label: "فصلی" }, { value: "project", label: "پروژه‌ای/موردی" }] },
-  { id: "fld-monthly", groupId: "grp-shop", key: "monthlyDemand", label: "تقاضای ماهانه تقریبی (میلیون ریال)", description: "میانگین خرید ماهانه فروشگاه", placeholder: "مثلاً ۱۲٬۰۰۰", type: "number", required: false, active: true, displayOrder: 6, searchable: false, reportable: true, appliesTo: "all", options: [] },
-  { id: "fld-segment", groupId: "grp-shop", key: "customerSegment", label: "بخش عمده مشتریان فروشگاه", description: "مشتریان نهایی فروشگاه معمولاً چه‌کسانی هستند", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 7, searchable: false, reportable: true, appliesTo: "all",
+  { id: "fld-monthly", groupId: "grp-shop", key: "monthlyDemand", label: "تقاضای ماهانه تقریبی (میلیون ریال)", description: "میانگین خرید ماهانه فروشگاه", placeholder: "مثلاً ۱۲٬۰۰۰", type: "number", required: false, active: true, displayOrder: 6, searchable: false, reportable: true, appliesTo: "all", version: 1, options: [] },
+  { id: "fld-segment", groupId: "grp-shop", key: "customerSegment", label: "بخش عمده مشتریان فروشگاه", description: "مشتریان نهایی فروشگاه معمولاً چه‌کسانی هستند", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 7, searchable: false, reportable: true, appliesTo: "all", version: 1,
     options: [{ value: "residential", label: "مصارف خانگی" }, { value: "building", label: "ساختمان‌سازی" }, { value: "projects", label: "پروژه/پیمانکاری" }, { value: "industrial", label: "صنعتی" }, { value: "retail", label: "فروش آنلاین/خرده" }] },
-  { id: "fld-season", groupId: "grp-shop", key: "seasonalDemand", label: "اوج تقاضای فصلی", description: "فصل پرترافیک فروشگاه", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 8, searchable: false, reportable: true, appliesTo: "all",
+  { id: "fld-season", groupId: "grp-shop", key: "seasonalDemand", label: "اوج تقاضای فصلی", description: "فصل پرترافیک فروشگاه", placeholder: "انتخاب کنید", type: "select", required: false, active: true, displayOrder: 8, searchable: false, reportable: true, appliesTo: "all", version: 1,
     options: [{ value: "spring", label: "بهار" }, { value: "summer", label: "تابستان" }, { value: "autumn", label: "پاییز" }, { value: "winter", label: "زمستان" }, { value: "none", label: "بدون الگوی فصلی" }] },
-  { id: "fld-new", groupId: "grp-shop", key: "interestedNewCategories", label: "دسته‌بندی‌های مورد علاقهٔ جدید", description: "دسته‌هایی که فروشگاه می‌خواهد به سبد اضافه کند", placeholder: "انتخاب کنید", type: "multiSelect", required: false, active: true, displayOrder: 9, searchable: true, reportable: true, appliesTo: "all",
+  { id: "fld-new", groupId: "grp-shop", key: "interestedNewCategories", label: "دسته‌بندی‌های مورد علاقهٔ جدید", description: "دسته‌هایی که فروشگاه می‌خواهد به سبد اضافه کند", placeholder: "انتخاب کنید", type: "multiSelect", required: false, active: true, displayOrder: 9, searchable: true, reportable: true, appliesTo: "all", version: 1,
     options: CUSTOMER_CATEGORIES.map(c => ({ value: c, label: c })) },
-  { id: "fld-sup", groupId: "grp-competition", key: "preferredSuppliers", label: "تأمین‌کنندگان اصلی", description: "فعلاً از کجا خرید می‌کند (برند/پخش)", placeholder: "مثلاً: پخش سراسری", type: "text", required: false, active: true, displayOrder: 1, searchable: true, reportable: false, appliesTo: "all", options: [] },
-  { id: "fld-comp", groupId: "grp-competition", key: "competitorSuppliers", label: "رقبای تأمین", description: "تأمین‌کنندگانی که مشتری را می‌ربایند", placeholder: "مثلاً: پخش آریا", type: "text", required: false, active: true, displayOrder: 2, searchable: true, reportable: false, appliesTo: "all", options: [] },
-  { id: "fld-rating", groupId: "grp-competition", key: "relationshipRating", label: "کیفیت رابطه (امتیاز)", description: "ارزیابی ویزیتور از کیفیت رابطه با مشتری", placeholder: "۱ تا ۵", type: "rating", required: false, active: true, displayOrder: 3, searchable: false, reportable: true, appliesTo: "all", options: [] },
+  { id: "fld-sup", groupId: "grp-competition", key: "preferredSuppliers", label: "تأمین‌کنندگان اصلی", description: "فعلاً از کجا خرید می‌کند (برند/پخش)", placeholder: "مثلاً: پخش سراسری", type: "text", required: false, active: true, displayOrder: 1, searchable: true, reportable: false, appliesTo: "all", version: 1, options: [] },
+  { id: "fld-comp", groupId: "grp-competition", key: "competitorSuppliers", label: "رقبای تأمین", description: "تأمین‌کنندگانی که مشتری را می‌ربایند", placeholder: "مثلاً: پخش آریا", type: "text", required: false, active: true, displayOrder: 2, searchable: true, reportable: false, appliesTo: "all", version: 1, options: [] },
+  { id: "fld-rating", groupId: "grp-competition", key: "relationshipRating", label: "کیفیت رابطه (امتیاز)", description: "ارزیابی ویزیتور از کیفیت رابطه با مشتری", placeholder: "۱ تا ۵", type: "rating", required: false, active: true, displayOrder: 3, searchable: false, reportable: true, appliesTo: "all", version: 1, options: [] },
 ];
 
 // ── Seeded promotions (free goods) — one already expired to demo expiry handling ──
@@ -187,3 +187,30 @@ export const PROMOTIONS: Array<Promotion & { id: string }> = [
     giftProductId: "prod-17", giftQty: 1,
   },
 ];
+
+// ─── Built-in automation rules (editable in Settings) ───
+export const DEFAULT_AUTOMATION_RULES = [
+  { name: "GPS بی‌داده بیش از ۱۵ دقیقه", trigger: "stale_gps", threshold: 15, severity: "high", targetRoles: ["general_manager", "sales_supervisor", "operations_manager"], cooldownMin: 30 },
+  { name: "توقف طولانی بیش از ۶۰ دقیقه", trigger: "long_stop", threshold: 60, severity: "medium", targetRoles: ["general_manager", "sales_supervisor", "operations_manager"], cooldownMin: 60 },
+  { name: "ویزیت از دست رفته", trigger: "missed_visit", threshold: 30, severity: "medium", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 120 },
+  { name: "سفارش منتظر تأیید بیش از ۴ ساعت", trigger: "pending_approval_hours", threshold: 4, severity: "high", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 240 },
+  { name: "مشتری بدون خرید ۴۵ روز", trigger: "customer_inactive_days", threshold: 45, severity: "low", targetRoles: ["general_manager", "sales_supervisor"], cooldownMin: 10080 },
+] as const;
+
+// ─── Default visit report form (editable in Settings → «فرم گزارش ویزیت») ───
+export const DEFAULT_VISIT_FORM = {
+  name: "گزارش استاندارد ویزیت",
+  description: "فرم پیش‌فرض: جمع‌بندی ویزیت، موجودی قفسه، رقبا و شواهد (امضا + GPS)",
+  fields: [
+    { id: "vf-result", key: "visitResult", label: "جمع‌بندی ویزیت (نتیجه و مذاکرات)", section: "جمع‌بندی ویزیت", type: "textarea", required: true, placeholder: "خلاصهٔ گفتگو و تصمیم مشتری…", options: [], displayOrder: 1 },
+    { id: "vf-interest", key: "interestLevel", label: "سطح علاقهٔ مشتری", section: "جمع‌بندی ویزیت", type: "rating", required: true, placeholder: "", options: [], displayOrder: 2 },
+    { id: "vf-followup", key: "needsFollowUp", label: "نیاز به پیگیری دارد؟", section: "جمع‌بندی ویزیت", type: "boolean", required: false, placeholder: "", options: [], displayOrder: 3 },
+    { id: "vf-shelf", key: "shelfStock", label: "موجودی قفسهٔ اقلام کلیدی", section: "قفسه و کالاها", type: "table", required: false, placeholder: "", displayOrder: 4,
+      options: [{ value: "product", label: "کالا" }, { value: "brand", label: "برند" }, { value: "stock", label: "موجودی (عدد)" }, { value: "facings", label: "فیسینگ" }], maxRows: 20 },
+    { id: "vf-competitors", key: "competitorActivity", label: "فعالیت رقبا", section: "رقبا و قیمت", type: "table", required: false, placeholder: "", displayOrder: 5,
+      options: [{ value: "competitor", label: "رقیب" }, { value: "brand", label: "برند" }, { value: "price", label: "قیمت (ریال)" }, { value: "activity", label: "تحرک/پیشنهاد" }], maxRows: 20 },
+    { id: "vf-signature", key: "customerSignature", label: "امضای مشتری / مسئول فروشگاه", section: "شواهد ویزیت", type: "signature", required: true, placeholder: "", options: [], displayOrder: 6 },
+    { id: "vf-gps", key: "visitGps", label: "موقعیت GPS ثبت‌شده", section: "شواهد ویزیت", type: "gps", required: true, placeholder: "", options: [], displayOrder: 7 },
+    { id: "vf-photo", key: "shelfPhoto", label: "تصویر قفسه (اختیاری)", section: "شواهد ویزیت", type: "photo", required: false, placeholder: "", options: [], displayOrder: 8 },
+  ],
+} as const;

@@ -8,16 +8,22 @@ import {
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, Badge, Input, Label, Select, Textarea, Modal, useToast } from "@/components/ui";
 import { cn, toFaDigits } from "@/lib/format";
-import { CUSTOM_FIELD_TYPE_LABELS, type CustomFieldDefinition, type CustomFieldGroup, type CustomFieldType } from "@/lib/types";
+import { CUSTOM_FIELD_TYPE_LABELS, type CustomFieldDefinition, type CustomFieldGroup, type CustomFieldType, type FieldCondition } from "@/lib/types";
 
 const SELECT_TYPES: CustomFieldType[] = ["select", "multiSelect", "brand", "productCategory", "product"];
+const OPTION_TYPES: CustomFieldType[] = [...SELECT_TYPES, "table"];
+const CONDITION_OPS = [["equals", "برابر است"], ["not_equals", "مخالف است"], ["filled", "پر شده باشد"]] as const;
 
 interface FieldsResponse { groups: CustomFieldGroup[]; fields: CustomFieldDefinition[] }
 
+const emptyCondition = { key: "", op: "equals" as FieldCondition["op"], value: "" };
 const emptyForm = {
   groupId: "", key: "", label: "", description: "", placeholder: "",
   type: "text" as CustomFieldType, required: false,
   optionsText: "",
+  minLength: "", maxLength: "", pattern: "", min: "", max: "", maxRows: "40",
+  visibleIfEnabled: false, visibleIf: { ...emptyCondition },
+  requiredIfEnabled: false, requiredIf: { ...emptyCondition },
 };
 
 const parseOptions = (text: string) =>
@@ -70,14 +76,29 @@ export function FieldBuilder() {
     setForm({
       groupId: f.groupId, key: f.key, label: f.label, description: f.description, placeholder: f.placeholder,
       type: f.type, required: f.required, optionsText: optionsToText(f.options),
+      minLength: f.minLength != null ? String(f.minLength) : "", maxLength: f.maxLength != null ? String(f.maxLength) : "",
+      pattern: f.pattern ?? "", min: f.min != null ? String(f.min) : "", max: f.max != null ? String(f.max) : "", maxRows: String(f.maxRows ?? 40),
+      visibleIfEnabled: !!f.visibleIf, visibleIf: f.visibleIf ? { key: f.visibleIf.key, op: f.visibleIf.op, value: f.visibleIf.value ?? "" } : { ...emptyCondition },
+      requiredIfEnabled: !!f.requiredIf, requiredIf: f.requiredIf ? { key: f.requiredIf.key, op: f.requiredIf.op, value: f.requiredIf.value ?? "" } : { ...emptyCondition },
     });
     setModalOpen(true);
   };
+
+  const numOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
+  const condOrNull = (enabled: boolean, c: { key: string; op: FieldCondition["op"]; value: string }): FieldCondition | null =>
+    enabled && c.key ? { key: c.key, op: c.op, value: c.op === "filled" ? null : c.value.trim() } : null;
   const submit = () => {
-    const options = SELECT_TYPES.includes(form.type) ? parseOptions(form.optionsText) : [];
+    const options = OPTION_TYPES.includes(form.type) ? parseOptions(form.optionsText) : [];
     const base = {
       groupId: form.groupId, label: form.label.trim(), description: form.description.trim(),
       placeholder: form.placeholder.trim(), type: form.type, required: form.required, options,
+      minLength: form.minLength.trim() === "" ? null : Number(form.minLength),
+      maxLength: form.maxLength.trim() === "" ? null : Number(form.maxLength),
+      pattern: form.pattern.trim() === "" ? null : form.pattern.trim(),
+      min: numOrNull(form.min), max: numOrNull(form.max),
+      maxRows: form.type === "table" ? (numOrNull(form.maxRows) ?? 40) : null,
+      visibleIf: condOrNull(form.visibleIfEnabled, form.visibleIf),
+      requiredIf: condOrNull(form.requiredIfEnabled, form.requiredIf),
     };
     if (editing) patchMutation.mutate({ id: editing.id, body: base }, { onSuccess: () => { setModalOpen(false); toast("تغییرات ذخیره شد", "success"); } });
     else createMutation.mutate({ ...base, key: form.key.trim(), displayOrder: fieldsOf(form.groupId).length + 1 });
@@ -125,6 +146,9 @@ export function FieldBuilder() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[11px] font-bold text-slate-700">{f.label}</span>
                         {f.required && <Badge tone="rose">الزامی</Badge>}
+                        {f.requiredIf && <Badge tone="amber">الزامیِ شرطی</Badge>}
+                        {f.visibleIf && <Badge tone="sky">نمایشِ شرطی</Badge>}
+                        <Badge tone="slate" title="نسخهٔ تعریف فیلد — با هر ویرایش افزایش می‌یابد">نسخهٔ {toFaDigits(f.version ?? 1)}</Badge>
                         {!f.active && <Badge tone="slate">غیرفعال</Badge>}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[8.5px] text-slate-400">
@@ -164,13 +188,52 @@ export function FieldBuilder() {
           </div>
           <div><Label>توضیح کوتاه</Label><Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="برای ویزیتور نمایش داده می‌شود" /></div>
           <div><Label>متن راهنمای درون کادر (placeholder)</Label><Input value={form.placeholder} onChange={e => setForm(f => ({ ...f, placeholder: e.target.value }))} /></div>
-          {SELECT_TYPES.includes(form.type) && (
+          {OPTION_TYPES.includes(form.type) && (
             <div>
-              <Label>گزینه‌ها (هر خط: <code dir="ltr" className="rounded bg-slate-100 px-1">value|برچسب</code>)</Label>
+              <Label>{form.type === "table" ? "ستون‌ها (هر خط: key|برچسب ستون)" : "گزینه‌ها (هر خط: value|برچسب)"}</Label>
               <Textarea rows={5} dir="ltr" className="text-left font-num text-[10px]" value={form.optionsText} onChange={e => setForm(f => ({ ...f, optionsText: e.target.value }))} placeholder={"simaran|سیماران\nlegrand|لگراند\nyoutab|یوتاب"} />
-              <p className="mt-1 flex items-center gap-1 text-[8.5px] text-slate-400"><ListPlus size={10} />اگر value را ننویسید، خودکار ساخته می‌شود.</p>
+              <p className="mt-1 flex items-center gap-1 text-[8.5px] text-slate-400"><ListPlus size={10} />{form.type === "table" ? "هر ردیفِ جدول، یک رکورد تکرارشونده است (حداکثر ردیف‌ها را پایین تنظیم کنید)." : "اگر value را ننویسید، خودکار ساخته می‌شود."}</p>
             </div>
           )}
+          <div className="rounded-xl border border-slate-100 p-3">
+            <p className="text-[10px] font-extrabold text-slate-500">اعتبارسنجی پیشرفته (سمت سرور اعمال می‌شود)</p>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              <div><Label>حداقل طول متن</Label><Input dir="ltr" type="number" min={0} className="text-left font-num" value={form.minLength} onChange={e => setForm(f => ({ ...f, minLength: e.target.value }))} placeholder="—" /></div>
+              <div><Label>حداکثر طول متن</Label><Input dir="ltr" type="number" min={1} className="text-left font-num" value={form.maxLength} onChange={e => setForm(f => ({ ...f, maxLength: e.target.value }))} placeholder="—" /></div>
+              <div className="col-span-1"><Label>الگوی regex</Label><Input dir="ltr" className="text-left font-num" value={form.pattern} onChange={e => setForm(f => ({ ...f, pattern: e.target.value }))} placeholder="^09\d{9}$" /></div>
+            </div>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              <div><Label>حداقل مقدار عددی</Label><Input dir="ltr" type="number" className="text-left font-num" value={form.min} onChange={e => setForm(f => ({ ...f, min: e.target.value }))} placeholder="—" /></div>
+              <div><Label>حداکثر مقدار عددی</Label><Input dir="ltr" type="number" className="text-left font-num" value={form.max} onChange={e => setForm(f => ({ ...f, max: e.target.value }))} placeholder="—" /></div>
+              {form.type === "table" && <div><Label>حداکثر ردیف‌ها</Label><Input dir="ltr" type="number" min={1} max={100} className="text-left font-num" value={form.maxRows} onChange={e => setForm(f => ({ ...f, maxRows: e.target.value }))} /></div>}
+            </div>
+            {fields.filter(f => !editing || f.id !== editing.id).length > 0 && (
+              <div className="mt-2 space-y-1.5">
+                {([["visibleIfEnabled", "visibleIf", "این فیلد فقط وقتی نمایش داده شود که"], ["requiredIfEnabled", "requiredIf", "این فیلد فقط وقتی الزامی شود که"]] as const).map(([flag, key, label]) => (
+                  <div key={key} className="rounded-lg bg-slate-50/60 p-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-[10px] font-semibold text-slate-500">
+                      <input type="checkbox" className="h-3.5 w-3.5 accent-brand-700" checked={form[flag] as boolean} onChange={e => setForm(f => ({ ...f, [flag]: e.target.checked }))} />
+                      {label}…
+                    </label>
+                    {form[flag] as boolean && (
+                      <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+                        <Select value={form[key].key} onChange={e => setForm(f => ({ ...f, [key]: { ...f[key], key: e.target.value } }))}>
+                          <option value="">انتخاب فیلد مرجع…</option>
+                          {fields.filter(f => !editing || f.id !== editing.id).map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
+                        </Select>
+                        <Select value={form[key].op} onChange={e => setForm(f => ({ ...f, [key]: { ...f[key], op: e.target.value as FieldCondition["op"] } }))}>
+                          {CONDITION_OPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </Select>
+                        {form[key].op !== "filled"
+                          ? <Input dir="ltr" className="text-left font-num" value={form[key].value} onChange={e => setForm(f => ({ ...f, [key]: { ...f[key], value: e.target.value } }))} placeholder="مقدار" />
+                          : <span className="px-2 text-[9px] text-slate-400">هر مقداری</span>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2">
             <span className="text-[11px] font-semibold text-slate-600">پاسخ به این فیلد الزامی باشد</span>
             <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.required} onChange={e => setForm(f => ({ ...f, required: e.target.checked }))} />

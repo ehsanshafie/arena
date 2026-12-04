@@ -8,6 +8,7 @@ import { api } from "@/infrastructure/api/client";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { GlobalSearch } from "./GlobalSearch";
+import { MobileNavigation } from "./MobileNavigation";
 import { cn } from "@/lib/format";
 import type { VisitorStatus } from "@/lib/types";
 
@@ -17,10 +18,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { collapsed } = useSidebar();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const hydratedRef = useRef(false);
   const hydrate = useSimulation(s => s.hydrate);
   const hydrated = useSimulation(s => s.hydrated);
-  const internalTick = useSimulation(s => s.internalTick);
+  const isVisitor = user?.role === "visitor";
 
   // Auth guard (demo)
   useEffect(() => {
@@ -36,30 +38,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Ctrl/Cmd + K global search
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
+      if (user?.role === "visitor") return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen(v => !v); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, []);
+  }, [user?.role]);
 
   // Fetch base data for the simulation engine once
-  const visitorsQ = useQuery({ queryKey: ["sim-visitors"], queryFn: () => api.get<Array<{ id: string; name: string; initials: string; avatarColor: string; phone: string; status: VisitorStatus; territoryIds: string[]; title: string }>>("/visitors", { per_page: 50 }).then(r => r.data), staleTime: Infinity, enabled: !!user });
-  const customersQ = useQuery({ queryKey: ["sim-customers"], queryFn: () => api.get<Array<{ id: string; name: string; lat: number | null; lng: number | null }>>("/customers", { per_page: 200, has_location: 1 }).then(r => r.data), staleTime: Infinity, enabled: !!user });
-  const routesQ = useQuery({ queryKey: ["sim-routes"], queryFn: () => api.get<Array<{ id: string; name: string; visitorId: string; stops: Array<{ customerId: string; sequence: number }> }>>("/routes", { per_page: 50 }).then(r => r.data), staleTime: Infinity, enabled: !!user });
+  const visitorsQ = useQuery({ queryKey: ["sim-visitors"], queryFn: () => api.get<Array<{ id: string; name: string; initials: string; avatarColor: string; phone: string; status: VisitorStatus; territoryIds: string[]; title: string }>>("/visitors", { per_page: 50 }).then(r => r.data), staleTime: Infinity, enabled: !!user && !isVisitor });
+  const customersQ = useQuery({ queryKey: ["sim-customers"], queryFn: () => api.get<Array<{ id: string; name: string; lat: number | null; lng: number | null }>>("/customers", { per_page: 200, has_location: 1 }).then(r => r.data), staleTime: Infinity, enabled: !!user && !isVisitor });
+  const routesQ = useQuery({ queryKey: ["sim-routes"], queryFn: () => api.get<Array<{ id: string; name: string; visitorId: string; stops: Array<{ customerId: string; sequence: number }> }>>("/routes", { per_page: 50 }).then(r => r.data), staleTime: Infinity, enabled: !!user && !isVisitor });
 
   useEffect(() => {
-    if (hydratedRef.current || hydrated) return;
+    if (isVisitor || hydratedRef.current || hydrated) return;
     if (visitorsQ.data && customersQ.data && routesQ.data) {
       hydratedRef.current = true;
       hydrate({ visitors: visitorsQ.data, customers: customersQ.data, routes: routesQ.data });
     }
-  }, [visitorsQ.data, customersQ.data, routesQ.data, hydrated, hydrate]);
+  }, [visitorsQ.data, customersQ.data, routesQ.data, hydrated, hydrate, isVisitor]);
 
-  // Single simulation interval for the whole app session
+  // Simulation data is for operations dashboards only; never run it in a visitor session.
   useEffect(() => {
+    if (!user || isVisitor) return;
     const t = window.setInterval(() => useSimulation.getState().internalTick(), 1000);
     return () => window.clearInterval(t);
-  }, []);
+  }, [user, isVisitor]);
+
+  useEffect(() => { setMobileNavOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setMobileNavOpen(false); };
+    document.addEventListener("keydown", onKeyDown);
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKeyDown); document.body.style.overflow = ""; };
+  }, [mobileNavOpen]);
 
   // Scroll to top on navigation
   useEffect(() => { document.querySelector("#app-main")?.scrollTo({ top: 0 }); }, [pathname]);
@@ -68,12 +81,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[#f3f5f4]">
-      <Sidebar role={user.role} />
-      <Topbar onOpenSearch={() => setSearchOpen(true)} />
+      <Sidebar role={user.role} mobileOpen={mobileNavOpen} onCloseMobile={() => setMobileNavOpen(false)} />
+      {mobileNavOpen && <button type="button" aria-label="بستن منو" onClick={() => setMobileNavOpen(false)} className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[1px] md:hidden" />}
+      <Topbar onOpenSearch={() => setSearchOpen(true)} onOpenMenu={() => setMobileNavOpen(true)} />
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <main id="app-main" className={cn("relative pt-16 transition-all duration-300 h-screen overflow-y-auto", collapsed ? "mr-[72px]" : "mr-[248px]")}>
-        <div className="mx-auto max-w-[1680px] p-4 lg:p-5">{children}</div>
+      <main id="app-main" className={cn("relative h-[100dvh] overflow-y-auto pt-16 pb-20 transition-[margin] duration-300 md:pb-0", collapsed ? "md:mr-[72px]" : "md:mr-[248px]")}>
+        <div className="mx-auto max-w-[1680px] p-3 sm:p-4 lg:p-6">{children}</div>
       </main>
+      <MobileNavigation role={user.role} onOpenMenu={() => setMobileNavOpen(true)} />
     </div>
   );
 }

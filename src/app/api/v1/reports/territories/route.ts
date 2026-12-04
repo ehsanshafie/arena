@@ -1,12 +1,15 @@
 import { NextRequest } from "next/server";
 import { ok, withErrors } from "@/lib/api-helpers";
+import { requirePermission } from "@/lib/server-auth";
+import { scopeReportData, isConfirmedSale } from "@/lib/report-scope";
 import { demoStore } from "@/infrastructure/mock/store";
 
-export const GET = withErrors(async (_req: NextRequest) => {
-  const ds = demoStore.data;
+export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requirePermission(req, "reports.view"); if ("response" in auth) return auth.response;
+  const ds = scopeReportData(demoStore.data,auth.session);
   const territories = ds.territories.map(t => {
     const customers = ds.customers.filter(c => c.territoryId === t.id);
-    const orders = ds.orders.filter(o => customers.some(c => c.id === o.customerId) && o.status !== "cancelled" && o.status !== "rejected");
+    const orders = ds.orders.filter(o => customers.some(c => c.id === o.customerId) && isConfirmedSale(o));
     const visits = ds.visits.filter(v => customers.some(c => c.id === v.customerId));
     const completed = visits.filter(v => v.status === "completed").length;
     const located = customers.filter(c => c.lat != null).length;

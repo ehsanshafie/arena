@@ -32,12 +32,13 @@ export default function RoutesPage() {
 
   const columns: ColumnDef<SalesRoute>[] = useMemo(() => [
     { accessorKey: "name", header: ({ column }) => <SortableHeader label="نام مسیر" column={column} />,
-      cell: ({ row }) => <span className="text-[11px] font-bold text-slate-700">{row.original.name}</span> },
+      cell: ({ row }) => <Link href={`/routes/${row.original.id}`} className="text-[11px] font-bold text-brand-700 hover:underline">{row.original.name}</Link> },
     { id: "visitor", header: "ویزیتور", cell: ({ row }) => <Link href={`/visitors/${row.original.visitorId}`} className="text-[11px] text-slate-600 hover:text-brand-700">{visitorName.get(row.original.visitorId)}</Link> },
     { accessorKey: "date", header: ({ column }) => <SortableHeader label="تاریخ" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-500">{formatJalali(row.original.date)}</span> },
     { id: "stops", header: "مقاصد", cell: ({ row }) => <span className="flex items-center gap-1 font-num text-[11px] text-slate-600"><MapPinned size={11} className="text-brand-600" />{toFaDigits(row.original.stops.length)}</span> },
-    { accessorKey: "distanceKm", header: ({ column }) => <SortableHeader label="مسافت" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{toFaDigits(row.original.distanceKm)} km</span> },
-    { accessorKey: "durationMin", header: ({ column }) => <SortableHeader label="زمان تقریبی" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{toFaDigits(row.original.durationMin)} دقیقه</span> },
+    { accessorKey: "distanceKm", header: ({ column }) => <SortableHeader label="مسافت" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{row.original.distanceKm > 0 ? `${toFaDigits(row.original.distanceKm)} km` : "محاسبه نشده"}</span> },
+    { id: "routingSource", header: "محاسبه", cell: ({ row }) => <Badge tone={row.original.simulated ? "amber" : "green"}>{row.original.simulated ? "تقریبی" : "OSRM"}</Badge> },
+    { accessorKey: "durationMin", header: ({ column }) => <SortableHeader label="زمان تقریبی" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{row.original.durationMin > 0 ? `${toFaDigits(row.original.durationMin)} دقیقه` : "محاسبه نشده"}</span> },
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "completed" ? "green" : row.original.status === "in_progress" ? "sky" : row.original.status === "cancelled" ? "rose" : "amber"}>{ROUTE_STATUS_LABELS[row.original.status]}</Badge> },
     { id: "actions", header: "اقدام", cell: ({ row }) => {
       const s = row.original.status;

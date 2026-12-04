@@ -1,5 +1,5 @@
-// RoutingProvider abstraction — demo provider (deterministic nearest-neighbor + 2-opt)
-// and an OSRM-compatible adapter. No keys are embedded in the frontend.
+// RoutingProvider abstraction. The default is the free public OSRM demo service (no API key);
+// the deterministic geometric provider remains available as an explicit offline fallback.
 import { haversineM, buildCurvedPath, type LngLat } from "./geo";
 
 export interface RoutePlanRequest {
@@ -8,8 +8,13 @@ export interface RoutePlanRequest {
   averageSpeedKmh?: number;
 }
 export interface RoutePlanResult {
-  orderedStopIds: string[]; perLegKm: number[]; totalDistanceKm: number; totalDurationMin: number;
-  path: LngLat[]; simulated: boolean;
+  orderedStopIds: string[];
+  perLegKm: number[];
+  perLegDurationMin: number[];
+  totalDistanceKm: number;
+  totalDurationMin: number;
+  path: LngLat[];
+  simulated: boolean;
 }
 export interface RoutingProvider {
   readonly name: string;
@@ -55,52 +60,140 @@ const twoOpt = (start: LngLat, order: RoutePlanRequest["stops"], end: LngLat, ro
   return best;
 };
 
-/** DEMO routing — deterministic geometric optimization over straight-ish demo roads. NOT a real road network. */
+/** DEMO routing — deterministic geometric optimization. It is not a road-network route. */
 export class DemoRoutingProvider implements RoutingProvider {
   readonly name = "demo";
   async optimize(req: RoutePlanRequest): Promise<RoutePlanResult> {
     const speed = req.averageSpeedKmh ?? 32;
     let ordered: RoutePlanRequest["stops"];
-    if (req.mode === "manual" || req.mode === "priority") {
-      ordered = req.mode === "priority" ? [...req.stops] : [...req.stops];
-    } else {
-      ordered = twoOpt(req.start, nearestNeighbor(req.start, req.stops), req.end);
-    }
+    if (req.mode === "manual" || req.mode === "priority") ordered = [...req.stops];
+    else ordered = twoOpt(req.start, nearestNeighbor(req.start, req.stops), req.end);
     const perLegKm: number[] = [];
+    const perLegDurationMin: number[] = [];
     let cur = req.start, totalM = 0;
-    for (const s of ordered) { const d = haversineM(cur, s.point); perLegKm.push(+(d / 1000).toFixed(2)); totalM += d; cur = s.point; }
+    for (const stop of ordered) {
+      const distanceM = haversineM(cur, stop.point);
+      const distanceKm = distanceM / 1000;
+      perLegKm.push(+distanceKm.toFixed(2));
+      perLegDurationMin.push(Math.round(distanceKm / speed * 60));
+      totalM += distanceM;
+      cur = stop.point;
+    }
     totalM += haversineM(cur, req.end);
     const totalDistanceKm = +(totalM / 1000).toFixed(2);
     const totalDurationMin = Math.round((totalDistanceKm / speed) * 60 + ordered.length * 30);
-    const path = buildCurvedPath([req.start, ...ordered.map(s => s.point), req.end]);
-    return { orderedStopIds: ordered.map(s => s.id), perLegKm, totalDistanceKm, totalDurationMin, path, simulated: true };
+    const path = buildCurvedPath([req.start, ...ordered.map(stop => stop.point), req.end]);
+    return { orderedStopIds: ordered.map(stop => stop.id), perLegKm, perLegDurationMin, totalDistanceKm, totalDurationMin, path, simulated: true };
   }
 }
 
-/** OSRM-compatible adapter — works against any OSRM route service (self-hosted or public demo server). */
+type OsrmTable = { code?: string; distances?: Array<Array<number | null>>; durations?: Array<Array<number | null>>; message?: string };
+type OsrmRoute = {
+  code?: string; message?: string;
+  routes?: Array<{ distance: number; duration: number; geometry?: { coordinates?: LngLat[] }; legs?: Array<{ distance: number; duration: number }> }>;
+};
+
+const matrixCost = (matrix: Array<Array<number | null>>, from: number, to: number) => {
+  const value = matrix[from]?.[to];
+  return typeof value === "number" && Number.isFinite(value) ? value : Infinity;
+};
+
+/** Nearest-neighbour seed + 2-opt over OSRM's real road distance/duration matrix. */
+function optimizeRoadMatrix(
+  stopCount: number,
+  distances: Array<Array<number | null>>,
+  durations: Array<Array<number | null>>,
+  mode: "distance" | "time",
+): number[] {
+  const matrix = mode === "time" ? durations : distances;
+  const endIndex = stopCount + 1;
+  const remaining = new Set(Array.from({ length: stopCount }, (_, i) => i + 1));
+  const order: number[] = [];
+  let current = 0;
+  while (remaining.size) {
+    let next = -1, bestCost = Infinity;
+    for (const candidate of remaining) {
+      const cost = matrixCost(matrix, current, candidate);
+      if (cost < bestCost) { bestCost = cost; next = candidate; }
+    }
+    if (next < 0 || !Number.isFinite(bestCost)) throw new Error("OSRM could not connect all route stops");
+    remaining.delete(next);
+    order.push(next);
+    current = next;
+  }
+
+  const total = (candidate: number[]) => {
+    let sum = 0, from = 0;
+    for (const to of candidate) { sum += matrixCost(matrix, from, to); from = to; }
+    return sum + matrixCost(matrix, from, endIndex);
+  };
+  let best = [...order];
+  let bestCost = total(best);
+  for (let round = 0; round < 30; round++) {
+    let improved = false;
+    for (let i = 0; i < best.length - 1; i++) {
+      for (let j = i + 1; j < best.length; j++) {
+        const candidate = [...best.slice(0, i), ...best.slice(i, j + 1).reverse(), ...best.slice(j + 1)];
+        const cost = total(candidate);
+        if (cost < bestCost) { best = candidate; bestCost = cost; improved = true; }
+      }
+    }
+    if (!improved) break;
+  }
+  return best;
+}
+
+/**
+ * OSRM-compatible free routing. The default endpoint is the public demo instance and needs no
+ * key. It uses a road-network table for stop ordering, then requests the final route geometry.
+ * Public demo infrastructure has no SLA; production can point NEXT_PUBLIC_OSRM_BASE_URL at a
+ * self-hosted OSRM instance without changing the UI.
+ */
 export class OsrmRoutingProvider implements RoutingProvider {
   readonly name = "osrm";
-  constructor(private baseUrl: string = process.env.OSRM_BASE_URL ?? "https://router.project-osrm.org") {}
+  private readonly baseUrl: string;
+  constructor(baseUrl = process.env.NEXT_PUBLIC_OSRM_BASE_URL ?? "https://router.project-osrm.org") {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+  }
+
+  private async getJson<T>(url: string): Promise<T> {
+    const response = await fetch(url, { signal: AbortSignal.timeout(12_000), headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error(`OSRM request failed (${response.status})`);
+    return response.json() as Promise<T>;
+  }
+
   async optimize(req: RoutePlanRequest): Promise<RoutePlanResult> {
-    const ordered = req.mode === "manual" ? req.stops : twoOpt(req.start, nearestNeighbor(req.start, req.stops), req.end);
-    const coords = [req.start, ...ordered.map(s => s.point), req.end].map(p => `${p[0]},${p[1]}`).join(";");
-    const url = `${this.baseUrl}/route/v1/driving/${coords}?geometries=geojson&overview=full`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`OSRM request failed: ${res.status}`);
-    const json = await res.json();
-    const route = json?.routes?.[0];
-    if (!route) throw new Error("OSRM returned no route");
-    const legs = (route.legs ?? []) as Array<{ distance: number; duration: number }>;
+    if (req.stops.length > 23) throw new Error("برای سرویس رایگان OSRM حداکثر ۲۳ مقصد در هر مسیر پشتیبانی می‌شود");
+    let ordered = [...req.stops];
+    if (req.mode === "distance" || req.mode === "time") {
+      const allPoints = [req.start, ...req.stops.map(stop => stop.point), req.end];
+      const tableCoordinates = allPoints.map(point => `${point[0]},${point[1]}`).join(";");
+      const table = await this.getJson<OsrmTable>(`${this.baseUrl}/table/v1/driving/${tableCoordinates}?annotations=distance,duration`);
+      if (table.code !== "Ok" || !table.distances || !table.durations) {
+        throw new Error(table.message ?? "سرویس OSRM ماتریس مسیر را برنگرداند");
+      }
+      const orderIndexes = optimizeRoadMatrix(req.stops.length, table.distances, table.durations, req.mode);
+      ordered = orderIndexes.map(index => req.stops[index - 1]);
+    }
+
+    const orderedPoints = [req.start, ...ordered.map(stop => stop.point), req.end];
+    const routeCoordinates = orderedPoints.map(point => `${point[0]},${point[1]}`).join(";");
+    const route = await this.getJson<OsrmRoute>(`${this.baseUrl}/route/v1/driving/${routeCoordinates}?overview=full&geometries=geojson&steps=false`);
+    const result = route.routes?.[0];
+    if (route.code !== "Ok" || !result) throw new Error(route.message ?? "OSRM مسیر جاده‌ای پیدا نکرد");
+    const legs = result.legs ?? [];
     return {
-      orderedStopIds: ordered.map(s => s.id),
-      perLegKm: legs.slice(0, -1).map(l => +(l.distance / 1000).toFixed(2)),
-      totalDistanceKm: +(route.distance / 1000).toFixed(2),
-      totalDurationMin: Math.round(route.duration / 60 + ordered.length * 30),
-      path: (route.geometry?.coordinates ?? []) as LngLat[],
+      orderedStopIds: ordered.map(stop => stop.id),
+      // The final leg returns to the depot; the list in the UI corresponds to each visit stop.
+      perLegKm: legs.slice(0, ordered.length).map(leg => +(leg.distance / 1000).toFixed(2)),
+      perLegDurationMin: legs.slice(0, ordered.length).map(leg => Math.round(leg.duration / 60)),
+      totalDistanceKm: +(result.distance / 1000).toFixed(2),
+      totalDurationMin: Math.round(result.duration / 60 + ordered.length * 30),
+      path: result.geometry?.coordinates ?? [],
       simulated: false,
     };
   }
 }
 
 export const getRoutingProvider = (): RoutingProvider =>
-  process.env.NEXT_PUBLIC_ROUTING_PROVIDER === "osrm" ? new OsrmRoutingProvider() : new DemoRoutingProvider();
+  process.env.NEXT_PUBLIC_ROUTING_PROVIDER === "demo" ? new DemoRoutingProvider() : new OsrmRoutingProvider();

@@ -39,7 +39,7 @@ LARAVEL_AUTH_STRATEGY=bearer
 - `users` (role: enum general_manager|sales_supervisor|operations_manager|visitor; supervisor_id self-FK؛ daily_target int)
 - `territories` (name, polygon json/`geometry` (MySQL spatial), color, priority tinyint, status)
 - `customers` (category, contact_person, phones json, address, lat/lng decimal(10,7), territory_id FK, assigned_visitor_id FK, tags json, status, outstanding_balance bigint, total_purchases bigint, last/next_visit_at)
-- `products` (sku unique, name, category, unit, price bigint, stock int)
+- `products` (sku unique, name, category, brand, unit, price bigint, nullable `wholesale_price`/`key_account_price` bigint, stock int); keep the SKU uniqueness check case-insensitive and store all currency in integer Rials.
 - `visits` (visitor_id, customer_id, planned_at, check_in/out_at, status, outcome, notes, lat/lng)
 - `orders` (code unique, customer_id, visitor_id, visit_id nullable, status enum, total bigint, is_draft)
 - `order_items` (order_id, product_id, qty, unit_price, line_total) ← `totalSpent` و موجودی از اینجا محاسبه/کاهش می‌یابد
@@ -104,3 +104,11 @@ LARAVEL_AUTH_STRATEGY=bearer
 - [ ] Rate limit روی login (مثلاً ۵ تلاش/دقیقه به‌ازای IP+username)
 - [ ] لاگ ساخت‌یافته + Sentry + پشتیبان‌گیری شبانهٔ DB
 - [ ] `DATA_PROVIDER=laravel` در محیط production فرانت
+
+> **از ممیزی v3 (۲۰۲۶-۱۲-۰۲):** دمو اکنون «معنای دقیق» رفتار مورد انتظار را در `src/app/api/v1/orders` پیاده کرده است — قیمت از مأخذ، سقف تخفیف نقش، کسر/آزادسازی موجودی، سقف اعتبار با override ثبت‌شده برای مدیر، بازاجرای موتور پروموشن برای هدایا، ایدمپوتنسی `clientRequestId`. هنگام پیاده‌سازی ماژول Order در Laravel، همین معنا را با تراکنش و Policy واقعی پیاده کنید. همچنین خواندن‌ها در دمو آزادند؛ در تولید، Policy به‌ازای تیم/قلمرو/خود-ویزیتور الزامی است. جزئیات: docs/CODE_AUDIT.md §1 و §10.
+
+## لایهٔ Seam (Repository) — وضعیت فعلی
+
+فقط برشِ **سفارشات (orders)** پشت اینترفیس `OrderRepository` (`src/infrastructure/repositories/`) قرار گرفته است: `list / findById / findByClientRequestId / insert`. پیاده‌سازی mock روی `demoStore` سوار است و با تست (`tests/repositories.test.ts`) اثبات شده؛ پیاده‌سازی Laravel از `LaravelApiProvider` استفاده می‌کند و تا تنظیم نبودن `LARAVEL_API_BASE_URL` با خطای شفاف `LaravelNotConfiguredError` شکست می‌خورد (هرگز «اتصال نمایشی» جعل نمی‌کند). `getOrderRepository()` با `DATA_PROVIDER=mock|laravel` انتخاب می‌کند و provider ناشناخته fail-closed رد می‌شود.
+
+**مسیرهای API فعلی هنوز مستقیماً از `demoStore` می‌خوانند** (به‌ویژه جریان ثبت سفارش که به `demoStore.mutate` اتمی متکی است) — مهاجرت کاملِ مسیرها پشت seam در یک پاس اختصاصی با رگرسیون کامل انجام می‌شود. هیچ اینترفیس سرتاسری برای بقیهٔ دامنه‌ها (مشتری/ویزیت/محصول/…) تعریف نشده و نباید چنین ادعایی شود.

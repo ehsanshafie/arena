@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { territoriesManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
@@ -19,6 +20,7 @@ const patchSchema = z.object({
   polygon: z.array(z.tuple([z.number(), z.number()])).min(3).optional(),
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = territoriesManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
@@ -31,7 +33,8 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   return updated ? ok(updated) : notFound("قلمرو");
 });
 
-export const DELETE = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const DELETE = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = territoriesManageGate(req); if (gate) return gate;
   const { id } = await ctx.params;
   const deleted = demoStore.mutate(ds => {
     const i = ds.territories.findIndex(t => t.id === id);

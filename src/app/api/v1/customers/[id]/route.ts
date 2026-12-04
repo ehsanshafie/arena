@@ -1,17 +1,25 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+import { requireAuth, requirePermission } from "@/lib/server-auth";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 import { mergeCustomValues, validateCustomValues } from "@/lib/field-defs";
 
-export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const ds = demoStore.data;
   const c = ds.customers.find(c => c.id === id);
   if (!c) return notFound("مشتری");
-  const visits = ds.visits.filter(v => v.customerId === id).sort((a, b) => b.plannedAt.localeCompare(a.plannedAt));
-  const orders = ds.orders.filter(o => o.customerId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const tasks = ds.tasks.filter(t => t.customerId === id);
+  if (auth.session.role === "visitor") {
+    const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
+    if (!visitor || !canPlanCustomer(visitor, c)) return notFound("مشتری");
+  }
+  const ownRecord = (visitorId: string) => auth.session.role !== "visitor" || visitorId === auth.session.userId;
+  const visits = ds.visits.filter(v => v.customerId === id && ownRecord(v.visitorId)).sort((a, b) => b.plannedAt.localeCompare(a.plannedAt));
+  const orders = ds.orders.filter(o => o.customerId === id && ownRecord(o.visitorId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const tasks = ds.tasks.filter(t => t.customerId === id && ownRecord(t.visitorId));
   return ok({
     ...c,
     assignedVisitor: ds.users.find(u => u.id === c.assignedVisitorId) ?? null,
@@ -34,13 +42,35 @@ const patchSchema = z.object({
   tags: z.array(z.string()).optional(),
   addNote: z.string().optional(),
   // admin-defined custom field values, keyed by definition key
-  customValues: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()])).optional(),
+  customValues: z.record(z.string(), z.union([
+    z.string(), z.number(), z.boolean(), z.null(),
+    z.array(z.string()),
+    z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+  ])).optional(),
 });
 export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { id } = await ctx.params;
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
+  // Visitors may only touch their field values + notes; everything else requires customers.manage
+  const touchesOnlyFieldValues = Object.keys(d).every(k => k === "customValues" || k === "addNote");
+  let actorName = "نامشخص";
+  if (touchesOnlyFieldValues) {
+    const auth = requireAuth(req);
+    if ("response" in auth) return auth.response;
+    actorName = auth.session.name;
+    if (auth.session.role === "visitor") {
+      const ds = demoStore.data;
+      const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
+      const customer = ds.customers.find(c => c.id === id);
+      if (!customer || !visitor || !canPlanCustomer(visitor, customer)) return notFound("مشتری");
+    }
+  } else {
+    const auth = requirePermission(req, "customers.manage");
+    if ("response" in auth) return auth.response;
+    actorName = auth.session.name;
+  }
 
   // Pre-validate custom values (needs read access before mutate)
   let mergedCustom: Record<string, import("@/lib/types").CustomFieldValue> | undefined;
@@ -62,7 +92,14 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
     if (!c) return null;
     const { addNote, customValues: _cv, ...rest } = d;
     Object.assign(c, rest);
-    if (mergedCustom) c.customValues = mergedCustom;
+    if (mergedCustom) {
+      const before = JSON.stringify(c.customValues ?? {});
+      const after = JSON.stringify(mergedCustom);
+      c.customValues = mergedCustom;
+      if (before !== after) {
+        c.customValuesHistory = [...(c.customValuesHistory ?? []), { at: new Date().toISOString(), by: actorName, values: mergedCustom }].slice(-20);
+      }
+    }
     if (addNote) c.notes.push(`${new Date().toLocaleDateString("fa-IR")}: ${addNote}`);
     return c;
   });
