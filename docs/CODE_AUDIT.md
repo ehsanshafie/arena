@@ -5,6 +5,15 @@
 
 > **Auth follow-up (2026-12-03):** This audit records the 2026-12-02 token-auth implementation and its test results. Subsequent Arena preview logs showed successful login responses followed by `401` on protected dashboard/notification calls. To remove browser-cookie and cross-worker token handling from this mock-only demo, the current code now selects a known demo user at login and sends `x-demo-user-id` on protected API calls; logout clears client state. This header is forgeable and is **not real authentication**. References below to random tokens, token revocation, cookie behavior, or token-based smoke results are historical and do not describe the current implementation; see `docs/API.md` for the current contract. Follow-up verification: 135 unit tests, typecheck, build, HTTP smoke, and a real headless Chromium login/reload/logout flow all passed; all four demo roles remained on the dashboard with dashboard/notification API `200` responses before and after reload.
 
+## تحلیل داشبورد و گزارش‌ها (دسامبر ۲۰۲۶)
+
+- موتور تحلیلی واحد: `src/lib/analytics.ts` (پنجرهٔ زمانی، فیلترها، سری، بریک‌داون، ماتریس، پیش‌بینی، RFM، هوش انبار) + `src/lib/analytics-service.ts` (payload داشبورد/گزارش). هر دو صفحه از همین هسته می‌خوانند تا اعداد داشبورد و گزارش هیچ‌گاه واگرا نشوند.
+- API: `GET /analytics/dashboard` و `GET /analytics/reports` (فیلتر یکسان، `403` برای ویزیتور، محدودسازی سرپرست در سرور).
+- UI: `src/components/analytics/{charts,FilterBar}.tsx` — KPI با sparkline و مقایسهٔ دوره، روند + پیش‌بینی + brush، قیف، heatmap روز×ساعت، رادار تیمی، دونات پرداخت، پارتو، treemap، RFM scatter، ماتریس دوبعدی، کارت امتیاز تیم، هوش انبار/مشتری، بینش‌های قاعده‌محور، نماهای ذخیره‌شده، خروجی CSV/چاپ، جدول عددی `details` برای دسترسی‌پذیری.
+- دادهٔ نمایشی (seed v11): ویزیت‌های تاریخی ۱۵–۸۹ روز قبل و سفارش‌های مشتق از آن‌ها، حجم سفارش متناسب با قیمت کالا، و یک مشتری بدون برنامهٔ آینده برای تست پلنر. `computeDashboard` قدیمی و تست‌هایش دست‌نخورده‌اند.
+- تست‌ها: `tests/analytics.test.ts` (۱۰ تست واحد: پنجره‌ها، فیلترها، سری/بریک‌داون، payloadها، پیش‌بینی، پارس پارامتر)، `tests/management-dashboard-ui.test.tsx` و `tests/reports-analytics-ui.test.tsx` بازنویسی شدند (۱۰ تست UI).
+
+
 ## Legend
 
 - ✅ **Fully implemented & verified** — code exists and is exercised by build/tests/HTTP smoke.

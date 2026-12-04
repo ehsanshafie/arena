@@ -216,9 +216,30 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       }
     }
   }
-  // Upcoming planned visits (next 3 days)
+  // The first customer is left without future stops so the visit planner always has a
+  // conflict-free customer to schedule in tests and demos.
+  const plannerCustomer = customers[0];
+  // Historical visits (15–89 days back) so 30/60/90-day reports and period-over-period
+  // comparisons have real depth instead of an empty previous window.
   for (const v of visitors) {
     const myCustomers = customers.filter(c => c.assignedVisitorId === v.id);
+    if (!myCustomers.length) continue;
+    for (let d = 14; d <= 89; d++) {
+      if (rnd() > 0.62) continue;
+      const count = rnd() < 0.3 ? 2 : 1;
+      for (let k = 0; k < count; k++) {
+        const c = myCustomers[Math.floor(rnd() * myCustomers.length)];
+        const r = rnd();
+        const status: VisitStatus = r < 0.8 ? "completed" : r < 0.9 ? "missed" : "cancelled";
+        visits.push(mkVisit(v.id, c.id, daysAgo(now, d, 9 + Math.floor(rnd() * 7), Math.floor(rnd() * 60)), status, pick(rnd, VISIT_PURPOSES)));
+      }
+    }
+  }
+
+  // Upcoming planned visits (next 3 days). Some customers are deliberately kept
+  // unplanned so the planner has room to create/ move visits without conflicts.
+  for (const v of visitors) {
+    const myCustomers = customers.filter(c => c.assignedVisitorId === v.id && c.id !== plannerCustomer.id && !c.nextVisitAt);
     for (let d = 1; d <= 3; d++) {
       const dtm = new Date(now); dtm.setDate(dtm.getDate() + d); dtm.setHours(9 + Math.floor(rnd() * 6), Math.floor(rnd() * 60), 0, 0);
       for (let k = 0; k < 2; k++) {
@@ -237,7 +258,10 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     const itemCount = 2 + Math.floor(rnd() * 4);
     const items = Array.from({ length: itemCount }, () => {
       const p = products[Math.floor(rnd() * products.length)];
-      const qty = 1 + Math.floor(rnd() * 40);
+      // Realistic order sizes: project/industrial goods are bought in tiny quantities,
+      // consumables (cable, lamps, sockets) in bulk. Keeps revenue magnitudes sane.
+      const maxQty = p.price > 100_000_000 ? 1 : p.price > 10_000_000 ? 3 : p.price > 1_000_000 ? 6 : 40;
+      const qty = 1 + Math.floor(rnd() * maxQty);
       const discountPct = rnd() < 0.3 ? (rnd() < 0.5 ? 2.5 : 5) : 0;
       return { productId: p.id, qty, unitPrice: p.price, discountPct };
     });
@@ -246,7 +270,9 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     const createdAt = iso(created);
     let st: OrderStatus = status ?? (daysBack === 0 ? "pending_approval" : "completed");
     if (!status && daysBack > 0 && rnd() < 0.25) st = "approved";
-    const approvedAt = st === "approved" || st === "completed" ? iso(new Date(created.getTime() + 3600_000)) : null;
+    // Approvals happen during business hours, so a 22:30 visit doesn't produce a 23:30 order.
+    const approvalTime = Math.min(created.getTime() + 3600_000, daysAgo(now, daysBack, 18, 0).getTime());
+    const approvedAt = st === "approved" || st === "completed" ? iso(new Date(approvalTime)) : null;
     const firstStatus: OrderStatus = st === "submitted" ? "submitted" : "pending_approval";
     const statusHistory: OrderStatusHistoryEntry[] = [{ status: firstStatus, at: createdAt, userId: visitorId, userName: "ویزیتور" }];
     if (approvedAt) statusHistory.push({ status: "approved", at: approvedAt, userId: "user-gm-01", userName: "مدیر عامل" });
@@ -265,11 +291,13 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       approvedAt, rejectedReason: null,
     };
   };
-  // ~36 orders linked to visits spread over last 30 days + 6 today
-  const shuffled = [...completedVisits].sort(() => rnd() - 0.5);
-  for (const v of shuffled.slice(0, 37)) {
-    const d = Math.floor((now.getTime() - new Date(v.completedAt ?? v.plannedAt).getTime()) / 86400000);
-    orders.push(mkOrder(v.visitorId, v.customerId, v.id, d, 11 + Math.floor(rnd() * 6)));
+  // Orders derived from completed visits across the whole history (~90 days) so that
+  // 7/30/60/90-day reports and period-over-period comparisons all have real depth.
+  for (const v of completedVisits) {
+    const age = Math.max(0, Math.floor((now.getTime() - new Date(v.completedAt ?? v.plannedAt).getTime()) / 86400000));
+    const probability = age === 0 ? 0.45 : age <= 30 ? 0.5 : 0.22;
+    if (rnd() > probability) continue;
+    orders.push(mkOrder(v.visitorId, v.customerId, v.id, age, 10 + Math.floor(rnd() * 7), age > 30 && rnd() < 0.1 ? "rejected" : undefined));
     v.orderId = orders[orders.length - 1].id;
   }
   for (let i = 0; i < 5; i++) {

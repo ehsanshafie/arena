@@ -49,6 +49,26 @@
 |---|---|---|
 | GET | `/dashboard/overview` | KPIها + نمودارها + آخرین سفارش‌ها/مشتریان/فعالیت‌ها. پارامترها: `range=today|7d|30d|90d` (پیش‌فرض `today`)، `visitor_id`، `territory_id`، `supervisor_id` |
 | GET | `/dashboard/sales-summary` | زیرمجموعهٔ سبک‌تر فروش/ویزیت/عملکرد قلمرو؛ `range` پیش‌فرض `30d` |
+| GET | `/analytics/dashboard` | **موتور تحلیلی مشترک داشبورد** — یک payload کامل: `kpis[]` (با مقایسهٔ دورهٔ قبل)، `totals`/`previous`، `series[]` + `forecast`، `territories`/`visitors`/`customers`/`categories`/`brands`/`payments`، `funnel`، `team[]` (کارت امتیاز)، `products[]` (هوش انبار)، `rhythm` (ماتریس روز×ساعت)، `insights[]`، `alerts[]`، `recentOrders`، `activities`، `options` (گزینه‌های فیلتر) |
+| GET | `/analytics/reports` | **payload گزارش‌ها** — همان فیلترها + `breakdown[]` بر اساس `dimension` (`visitor|supervisor|territory|customer|customerCategory|priceTier|customerTag|product|productCategory|brand|orderStatus|paymentMethod|visitPurpose|visitResult|weekday|hour`)، `matrix` (سطر×ستون با `column_dimension=orderStatus|paymentMethod|priceTier`)، `retention`، `pareto`، `team`، `customers` (RFM/اعتبار)، `products` (حاشیه/پوشش موجودی)، `rhythm`، `insights` |
+
+### فیلترهای مشترک `/analytics/*`
+
+هر دو مسیر بالا یک قرارداد فیلتر دارند (همه اختیاری، روی دادهٔ سرور اعمال می‌شود نه فقط نمایش):
+
+| پارامتر | مقدار | معنا |
+|---|---|---|
+| `range` | `today\|yesterday\|7d\|14d\|30d\|90d\|custom` | بازهٔ کاری (روز کاری تهران) |
+| `from` / `to` | `YYYY-MM-DD` | فقط با `range=custom` |
+| `granularity` | `day\|week\|month` | تفکیک سری زمانی |
+| `compare` | `previous\|lastyear\|none` | مقایسهٔ دوره‌ای |
+| `visitor_id`, `supervisor_id` | شناسه | زمان/مکان/نفر |
+| `territory_id` | شناسه | قلمرو (مکان) |
+| `customer_id`, `customer_status`, `price_tier`, `tag` | شناسه/مقدار | بُعد مشتری |
+| `category`, `brand`, `product_id` | مقدار | بُعد کالا |
+| `payment_method`, `order_status`, `visit_purpose` | مقدار | رفتار خرید/ویزیت |
+
+قواعد امنیتی: نقش `visitor` روی هر دو مسیر `403` می‌گیرد؛ سرپرست به‌صورت سرور-ساید به دامنهٔ خودش محدود می‌شود (پارامتر `supervisor_id` ارسالی کلاینت نادیده گرفته می‌شود). مقادیر ناشناختهٔ `dimension` به مقدار پیش‌فرض برمی‌گردد. «دورهٔ قبل» هم‌طول با بازهٔ جاری و بلافاصله قبل از آن است؛ اگر مبنای مقایسه صفر باشد `delta` برابر `null` است (نه ۱۰۰٪).
 
 ## ۳) ویزیتورها (`/visitors`)
 
