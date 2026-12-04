@@ -3,14 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNumber, formatToman, toFaDigits } from "@/lib/format";
+import type { MapLiveMarker } from "@/lib/map-live";
 import type { Map360Data, MapCustomer, MapMetric } from "@/lib/map-360";
 
 const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const tileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-export type MapLayers = { points: boolean; heat: boolean; territories: boolean; tracks: boolean; stops: boolean; routes: boolean };
-export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSignal, selected, territoryFilter }: { data: Map360Data; customers: MapCustomer[]; metric: MapMetric; layers: MapLayers; onSelect: (id: string) => void; fitSignal: number; selected: string | null; territoryFilter: string }) {
+export type MapLayers = { points: boolean; heat: boolean; territories: boolean; tracks: boolean; stops: boolean; routes: boolean; live: boolean };
+export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSignal, selected, territoryFilter, liveMarkers, selectedLive, onSelectLive }: { data: Map360Data; customers: MapCustomer[]; metric: MapMetric; layers: MapLayers; onSelect: (id: string) => void; fitSignal: number; selected: string | null; territoryFilter: string; liveMarkers: MapLiveMarker[]; selectedLive: string | null; onSelectLive: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null), mapRef = useRef<maplibregl.Map | null>(null), selectRef = useRef(onSelect);
   useEffect(() => { selectRef.current = onSelect; }, [onSelect]);
+  const selectLiveRef = useRef(onSelectLive);
+  useEffect(() => { selectLiveRef.current = onSelectLive; }, [onSelectLive]);
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [tileFailed, setTileFailed] = useState(false);
   useEffect(() => {
     if (!ref.current) return;
@@ -37,6 +40,10 @@ export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSig
       map.addLayer({ id: "cluster", type: "circle", source: "customers", filter: ["has", "point_count"], paint: { "circle-color": "#145c4b", "circle-opacity": 0.95, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3, "circle-radius": ["step", ["get", "point_count"], 18, 15, 23, 50, 29] } });
       map.addLayer({ id: "cluster-count", type: "symbol", source: "customers", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"], "text-size": 12 }, paint: { "text-color": "#ffffff" } });
       map.addLayer({ id: "customer-dot", type: "circle", source: "customers", filter: ["!", ["has", "point_count"]], paint: { "circle-color": ["get", "color"], "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+      map.addSource("live-visitors", { type: "geojson", data: empty });
+      map.addLayer({ id: "live-visitors-halo", type: "circle", source: "live-visitors", paint: { "circle-color": ["case", [">", ["get", "activeCount"], 0], "#e11d48", "#2563eb"], "circle-radius": 15, "circle-opacity": 0.23 } });
+      map.addLayer({ id: "live-visitors-dot", type: "circle", source: "live-visitors", paint: { "circle-color": ["case", [">", ["get", "activeCount"], 0], "#be123c", "#1d4ed8"], "circle-radius": 9, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
+      map.on("click", "live-visitors-dot", e => { const id = e.features?.[0]?.properties?.id; if (id) selectLiveRef.current(String(id)); });
       map.on("click", "cluster", e => {
         const f = e.features?.[0]; if (!f || f.geometry.type !== "Point") return;
         const coords = f.geometry.coordinates as [number, number], props = f.properties;
@@ -54,7 +61,7 @@ export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSig
         new maplibregl.Popup({ offset: 12 }).setLngLat(f.geometry.coordinates as [number,number]).setDOMContent(content).addTo(map);
       });
       map.on("click", "customer-dot", e => { const id = e.features?.[0]?.properties?.id; if (id) selectRef.current(String(id)); });
-      for (const id of ["cluster", "customer-dot", "stops-circles"]) { map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; }); }
+      for (const id of ["cluster", "customer-dot", "stops-circles", "live-visitors-dot"]) { map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; }); }
       setReady(true);
     });
     const resize = new ResizeObserver(() => map.resize()); resize.observe(ref.current);
@@ -74,6 +81,14 @@ export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSig
     const visibility: Record<string, boolean> = { "zones-fill": layers.territories, "zones-line": layers.territories, "heat-layer": layers.heat, "tracks-line": layers.tracks, "routes-line": layers.routes, "stops-circles": layers.stops, cluster: layers.points, "cluster-count": layers.points, "customer-dot": layers.points };
     Object.entries(visibility).forEach(([id, value]) => map.setLayoutProperty(id, "visibility", value ? "visible" : "none"));
   }, [ready, data, customers, metric, layers, territoryFilter]);
+  useEffect(() => {
+    const map = mapRef.current; if (!ready || !map) return;
+    (map.getSource("live-visitors") as maplibregl.GeoJSONSource).setData({ type: "FeatureCollection", features: liveMarkers.filter(v => Number.isFinite(v.lat) && Number.isFinite(v.lng) && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180).map(v => ({ type: "Feature", properties: { id: v.id, activeCount: v.activeCount }, geometry: { type: "Point", coordinates: [v.lng, v.lat] } })) });
+    for (const id of ["live-visitors-halo", "live-visitors-dot"]) map.setLayoutProperty(id, "visibility", layers.live ? "visible" : "none");
+  }, [ready, liveMarkers, layers.live]);
+  const liveRef = useRef(liveMarkers);
+  useEffect(() => { liveRef.current = liveMarkers; }, [liveMarkers]);
+  useEffect(() => { const map = mapRef.current; const v = liveRef.current.find(x => x.id === selectedLive); if (ready && map && v) map.easeTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 14), duration: 500 }); }, [selectedLive, ready]);
   const customersRef = useRef(customers);
   useEffect(() => { customersRef.current = customers; }, [customers]);
   useEffect(() => { const map = mapRef.current; if (!ready || !map || !fitSignal) return; const points = customersRef.current.filter(c => c.lat != null && c.lng != null && Number.isFinite(c.lat) && Number.isFinite(c.lng) && Math.abs(c.lat) <= 90 && Math.abs(c.lng) <= 180); if (!points.length) return; const bounds = new maplibregl.LngLatBounds(); points.forEach(c => bounds.extend([c.lng!, c.lat!])); map.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 500 }); }, [fitSignal, ready]);

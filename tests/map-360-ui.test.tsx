@@ -14,11 +14,13 @@ const data = { scope: "self", range: { timezone: "Asia/Tehran" }, visitors: [{ i
   { id: "c1", name: "فروشگاه الف", category: "فروشگاه", address: "خیابان اول", lat: 32, lng: 51, territoryId: "t1", balance: 20, sales: 50, orderCount: 1, completedVisits: 1, plannedVisits: 0, nextVisit: null },
   { id: "c2", name: "فروشگاه ب", category: "فروشگاه", address: "خیابان دوم", lat: null, lng: null, territoryId: "t1", balance: 0, sales: 0, orderCount: 0, completedVisits: 0, plannedVisits: 1, nextVisit: null },
 ], tracks: [], routes: [], stops: [], totals: {} };
+const liveData = { asOf: "2026-12-04T08:00:00Z", timezone: "Asia/Tehran", visitors: [{ id: "v1", name: "ویزیتور نمونه", initials: "و", status: "moving", routePoints: [[51,32],[52,33]], lastSample: null, activeVisits: [{ id: "visit1", customerName: "فروشگاه الف", startedAt: "2026-12-04T07:00:00Z" }] }] };
+function useMockData(scope = "self") { mock.get.mockImplementation(async (path: string) => ({ data: path === "/map-360/live" ? liveData : { ...data, scope } })); }
 function renderMap() { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Map360 /></QueryClientProvider>); }
 afterEach(() => { cleanup(); vi.clearAllMocks(); mock.role = "visitor"; });
 
 it("filters customers and configures heat layers without hiding the unlocated list", async () => {
-  mock.get.mockResolvedValue({ data }); const user = userEvent.setup(); renderMap();
+  useMockData(); const user = userEvent.setup(); renderMap();
   await screen.findByText("نقشه آزمایشی");
   expect(screen.getAllByText(/بدون مختصات/).length).toBeGreaterThan(0);
   await user.click(screen.getByRole("button", { name: "فیلترها" }));
@@ -36,11 +38,22 @@ it("filters customers and configures heat layers without hiding the unlocated li
 });
 
 it("exposes visitor selector to manager and lets users choose future period", async () => {
-  mock.role = "general_manager"; mock.get.mockResolvedValue({ data: { ...data, scope: "all" } }); const user = userEvent.setup(); renderMap();
+  mock.role = "general_manager"; useMockData("all"); const user = userEvent.setup(); renderMap();
   await screen.findByText("نقشه آزمایشی"); await user.click(screen.getByRole("button", { name: "فیلترها" }));
   const panel = screen.getByRole("region", { name: "فیلترهای نقشه" });
   expect(within(panel).getByLabelText("ویزیتور")).toBeTruthy();
   await user.click(within(panel).getByRole("button", { name: "۷ روز آینده" }));
   await waitFor(() => expect(mock.get.mock.calls.length).toBeGreaterThan(1));
   expect(mock.get.mock.calls.at(-1)?.[1].from < mock.get.mock.calls.at(-1)?.[1].to).toBe(true);
+});
+
+it("shows recorded ongoing visits and controls a clearly simulated map layer", async () => {
+  useMockData(); const user = userEvent.setup(); renderMap();
+  await screen.findByRole("button", { name: /ویزیتور نمونه/ });
+  await user.click(screen.getByRole("button", { name: "مکث شبیه‌سازی" }));
+  expect(screen.getByRole("button", { name: "شروع شبیه‌سازی" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /ویزیتور نمونه/ }));
+  expect(screen.getByText("ویزیت‌های ثبت‌شده در حال انجام")).toBeTruthy();
+  expect(screen.getByRole("link", { name: /فروشگاه الف/ }).getAttribute("href")).toBe("/visits/visit1");
+  expect(mock.canvas).toHaveBeenLastCalledWith(expect.objectContaining({ selectedLive: "v1", liveMarkers: [expect.objectContaining({ id: "v1", source: "simulation", activeCount: 1 })] }));
 });

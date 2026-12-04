@@ -23,7 +23,7 @@ it("constructs valid MapLibre layers and updates filtered GeoJSON after load", a
   const { Map360Canvas } = await import("@/components/map/Map360Canvas");
   const data = { territories: [], tracks: [], routes: [], stops: [], range: { timezone: "Asia/Tehran" } } as unknown as Map360Data;
   const customer = { id: "c", name: "مشتری", category: "خرده", address: "", lat: 32, lng: 51, territoryId: null, assignedVisitorId: null, sales: 100, balance: 40, completedVisits: 2, plannedVisits: 0, orderCount: 1, nextVisit: null, lastVisit: null };
-  render(<Map360Canvas data={data} customers={[customer]} metric="sales" layers={{ points: true, heat: true, territories: false, tracks: false, stops: false, routes: false }} onSelect={() => {}} fitSignal={0} selected={null} territoryFilter="" />);
+  render(<Map360Canvas data={data} customers={[customer]} metric="sales" layers={{ points: true, heat: true, territories: false, tracks: false, stops: false, routes: false, live: true }} onSelect={() => {}} fitSignal={0} selected={null} territoryFilter="" liveMarkers={[]} selectedLive={null} onSelectLive={() => {}} />);
   expect(state.instance).toBeTruthy(); state.instance!.callbacks.load();
   await waitFor(() => expect((state.instance!.getSource("customers")!.data as GeoJSON.FeatureCollection).features).toHaveLength(1));
   const map = state.instance!;
