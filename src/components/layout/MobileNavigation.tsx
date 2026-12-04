@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, CalendarCheck2, ClipboardCheck, LayoutDashboard, Map, Menu, ShoppingCart } from "lucide-react";
+import { Building2, ClipboardCheck, LayoutDashboard, Map, Menu, ShoppingCart } from "lucide-react";
 import { can } from "@/lib/permissions";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/format";
@@ -11,7 +11,7 @@ const VISITOR_ITEMS = [
   { href: "/dashboard", label: "امروز", icon: LayoutDashboard, permission: "dashboard.view" as const },
   { href: "/visits", label: "ویزیت‌ها", icon: ClipboardCheck, permission: "visits.view" as const },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, permission: "orders.view" as const },
-  { href: "/attendance", label: "حضور", icon: CalendarCheck2, permission: "attendance.view" as const },
+  { href: "/my-route", label: "مسیر من", icon: Map, permission: "dashboard.view" as const },
 ];
 const MANAGER_ITEMS = [
   { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard, permission: "dashboard.view" as const },

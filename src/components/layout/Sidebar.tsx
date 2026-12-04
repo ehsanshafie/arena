@@ -12,8 +12,9 @@ import { can, type Permission } from "@/lib/permissions";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/infrastructure/api/client";
 
-const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; perm: Permission; section: string; live?: boolean; badgeKey?: "orders" }> = [
+const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; perm: Permission; section: string; visitorOnly?: boolean; live?: boolean; badgeKey?: "orders" }> = [
   { href: "/dashboard", label: "داشبورد مدیریتی", icon: LayoutDashboard, perm: "dashboard.view", section: "overview" },
+  { href: "/my-route", label: "مسیر امروز من", icon: RouteIcon, perm: "dashboard.view", section: "overview", visitorOnly: true },
   { href: "/map", label: "نقشه عملیات زنده", icon: Map, perm: "map.view", section: "overview", live: true },
   { href: "/visitors", label: "ویزیتورها", icon: Users, perm: "visitors.view", section: "operations" },
   { href: "/customers", label: "مشتریان (CRM)", icon: Building2, perm: "customers.view", section: "operations" },
@@ -44,7 +45,7 @@ export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobil
   });
   const pendingOrders = ordersQuery.data?.meta?.total ?? 0;
 
-  const visible = NAV.filter(n => can(role, n.perm));
+  const visible = NAV.filter(n => can(role, n.perm) && (!n.visitorOnly || role === "visitor"));
   const sections = ["overview", "operations", "analysis"];
 
   return (
@@ -85,7 +86,7 @@ export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobil
                           active ? "bg-emerald-400/15 text-amber-300" : "text-emerald-50/75 hover:bg-white/5 hover:text-white",
                         )}>
                         <item.icon size={18} strokeWidth={active ? 2.4 : 2} className={cn("shrink-0", active ? "text-amber-400" : "text-emerald-200/60 group-hover:text-emerald-100")} />
-                        {(!collapsed || mobileOpen) && <span className="flex-1 truncate">{item.label}</span>}
+                        {(!collapsed || mobileOpen) && <span className="flex-1 truncate">{role === "visitor" && item.href === "/dashboard" ? "امروز من" : item.label}</span>}
                         {(!collapsed || mobileOpen) && item.live && (
                           <span className="flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-300">
                             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />LIVE

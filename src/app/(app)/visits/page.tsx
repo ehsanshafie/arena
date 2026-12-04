@@ -92,12 +92,13 @@ function VisitsPageInner() {
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={statusTone(row.original.status)}>{VISIT_STATUS_LABELS[row.original.status]}</Badge> },
     { id: "actions", header: "اقدام سریع", cell: ({ row }) => {
       const s = row.original.status;
+      if (isVisitor) return <Link href={`/visits/${row.original.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-brand-50 px-3 text-xs font-bold text-brand-800 hover:bg-brand-100">{s === "in_progress" ? "ادامه و ثبت نتیجه" : "جزئیات مراجعه"}</Link>;
       if (s === "planned" || s === "assigned") return <div className="flex gap-1"><Button size="sm" variant="secondary" onClick={() => patchMutation.mutate({ id: row.original.id, status: "in_progress" })}><PlayCircle size={12} />شروع</Button><Button size="sm" variant="ghost" title="عدم مراجعه" onClick={() => patchMutation.mutate({ id: row.original.id, status: "missed" })}><XCircle size={12} className="text-rose-500" /></Button></div>;
       if (s === "in_progress") return <div className="flex gap-1"><Button size="sm" variant="success" onClick={() => patchMutation.mutate({ id: row.original.id, status: "completed" })}><CheckCircle2 size={12} />تکمیل</Button><Button size="sm" variant="secondary" title="ثبت گزارش فرم ویزیت" onClick={() => setFillVisit({ id: row.original.id, customerId: row.original.customerId, customerName: customerName.get(row.original.customerId) })}><FileText size={12} />فرم گزارش</Button></div>;
       if (s === "completed") return <Button size="sm" variant="ghost" title="ثبت گزارش فرم ویزیت" onClick={() => setFillVisit({ id: row.original.id, customerId: row.original.customerId, customerName: customerName.get(row.original.customerId) })}><FileText size={12} />فرم گزارش</Button>;
       return <span className="text-[10px] text-slate-300">—</span>;
     } },
-  ], [customerName, visitorName, patchMutation]);
+  ], [customerName, visitorName, patchMutation, isVisitor]);
 
   // Week calendar data
   const weekDays = useMemo(() => iranianWeekDays(), []);
@@ -137,7 +138,7 @@ function VisitsPageInner() {
 
       {view === "table" ? (
         <Card>
-          <CardHeader title="فهرست ویزیت‌ها" subtitle="اقدام سریع: شروع / تکمیل / عدم مراجعه" icon={ClipboardCheck} />
+          <CardHeader title="فهرست ویزیت‌ها" subtitle={isVisitor ? "برای ثبت نتیجه و پیگیری، جزئیات مراجعه را باز کنید" : "اقدام سریع: شروع / تکمیل / عدم مراجعه"} icon={ClipboardCheck} />
           <DataTable
             data={filtered} columns={columns} isLoading={isLoading}
             emptyTitle="ویزیتی یافت نشد" emptyHint="فیلترها را تغییر دهید."
@@ -151,10 +152,10 @@ function VisitsPageInner() {
                   <option value="">همه وضعیت‌ها</option>
                   {Object.entries(VISIT_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </Select>
-                <Select value={visitorId} onChange={e => setVisitorId(e.target.value)} className="w-40" aria-label="ویزیتور">
+                {!isVisitor && <Select value={visitorId} onChange={e => setVisitorId(e.target.value)} className="w-40" aria-label="ویزیتور">
                   <option value="">همه ویزیتورها</option>
                   {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-                </Select>
+                </Select>}
               </>
             }
           />
@@ -172,11 +173,11 @@ function VisitsPageInner() {
                   <Badge tone={dayVisits.length ? "sky" : "slate"}>{toFaDigits(dayVisits.length)} ویزیت</Badge>
                 </div>
                 {dayVisits.length ? <div className="space-y-2">
-                  {dayVisits.map(v => <div key={v.id} className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                  {dayVisits.map(v => <Link href={`/visits/${v.id}`} key={v.id} className="flex min-h-14 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 hover:bg-brand-50">
                     <span className="w-11 shrink-0 text-[10px] font-bold text-slate-500 font-num">{formatTime(v.plannedAt)}</span>
                     <div className="min-w-0 flex-1"><p className="truncate text-[11px] font-bold text-slate-700">{customerName.get(v.customerId) ?? v.customerId}</p><p className="truncate text-[9px] text-slate-400">{visitorName.get(v.visitorId)}</p></div>
                     <Badge tone={statusTone(v.status)}>{VISIT_STATUS_LABELS[v.status]}</Badge>
-                  </div>)}
+                  </Link>)}
                 </div> : <p className="py-1 text-[10px] text-slate-400">برای این روز ویزیتی برنامه‌ریزی نشده است.</p>}
               </section>;
             })}

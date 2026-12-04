@@ -18,6 +18,7 @@ import {
   type Customer, type Visit, type Order, type Task, type Territory, type User,
 } from "@/lib/types";
 import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
+import { VisitorCustomerProfile } from "@/components/customers/VisitorCustomerProfile";
 
 interface CustomerDetail extends Customer {
   assignedVisitor: User | null;
@@ -82,6 +83,8 @@ export default function CustomerProfilePage() {
 
   if (isLoading) return <Spinner label="در حال بارگذاری پرونده مشتری…" />;
   if (isError || !c) return <Card className="p-8 text-center text-slate-500">مشتری یافت نشد.</Card>;
+
+  if (user?.role === "visitor") return <VisitorCustomerProfile customer={c} visitorId={user.id} note={note} onNoteChange={setNote} onSaveNote={() => patch.mutate({ addNote: note.trim() })} saving={patch.isPending} />;
 
   const status = STATUS_LABEL[c.status];
   const orderCount = c.orders.length;

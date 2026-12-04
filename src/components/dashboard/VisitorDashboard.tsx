@@ -7,6 +7,7 @@ import {
   Navigation, PackageCheck, Phone, Route as RouteIcon, ShoppingCart, Target,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
+import { useAuth } from "@/lib/store/auth";
 import { Badge, Button, Card, CardHeader, KpiCard, Spinner, useToast } from "@/components/ui";
 import { formatJalali, formatToman, formatTime, toFaDigits } from "@/lib/format";
 import {
@@ -15,17 +16,17 @@ import {
   type Task, type Visit,
 } from "@/lib/types";
 
-interface DashboardCustomer {
+export interface DashboardCustomer {
   id: string; name: string; category: string; address: string; phones: string[];
   lat: number | null; lng: number | null;
 }
-type RouteWithCustomers = Omit<SalesRoute, "stops"> & {
+export type RouteWithCustomers = Omit<SalesRoute, "stops"> & {
   stops: Array<SalesRoute["stops"][number] & { customer: DashboardCustomer | null }>;
 };
-type VisitorVisit = Visit & { customer: DashboardCustomer | null };
+export type VisitorVisit = Visit & { customer: DashboardCustomer | null };
 type VisitorTask = Task & { customerName: string | null };
 type VisitorOrder = Order & { customerName: string };
-interface VisitorDashboardData {
+export interface VisitorDashboardData {
   date: string;
   visitor: { id: string; name: string; title: string; dailyTarget: number };
   self: AttendanceSelfState;
@@ -63,9 +64,10 @@ const orderTone = (status: Order["status"]): "green" | "amber" | "sky" | "rose" 
 
 export function VisitorDashboard() {
   const queryClient = useQueryClient();
+  const userId = useAuth(s => s.user?.id);
   const toast = useToast();
   const query = useQuery({
-    queryKey: ["visitor-dashboard"],
+    queryKey: ["visitor-dashboard", userId],
     queryFn: () => api.get<VisitorDashboardData>("/dashboard/visitor").then(result => result.data),
     refetchInterval: 60_000,
   });
@@ -127,7 +129,7 @@ export function VisitorDashboard() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(19rem,.85fr)]">
         <Card className="overflow-hidden">
-          <CardHeader title="مسیر و مقصدهای امروز" subtitle={data.route ? `${toFaDigits(data.route.stops.length)} مقصد · حدود ${toFaDigits(data.route.distanceKm)} کیلومتر` : "برنامهٔ تخصیص‌یافته به حساب شما"} icon={Navigation} action={<Link href="/visits" className="inline-flex min-h-10 items-center gap-1 text-xs font-bold text-brand-700 hover:underline">ویزیت‌ها<ArrowLeft size={14} /></Link>} />
+          <CardHeader title="مسیر و مقصدهای امروز" subtitle={data.route ? `${toFaDigits(data.route.stops.length)} مقصد · حدود ${toFaDigits(data.route.distanceKm)} کیلومتر` : "برنامهٔ تخصیص‌یافته به حساب شما"} icon={Navigation} action={<Link href="/my-route" className="inline-flex min-h-10 items-center gap-1 text-xs font-bold text-brand-700 hover:underline">نقشه و مسیر<ArrowLeft size={14} /></Link>} />
           {data.route?.stops.length ? <ol className="divide-y divide-slate-100">
             {data.route.stops.map((stop, index) => {
               const visit = data.visits.find(item => item.customerId === stop.customerId);

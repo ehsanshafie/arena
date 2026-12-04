@@ -69,3 +69,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.visitor-route-marker { width: 34px; height: 34px; border: 2px solid #fff; border-radius: 50%; background: #276e54; color: white; font-family: inherit; font-size: 13px; font-weight: 800; box-shadow: 0 2px 8px #0f172a66; cursor: pointer; }
+.visitor-route-marker:hover, .visitor-route-marker:focus-visible { background: #123b30; outline: 3px solid #fbbf24; outline-offset: 2px; }

@@ -20,10 +20,11 @@ function OrdersPageInner() {
   const toast = useToast();
   const user = useAuth(s => s.user);
   const canApprove = can(user?.role, "orders.approve");
+  const isVisitor = user?.role === "visitor";
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [visitorId, setVisitorId] = useState("");
 
-  const { data: orders = [], isLoading } = useQuery({ queryKey: ["orders-all"], queryFn: () => api.get<Order[]>("/orders", { per_page: 200 }).then(r => r.data) });
+  const { data: orders = [], isLoading } = useQuery({ queryKey: ["orders-all", isVisitor ? user?.id : "all"], queryFn: () => api.get<Order[]>("/orders", { per_page: 200, visitor_id: isVisitor ? user?.id : undefined }).then(r => r.data) });
   const { data: customers = [] } = useQuery({ queryKey: ["customers-lite"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
   const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
   const customerName = useMemo(() => new Map(customers.map(c => [c.id, c.name])), [customers]);
@@ -73,7 +74,7 @@ function OrdersPageInner() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><ShoppingCart size={20} className="text-brand-700" />مدیریت سفارشات</h1>
+          <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><ShoppingCart size={20} className="text-brand-700" />{isVisitor ? "سفارش‌های من" : "مدیریت سفارشات"}</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">{toFaDigits(totals.count)} سفارش ثبت‌شده · فروش امروز: <b className="font-num">{formatToman(totals.today, true)}</b> · <DemoBadge className="mr-1" /></p>
         </div>
         <Link href="/orders/new"><Button><Plus size={15} />سفارش جدید</Button></Link>
@@ -102,10 +103,10 @@ function OrdersPageInner() {
                   </button>
                 ))}
               </div>
-              <Select value={visitorId} onChange={e => setVisitorId(e.target.value)} className="mr-auto w-40" aria-label="ویزیتور">
+              {!isVisitor && <Select value={visitorId} onChange={e => setVisitorId(e.target.value)} className="mr-auto w-40" aria-label="ویزیتور">
                 <option value="">همه ویزیتورها</option>
                 {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </Select>
+              </Select>}
             </>
           }
         />
