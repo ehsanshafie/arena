@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,6 +19,8 @@ export default function LoginPage() {
   const login = useAuth(s => s.login);
   const toast = useToast();
   const [loading, setLoading] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  useEffect(() => { setSessionExpired(new URLSearchParams(window.location.search).get("session") === "expired"); }, []);
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema), defaultValues: { username: "gm@cheraghestan.ir", password: "demo1234" },
   });
@@ -82,6 +84,7 @@ export default function LoginPage() {
             </div>
             <DemoBadge />
           </div>
+          {sessionExpired && <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900">نشست قبلی معتبر نیست یا سرور دوباره راه‌اندازی شده است. دوباره وارد شوید تا داشبورد باز شود.</div>}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-pop">
             <div className="flex items-center gap-2.5">
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-700"><LockKeyhole size={19} /></div>

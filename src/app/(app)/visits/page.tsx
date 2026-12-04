@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { outbox } from "@/lib/offline-outbox";
+import { iranianWeekDays } from "@/lib/calendar";
 import { VisitFormFillModal, type FillVisitRef } from "@/components/visits/VisitFormFillModal";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, Input, Modal, Label, DemoBadge, useToast } from "@/components/ui";
@@ -18,7 +19,6 @@ import { VISIT_STATUS_LABELS, type Visit, type User, type Customer } from "@/lib
 const statusTone = (s: string) => s === "completed" ? "green" : s === "missed" || s === "cancelled" ? "rose" : s === "in_progress" ? "sky" : "amber";
 
 function VisitsPageInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const toast = useToast();
@@ -83,7 +83,7 @@ function VisitsPageInner() {
   const columns: ColumnDef<Visit>[] = useMemo(() => [
     { accessorKey: "plannedAt", header: ({ column }) => <SortableHeader label="زمان برنامه" column={column} />,
       cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{formatJalali(row.original.plannedAt, true)}</span> },
-    { id: "customer", header: "مشتری", cell: ({ row }) => <Link href={`/customers/${row.original.customerId}`} className="text-[11px] font-bold text-slate-700 hover:text-brand-700">{customerName.get(row.original.customerId) ?? row.original.customerId}</Link> },
+    { id: "customer", header: "مشتری", meta: { mobilePrimary: true }, cell: ({ row }) => <Link href={`/customers/${row.original.customerId}`} className="text-[11px] font-bold text-slate-700 hover:text-brand-700">{customerName.get(row.original.customerId) ?? row.original.customerId}</Link> },
     { id: "visitor", header: "ویزیتور", cell: ({ row }) => <Link href={`/visitors/${row.original.visitorId}`} className="text-[11px] text-slate-600 hover:text-brand-700">{visitorName.get(row.original.visitorId)}</Link> },
     { accessorKey: "purpose", header: "هدف", cell: ({ row }) => <span className="text-[10px] text-slate-500">{row.original.purpose}</span> },
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={statusTone(row.original.status)}>{VISIT_STATUS_LABELS[row.original.status]}</Badge> },
@@ -97,11 +97,7 @@ function VisitsPageInner() {
   ], [customerName, visitorName, patchMutation]);
 
   // Week calendar data
-  const weekDays = useMemo(() => {
-    const now = new Date();
-    const start = new Date(now); start.setDate(now.getDate() - now.getDay() + 6); // Saturday (Iranian week)
-    return Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
-  }, []);
+  const weekDays = useMemo(() => iranianWeekDays(), []);
   const visitsOn = (d: Date) => filtered.filter(v => { const vd = new Date(v.plannedAt); return vd.toDateString() === d.toDateString(); });
 
   return (
@@ -161,9 +157,28 @@ function VisitsPageInner() {
           />
         </Card>
       ) : (
-        <Card className="overflow-x-auto">
+        <Card className="overflow-hidden">
           <CardHeader title="تقویم هفتگی ویزیت‌ها" subtitle="هفته جاری (شنبه تا جمعه)" icon={CalendarDays} />
-          <div className="grid min-w-[900px] grid-cols-7 divide-x divide-x-reverse divide-slate-100">
+          <div className="space-y-2.5 p-3 sm:p-4 xl:hidden">
+            {weekDays.map(d => {
+              const dayVisits = visitsOn(d);
+              const isToday = d.toDateString() === new Date().toDateString();
+              return <section key={d.toISOString()} className={cn("rounded-xl border p-3", isToday ? "border-brand-200 bg-brand-50/40" : "border-slate-100 bg-white")}>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2"><span className="text-xs font-extrabold text-slate-700">{new Intl.DateTimeFormat("fa-IR", { weekday: "long" }).format(d)}</span><span className="text-[10px] text-slate-400">{formatJalali(d)}</span></div>
+                  <Badge tone={dayVisits.length ? "sky" : "slate"}>{toFaDigits(dayVisits.length)} ویزیت</Badge>
+                </div>
+                {dayVisits.length ? <div className="space-y-2">
+                  {dayVisits.map(v => <div key={v.id} className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                    <span className="w-11 shrink-0 text-[10px] font-bold text-slate-500 font-num">{formatTime(v.plannedAt)}</span>
+                    <div className="min-w-0 flex-1"><p className="truncate text-[11px] font-bold text-slate-700">{customerName.get(v.customerId) ?? v.customerId}</p><p className="truncate text-[9px] text-slate-400">{visitorName.get(v.visitorId)}</p></div>
+                    <Badge tone={statusTone(v.status)}>{VISIT_STATUS_LABELS[v.status]}</Badge>
+                  </div>)}
+                </div> : <p className="py-1 text-[10px] text-slate-400">برای این روز ویزیتی برنامه‌ریزی نشده است.</p>}
+              </section>;
+            })}
+          </div>
+          <div className="hidden min-w-[900px] grid-cols-7 divide-x divide-x-reverse divide-slate-100 xl:grid">
             {weekDays.map(d => {
               const dayVisits = visitsOn(d);
               const isToday = d.toDateString() === new Date().toDateString();

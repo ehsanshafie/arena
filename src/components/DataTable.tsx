@@ -2,12 +2,26 @@
 // Generic RTL data table built on TanStack Table: sorting, pagination, empty & loading states.
 import {
   useReactTable, getCoreRowModel, getSortedRowModel, getPaginationRowModel,
-  flexRender, type ColumnDef, type SortingState,
+  flexRender, type ColumnDef, type Header, type SortingState,
 } from "@tanstack/react-table";
-import { useState } from "react";
+import { Children, isValidElement, useState, type ReactNode } from "react";
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronLeft, Inbox } from "lucide-react";
 import { cn, toFaDigits } from "@/lib/format";
 import { Spinner, EmptyState } from "./ui";
+
+function mobileHeaderLabel(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node).trim();
+  if (!isValidElement(node)) return "";
+  const props = node.props as { label?: unknown; children?: ReactNode };
+  if (typeof props.label === "string") return props.label.trim();
+  return Children.toArray(props.children).map(mobileHeaderLabel).filter(Boolean).join(" ").trim();
+}
+
+function getMobileHeaderLabel<T>(header: Header<T, unknown>): string {
+  const definition = header.column.columnDef.header;
+  const node = typeof definition === "function" ? definition(header.getContext()) : definition;
+  return mobileHeaderLabel(node);
+}
 
 export function DataTable<T>({ data, columns, isLoading, emptyTitle, emptyHint, pageSize = 12, toolbar }: {
   data: T[];
@@ -28,13 +42,43 @@ export function DataTable<T>({ data, columns, isLoading, emptyTitle, emptyHint, 
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize } },
   });
-
   if (isLoading) return <div className="p-2"><Spinner label="در حال دریافت اطلاعات..." /></div>;
+  const mobileColumnLabels = new Map<string, string>();
+  for (const header of table.getHeaderGroups().flatMap(group => group.headers)) {
+    if (!header.isPlaceholder) mobileColumnLabels.set(header.column.id, getMobileHeaderLabel(header));
+  }
 
   return (
     <div className="flex flex-col">
-      {toolbar && <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2.5">{toolbar}</div>}
-      <div className="overflow-x-auto">
+      {toolbar && <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-3 sm:px-4">{toolbar}</div>}
+      <div className="space-y-2.5 p-3 lg:hidden">
+        {table.getRowModel().rows.length === 0 ? (
+          <EmptyState title={emptyTitle ?? "موردی یافت نشد"} description={emptyHint} icon={Inbox} />
+        ) : table.getRowModel().rows.map(row => {
+          const cells = row.getVisibleCells().map(cell => {
+            const meta = cell.column.columnDef.meta as { mobileLabel?: string; mobileHidden?: boolean; mobilePrimary?: boolean } | undefined;
+            const label = meta?.mobileLabel ?? mobileColumnLabels.get(cell.column.id) ?? cell.column.id;
+            const isAction = /action|actions|quickApprove/i.test(cell.column.id) || !label;
+            return { cell, label, isAction, hidden: meta?.mobileHidden ?? false, mobilePrimary: meta?.mobilePrimary ?? false };
+          }).filter(entry => !entry.hidden);
+          const primary = cells.find(entry => entry.mobilePrimary) ?? cells.find(entry => !entry.isAction) ?? cells[0];
+          const details = cells.filter(entry => entry !== primary && !entry.isAction);
+          const actions = cells.filter(entry => entry.isAction);
+          return (
+            <article key={row.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+              {primary && <div className="mb-2.5 min-w-0 border-b border-slate-100 pb-2.5 text-[13px] font-bold text-slate-800">{flexRender(primary.cell.column.columnDef.cell, primary.cell.getContext())}</div>}
+              {details.length > 0 && <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+                {details.map(({ cell, label }) => <div key={cell.id} className="min-w-0">
+                  <dt className="mb-0.5 text-[10px] font-semibold text-slate-400">{label}</dt>
+                  <dd className="min-w-0 break-words text-[11px] text-slate-700">{flexRender(cell.column.columnDef.cell, cell.getContext())}</dd>
+                </div>)}
+              </dl>}
+              {actions.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2.5">{actions.map(({ cell }) => <div key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>)}</div>}
+            </article>
+          );
+        })}
+      </div>
+      <div className="hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[760px] text-right text-[12px]">
           <thead>
             {table.getHeaderGroups().map(hg => (

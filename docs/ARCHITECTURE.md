@@ -38,12 +38,13 @@ DATA_PROVIDER=laravel → LaravelApiProvider →  ${LARAVEL_API_BASE_URL}/v1  (S
 - **MapLibre GL**؛ تایل پیش‌فرض OSM (قابل تعویض با `NEXT_PUBLIC_MAP_TILE_URL`). توجه: استفادهٔ سنگین/تجاری نیازمند تایل‌سرور اختصاصی یا سرویس دارای SLA است.
 - کلاسترینگ مشتریان با `supercluster`-مانند سمت کلاینت؛ نشان ویزیتور با `.visitor-marker` (چرخش ۴۵ درجه + پالس برای `at_customer`).
 - مسیریابی از طریق `RoutingProvider` (`src/infrastructure/maps/routing.ts`):
-  - `DemoRoutingProvider` (پیش‌فرض): ماتریس فاصلهٔ هابانی بین نقاط + nearest-neighbor/2-opt ساده؛ خروجی `{ orderedStopIds, totalDistanceKm, totalDurationMin, perLegKm, path }`.
-  - `OSRMProvider` (اسکلت آماده): فعال‌سازی با `NEXT_PUBLIC_ROUTING_PROVIDER=osrm` و `OSRM_BASE_URL`. بدون کلید در باندل؛ URL فقط در سمت سرور/env.
+  - `OsrmRoutingProvider` پیش‌فرض: سرویس عمومی و رایگان OSRM (`https://router.project-osrm.org`)، بدون کلید؛ ماتریس جاده‌ای distance/time برای ترتیب توقف‌ها + هندسهٔ route واقعی. از `NEXT_PUBLIC_OSRM_BASE_URL` برای نمونهٔ جایگزین استفاده می‌شود.
+  - `DemoRoutingProvider` فقط fallback آفلاین و به‌صورت شفاف برچسب‌خورده است؛ فاصلهٔ هندسی آن نباید با مسافت جاده‌ای اشتباه گرفته شود.
+  - سرویس عمومی OSRM تضمین دسترس‌پذیری یا ترافیک زنده ندارد؛ برای تولید پرترافیک، OSRM را خودتان میزبانی کنید.
 - قلمروها: چندضلعی‌های نمایشی (octagon) حول مراکز مناطق اصفهان (`ISFAHAN_DISTRICTS`)؛ دادهٔ واقعی نیازمند پلی‌گون GIS است.
 
 ### 5) مجوزها (Permissions)
-- ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش: `general_manager`، `sales_supervisor`، `operations_manager`.
+- ماتریس نقش→مجوز در `src/lib/permissions.ts` (`PERMISSION_MATRIX`)؛ سه نقش سازمانی و نقش `visitor`. مدیریت کاتالوگ کالا (`products.manage`) به مدیرعامل و مدیر عملیات داده شده و API نیز سمت سرور آن را کنترل می‌کند.
 - **هشدار امنیتی:** کنترل فعلی سمت کلاینت است و صرفاً UX را شکل می‌دهد؛ در تولید باید در Laravel با **Policy + Gate** اعمال شود و نقش‌ها داخل توکن Sanctum/Claims حمل شوند.
 
 ### 5.5) موتور هدایا و پروموشن‌ها

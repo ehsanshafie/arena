@@ -8,13 +8,16 @@ import type { Role } from "@/lib/types";
 
 export interface ServerSession { userId: string; role: Role; name: string }
 
-// ─── Demo token registry (module-scoped, in-memory) ───
+// ─── Demo token registry (process-local, in-memory) ───
 // Tokens are random (128-bit) and only exist after a real login — they are NOT enumerable,
 // unlike the old `demo-token-<userId>` scheme where any token could be forged by hand.
 // Server restart ⇒ all sessions invalidated (re-login required). Production: Laravel Sanctum.
 import crypto from "node:crypto";
 
-const tokenRegistry = new Map<string, string>(); // token → userId
+type DemoAuthGlobal = typeof globalThis & { __cheraghestanDemoTokenRegistry?: Map<string, string> };
+const authGlobal = globalThis as DemoAuthGlobal;
+// Keep sessions stable through Next.js development HMR; a full server restart still expires them.
+const tokenRegistry = authGlobal.__cheraghestanDemoTokenRegistry ??= new Map<string, string>(); // token → userId
 const TOKEN_PREFIX = "demo-token-";
 
 export function issueDemoToken(userId: string): string {
@@ -96,6 +99,7 @@ const gateFor = (perm: Permission) => (req: NextRequest): GateResult => {
 };
 export const settingsManageGate = gateFor("settings.manage");
 export const visitorsManageGate = gateFor("visitors.manage");
+export const productsManageGate = gateFor("products.manage");
 export const territoriesManageGate = gateFor("territories.manage");
 export const routesManageGate = gateFor("routes.manage");
 export const tasksManageGate = gateFor("tasks.manage");

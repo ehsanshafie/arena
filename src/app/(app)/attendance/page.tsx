@@ -1,102 +1,206 @@
 "use client";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CalendarCheck2, UserCheck, Clock3, MapPin, Coffee, FileDown } from "lucide-react";
+import {
+  BriefcaseBusiness, CalendarCheck2, Clock3, Coffee, FileDown, LogIn, LogOut,
+  MapPin, Route, UserCheck,
+} from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
-import { Card, CardHeader, Badge, Select, Input, DemoBadge, useToast } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, DemoBadge, Input, Select, useToast } from "@/components/ui";
+import { useAuth } from "@/lib/store/auth";
+import { ATTENDANCE_STATUS_LABELS, type AttendanceRecord, type AttendanceSelfState } from "@/lib/types";
 import { formatJalali, formatTime, toFaDigits } from "@/lib/format";
-import { ATTENDANCE_STATUS_LABELS, type Attendance, type User } from "@/lib/types";
+
+type AttendanceResponse = {
+  items: AttendanceRecord[];
+  summary: { totalRecords: number; todayPresent: number; todayLate: number; gpsVerifiedToday: number };
+  self: AttendanceSelfState;
+};
+
+function readDeviceLocation(): Promise<{ lat: number; lng: number; accuracy: number }> {
+  if (!navigator.geolocation) return Promise.reject(new Error("مرورگر شما دسترسی به GPS را پشتیبانی نمی‌کند"));
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      position => resolve({
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+      }),
+      error => reject(new Error(error.code === error.PERMISSION_DENIED
+        ? "اجازهٔ دسترسی به موقعیت مکانی داده نشد"
+        : error.code === error.TIMEOUT ? "دریافت موقعیت GPS بیش از حد طول کشید" : "موقعیت GPS در دسترس نیست")),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
+    );
+  });
+}
+
+function SelfAttendanceCard({ self, name }: { self: AttendanceSelfState; name: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const record = self.record;
+  const hasCheckedIn = !!record?.checkIn;
+  const hasCheckedOut = !!record?.checkOut;
+  const nextAction = !hasCheckedIn ? "check_in" : !hasCheckedOut ? "check_out" : null;
+  const target = nextAction === "check_in" ? self.checkInTarget : self.checkOutTarget;
+  const actionMutation = useMutation({
+    mutationFn: async (action: "check_in" | "check_out") => {
+      const location = await readDeviceLocation();
+      return api.post<AttendanceRecord>("/attendance", { action, location });
+    },
+    onSuccess: (_result, action) => {
+      toast(action === "check_in" ? "ورود با موقعیت GPS ثبت شد" : "خروج با موقعیت GPS ثبت شد", "success");
+      qc.invalidateQueries({ queryKey: ["attendance-all"] });
+      qc.invalidateQueries({ queryKey: ["dashboard-overview"] });
+    },
+    onError: error => toast(error instanceof Error ? error.message : "ثبت حضور و غیاب انجام نشد", "error"),
+  });
+  const shiftText = self.shift.workingDay
+    ? `${self.shift.start} تا ${self.shift.end} · مهلت تأخیر ${toFaDigits(self.shift.graceMinutes)} دقیقه`
+    : "امروز طبق برنامه، تعطیل است";
+
+  return (
+    <Card className="overflow-hidden border-brand-100">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-l from-brand-50/70 to-white px-4 py-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-[13px] font-extrabold text-slate-800"><CalendarCheck2 size={16} className="text-brand-700" />ثبت حضور امروز</h2>
+          <p className="mt-1 text-[10px] text-slate-500">{name} · {self.modeLabel} · برنامهٔ کاری: {shiftText}</p>
+        </div>
+        <Badge tone={record?.status === "late" ? "amber" : record?.status === "early_departure" ? "rose" : hasCheckedIn ? "green" : "slate"}>
+          {hasCheckedOut ? "شیفت بسته شد" : hasCheckedIn ? "ورود ثبت شد" : "ورود ثبت نشده"}
+        </Badge>
+      </div>
+      <div className="grid gap-3 p-4 md:grid-cols-[1fr_auto] md:items-center">
+        <div className="space-y-2">
+          <div className="flex items-start gap-2 text-[11px] text-slate-600">
+            {self.mode === "route_visitor" ? <Route size={14} className="mt-0.5 shrink-0 text-brand-700" /> : <BriefcaseBusiness size={14} className="mt-0.5 shrink-0 text-brand-700" />}
+            <span>
+              <b>{nextAction === "check_out" ? "مقصد ثبت خروج" : "مقصد ثبت ورود"}:</b>{" "}
+              {target?.label ?? (self.mode === "route_visitor" ? "برای امروز مسیر یا ویزیت دارای مختصات وجود ندارد" : "محل ثابت کار تنظیم نشده است")}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-slate-400">
+            <span className="flex items-center gap-1"><MapPin size={10} />محدودهٔ مجاز {toFaDigits(self.radiusM)} متر</span>
+            <span>خطای GPS حداکثر {toFaDigits(self.maxAccuracyM)} متر</span>
+            {record?.checkIn && <span className="flex items-center gap-1"><LogIn size={10} />ورود: {formatTime(record.checkIn)}</span>}
+            {record?.checkOut && <span className="flex items-center gap-1"><LogOut size={10} />خروج: {formatTime(record.checkOut)}</span>}
+          </div>
+          {self.mode === "route_visitor" && <p className="text-[9px] leading-4 text-slate-400">ورود باید در مختصات اولین ویزیت و خروج در مختصات آخرین ویزیت ثبت شود. مرورگر هنگام فشردن دکمه موقعیت واقعی دستگاه را می‌گیرد.</p>}
+          {self.mode === "fixed_staff" && <p className="text-[9px] leading-4 text-slate-400">ثبت فقط در محدودهٔ محل ثابت و طبق برنامهٔ کاری انجام می‌شود. محل و ساعت‌های فعلی پیش‌فرض دمو هستند؛ پیش از بهره‌برداری، پیکربندی تاییدشدهٔ شرکت را ثبت کنید.</p>}
+        </div>
+        <Button
+          className="min-w-44"
+          disabled={!nextAction || !target || !self.shift.workingDay || actionMutation.isPending}
+          onClick={() => nextAction && actionMutation.mutate(nextAction)}
+        >
+          {actionMutation.isPending ? <Clock3 size={14} className="animate-pulse" /> : nextAction === "check_in" ? <LogIn size={14} /> : <LogOut size={14} />}
+          {actionMutation.isPending ? "در حال دریافت GPS…" : nextAction === "check_in" ? "ثبت ورود با GPS" : nextAction === "check_out" ? "ثبت خروج با GPS" : "حضور امروز کامل شد"}
+        </Button>
+      </div>
+      {record?.simulated && <div className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-[9px] text-amber-800">این رکورد تاریخیِ نمایشی است؛ ثبت جدید از موقعیت واقعی دستگاه استفاده می‌کند.</div>}
+    </Card>
+  );
+}
 
 export default function AttendancePage() {
   const toast = useToast();
+  const user = useAuth(s => s.user);
   const [date, setDate] = useState("");
-  const [visitorId, setVisitorId] = useState("");
-  const [status, setStatus] = useState("");
+  const [userId, setUserId] = useState("");
+  const [mode, setMode] = useState("");
 
   const { data, isLoading } = useQuery({
     queryKey: ["attendance-all"],
-    queryFn: () => api.get<{ items: Attendance[]; summary: { totalRecords: number; todayPresent: number; todayLate: number; gpsVerifiedToday: number } }>("/attendance", { per_page: 100 }).then(r => r.data),
+    queryFn: () => api.get<AttendanceResponse>("/attendance", { per_page: 100 }).then(r => r.data),
   });
-  const { data: visitors = [] } = useQuery({ queryKey: ["visitors-lite"], queryFn: () => api.get<User[]>("/visitors", { per_page: 50 }).then(r => r.data) });
-  const visitorName = useMemo(() => new Map(visitors.map(v => [v.id, v.name])), [visitors]);
-  const records = data?.items ?? [];
-
+  const records = useMemo(() => data?.items ?? [], [data?.items]);
+  const userOptions = useMemo(() => [...new Map(records.map(record => [record.userId, record.userName])).entries()], [records]);
+  const names = useMemo(() => new Map(userOptions), [userOptions]);
   const filtered = useMemo(() => records.filter(a => {
     if (date && a.date !== date) return false;
-    if (visitorId && a.visitorId !== visitorId) return false;
-    if (status && a.status !== status) return false;
+    if (userId && a.userId !== userId) return false;
+    if (mode && a.mode !== mode) return false;
     return true;
-  }), [records, date, visitorId, status]);
+  }), [records, date, userId, mode]);
+  const hoursOf = (a: AttendanceRecord) => a.checkIn && a.checkOut
+    ? Math.max(0, (new Date(a.checkOut).getTime() - new Date(a.checkIn).getTime() - a.breakMinutes * 60_000) / 3_600_000)
+    : null;
+  const totalHours = filtered.reduce((sum, a) => sum + (hoursOf(a) ?? 0), 0);
 
-  const hoursOf = (a: Attendance) => a.checkIn && a.checkOut
-    ? Math.max(0, (new Date(a.checkOut).getTime() - new Date(a.checkIn).getTime() - a.breakMinutes * 60000) / 3600000) : null;
-
-  const totalHours = filtered.reduce((s, a) => s + (hoursOf(a) ?? 0), 0);
-
-  const columns: ColumnDef<Attendance>[] = useMemo(() => [
-    { id: "visitor", header: "ویزیتور", cell: ({ row }) => <span className="text-[11px] font-bold text-slate-700">{visitorName.get(row.original.visitorId)}</span> },
+  const columns: ColumnDef<AttendanceRecord>[] = useMemo(() => [
+    { accessorKey: "userName", header: ({ column }) => <SortableHeader label="پرسنل / ویزیتور" column={column} />, cell: ({ row }) => <span className="text-[11px] font-bold text-slate-700">{row.original.userName || names.get(row.original.userId) || "—"}</span> },
+    { accessorKey: "mode", header: "روش ثبت", cell: ({ row }) => <Badge tone={row.original.mode === "route_visitor" ? "sky" : "violet"}>{row.original.mode === "route_visitor" ? "مسیر ویزیت" : "محل ثابت"}</Badge> },
     { accessorKey: "date", header: ({ column }) => <SortableHeader label="تاریخ" column={column} />, cell: ({ row }) => <span className="font-num text-[11px] text-slate-600">{formatJalali(row.original.date)}</span> },
     { id: "in", header: "ورود", cell: ({ row }) => <span className="font-num text-[11px] text-emerald-700">{formatTime(row.original.checkIn)}</span> },
     { id: "out", header: "خروج", cell: ({ row }) => <span className="font-num text-[11px] text-rose-600">{formatTime(row.original.checkOut)}</span> },
-    { id: "hours", header: "ساعات کاری", cell: ({ row }) => { const h = hoursOf(row.original); return <span className="font-num text-[11px] text-slate-700">{h != null ? `${toFaDigits(h.toFixed(1))} h` : "در حال کار"}</span>; } },
+    { id: "hours", header: "ساعات کاری", cell: ({ row }) => { const h = hoursOf(row.original); return <span className="font-num text-[11px] text-slate-700">{h != null ? `${toFaDigits(h.toFixed(1))} ساعت` : "در حال کار"}</span>; } },
     { accessorKey: "breakMinutes", header: "استراحت", cell: ({ row }) => <span className="flex items-center gap-1 font-num text-[10px] text-slate-500"><Coffee size={10} />{toFaDigits(row.original.breakMinutes)}′</span> },
-    { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "late" ? "amber" : row.original.status === "absent" ? "rose" : "green"}>{ATTENDANCE_STATUS_LABELS[row.original.status]}</Badge> },
-    { accessorKey: "gpsVerified", header: "GPS", cell: ({ row }) => row.original.gpsVerified ? <Badge tone="sky">تأیید</Badge> : <Badge tone="slate">ثبت‌نشده</Badge> },
-  ], [visitorName]);
+    { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "late" ? "amber" : row.original.status === "early_departure" ? "rose" : row.original.status === "absent" ? "rose" : "green"}>{ATTENDANCE_STATUS_LABELS[row.original.status]}</Badge> },
+    { accessorKey: "gpsVerified", header: "GPS", cell: ({ row }) => row.original.simulated
+      ? <Badge tone="amber">دمو</Badge>
+      : row.original.gpsVerified ? <Badge tone="sky" title={`دقت ورود: ${row.original.checkInAccuracyM ?? "—"} متر`}>تأیید</Badge> : <Badge tone="slate">ثبت‌نشده</Badge> },
+  ], [names]);
 
   const exportCsv = () => {
-    const header = "ویزیتور,تاریخ,ورود,خروج,ساعات کاری,وضعیت,GPS";
-    const rows = filtered.map(a => [visitorName.get(a.visitorId), formatJalali(a.date), formatTime(a.checkIn), formatTime(a.checkOut), hoursOf(a)?.toFixed(1) ?? "", ATTENDANCE_STATUS_LABELS[a.status], a.gpsVerified ? "بله" : "خیر"].join(","));
-    const csv = "﻿" + [header, ...rows].join("\n");
+    const header = "نام,نوع ثبت,تاریخ,ورود,خروج,ساعات کاری,وضعیت,GPS";
+    const rows = filtered.map(a => [
+      a.userName || names.get(a.userId) || "", a.mode === "route_visitor" ? "مسیر ویزیت" : "محل ثابت",
+      formatJalali(a.date), formatTime(a.checkIn), formatTime(a.checkOut), hoursOf(a)?.toFixed(1) ?? "",
+      ATTENDANCE_STATUS_LABELS[a.status], a.simulated ? "دمو" : a.gpsVerified ? "بله" : "خیر",
+    ].map(value => `"${String(value).replaceAll('"', '""')}"`).join(","));
+    const csv = "\uFEFF" + [header, ...rows].join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a"); a.href = url; a.download = "cheraghestan-attendance.csv"; a.click(); URL.revokeObjectURL(url);
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "cheraghestan-attendance.csv"; anchor.click(); URL.revokeObjectURL(url);
     toast("فایل CSV دانلود شد", "success");
   };
 
-  const s = data?.summary;
+  const summary = data?.summary;
+  const isVisitor = user?.role === "visitor";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><CalendarCheck2 size={20} className="text-brand-700" />حضور و غیاب میدانی</h1>
-          <p className="mt-0.5 text-[11px] text-slate-500">ثبت ورود/خروج با تأیید موقعیت GPS · <DemoBadge className="mr-1" /> دادهٔ شبیه‌سازی‌شده از دستگاه واقعی نیست</p>
+          <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><CalendarCheck2 size={20} className="text-brand-700" />حضور و غیاب</h1>
+          <p className="mt-0.5 text-[11px] text-slate-500">پرسنل ثابت در محل کار؛ ویزیتورها در مختصات اولین/آخرین ویزیت · <DemoBadge className="mr-1" /></p>
         </div>
-        <button onClick={exportCsv} className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-bold text-slate-600 shadow-sm hover:bg-slate-50"><FileDown size={15} />خروجی CSV</button>
+        <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          { label: "حاضر امروز", value: s?.todayPresent ?? 0, icon: UserCheck, cls: "text-emerald-600 bg-emerald-50" },
-          { label: "تأخیر امروز", value: s?.todayLate ?? 0, icon: Clock3, cls: "text-amber-600 bg-amber-50" },
-          { label: "تأیید GPS امروز", value: s?.gpsVerifiedToday ?? 0, icon: MapPin, cls: "text-sky-600 bg-sky-50" },
-          { label: "مجموع ساعات (فیلتر)", value: `${toFaDigits(totalHours.toFixed(1))} h`, icon: CalendarCheck2, cls: "text-brand-700 bg-brand-50" },
-        ].map(x => (
-          <Card key={x.label} className="flex items-center gap-3 p-3">
-            <div className={`grid h-10 w-10 place-items-center rounded-xl ${x.cls}`}><x.icon size={18} /></div>
-            <div><div className="text-lg font-extrabold text-slate-800 font-num">{typeof x.value === "number" ? toFaDigits(x.value) : x.value}</div><div className="text-[10px] font-semibold text-slate-500">{x.label}</div></div>
-          </Card>
-        ))}
-      </div>
+      {data?.self && <SelfAttendanceCard self={data.self} name={user?.name ?? "کاربر"} />}
+
+      {!isVisitor && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            { label: "حاضر امروز", value: summary?.todayPresent ?? 0, icon: UserCheck, cls: "text-emerald-600 bg-emerald-50" },
+            { label: "تأخیر امروز", value: summary?.todayLate ?? 0, icon: Clock3, cls: "text-amber-600 bg-amber-50" },
+            { label: "تأیید GPS امروز", value: summary?.gpsVerifiedToday ?? 0, icon: MapPin, cls: "text-sky-600 bg-sky-50" },
+            { label: "مجموع ساعات (فیلتر)", value: `${toFaDigits(totalHours.toFixed(1))} ساعت`, icon: CalendarCheck2, cls: "text-brand-700 bg-brand-50" },
+          ].map(item => (
+            <Card key={item.label} className="flex items-center gap-3 p-3">
+              <div className={`grid h-10 w-10 place-items-center rounded-xl ${item.cls}`}><item.icon size={18} /></div>
+              <div><div className="text-lg font-extrabold text-slate-800 font-num">{typeof item.value === "number" ? toFaDigits(item.value) : item.value}</div><div className="text-[10px] font-semibold text-slate-500">{item.label}</div></div>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <Card>
-        <CardHeader title="سوابق تردد" subtitle="مرتب‌سازی و فیلتر پیشرفته" icon={CalendarCheck2} />
+        <CardHeader title={isVisitor ? "سوابق حضور شما" : "سوابق حضور پرسنل و ویزیتورها"} subtitle="فیلتر بر اساس تاریخ، کاربر و نوع ثبت" icon={CalendarCheck2} />
         <DataTable
           data={filtered} columns={columns} isLoading={isLoading}
-          emptyTitle="رکوردی یافت نشد" emptyHint="فیلتر تاریخ یا ویزیتور را تغییر دهید."
+          emptyTitle="رکوردی یافت نشد" emptyHint="فیلتر تاریخ یا کاربر را تغییر دهید."
           toolbar={
             <>
-              <Input type="date" dir="ltr" value={date} onChange={e => setDate(e.target.value)} className="w-40 text-left font-num" aria-label="فیلتر تاریخ" />
-              <Select value={visitorId} onChange={e => setVisitorId(e.target.value)} className="w-44" aria-label="ویزیتور">
-                <option value="">همه ویزیتورها</option>
-                {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </Select>
-              <Select value={status} onChange={e => setStatus(e.target.value)} className="w-36" aria-label="وضعیت">
-                <option value="">همه وضعیت‌ها</option>
-                {Object.entries(ATTENDANCE_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </Select>
+              <Input type="date" dir="ltr" value={date} onChange={event => setDate(event.target.value)} className="w-40 text-left font-num" aria-label="فیلتر تاریخ" />
+              {!isVisitor && <Select value={userId} onChange={event => setUserId(event.target.value)} className="w-44" aria-label="پرسنل یا ویزیتور">
+                <option value="">همه کاربران</option>
+                {userOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </Select>}
+              {!isVisitor && <Select value={mode} onChange={event => setMode(event.target.value)} className="w-36" aria-label="نوع ثبت حضور">
+                <option value="">همه روش‌ها</option><option value="fixed_staff">محل ثابت</option><option value="route_visitor">مسیر ویزیت</option>
+              </Select>}
             </>
           }
         />

@@ -1,0 +1,110 @@
+import { NextRequest } from "next/server";
+import { ok, withErrors, notFound, fail } from "@/lib/api-helpers";
+import { demoStore } from "@/infrastructure/mock/store";
+import { requireAuth } from "@/lib/server-auth";
+import {
+  attendanceModeFor, getAttendanceShift, getAttendanceTarget, tehranDateKey,
+  ATTENDANCE_GEOFENCE_RADIUS_M, ATTENDANCE_MAX_GPS_ACCURACY_M,
+} from "@/lib/attendance";
+import type { AttendanceSelfState, VisitStatus } from "@/lib/types";
+
+const VISIT_PENDING = new Set<VisitStatus>(["planned", "assigned"]);
+
+export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req);
+  if ("response" in auth) return auth.response;
+  if (auth.session.role !== "visitor") return fail(403, "FORBIDDEN", "این داشبورد فقط برای ویزیتور است");
+
+  const ds = demoStore.data;
+  const visitor = ds.users.find(user => user.id === auth.session.userId && user.role === "visitor");
+  if (!visitor) return notFound("ویزیتور");
+  const now = new Date();
+  const date = tehranDateKey(now);
+  const todayVisits = ds.visits
+    .filter(visit => visit.visitorId === visitor.id && tehranDateKey(new Date(visit.plannedAt)) === date)
+    .sort((a, b) => a.plannedAt.localeCompare(b.plannedAt));
+
+  const route = ds.routes
+    .filter(candidate => candidate.visitorId === visitor.id && candidate.date.slice(0, 10) === date && candidate.status !== "cancelled")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0] ?? null;
+  const routeWithStops = route ? {
+    ...route,
+    stops: [...route.stops].sort((a, b) => a.sequence - b.sequence).map(stop => {
+      const customer = ds.customers.find(item => item.id === stop.customerId);
+      return {
+        ...stop,
+        customer: customer ? {
+          id: customer.id, name: customer.name, category: customer.category,
+          address: customer.address, phones: customer.phones, lat: customer.lat, lng: customer.lng,
+        } : null,
+      };
+    }),
+  } : null;
+
+  const visitDetails = todayVisits.map(visit => {
+    const customer = ds.customers.find(item => item.id === visit.customerId);
+    return {
+      ...visit,
+      customer: customer ? {
+        id: customer.id, name: customer.name, category: customer.category,
+        address: customer.address, phones: customer.phones, lat: customer.lat, lng: customer.lng,
+      } : null,
+    };
+  });
+
+  const tasks = ds.tasks
+    .filter(task => task.visitorId === visitor.id && task.status !== "done")
+    .map(task => {
+      const customer = task.customerId ? ds.customers.find(item => item.id === task.customerId) : null;
+      const status = task.dueDate < now.toISOString() ? "overdue" : task.status;
+      return { ...task, status, customerName: customer?.name ?? null };
+    })
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .slice(0, 8);
+
+  const recentOrders = ds.orders
+    .filter(order => order.visitorId === visitor.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 6)
+    .map(order => ({ ...order, customerName: ds.customers.find(customer => customer.id === order.customerId)?.name ?? "مشتری حذف‌شده" }));
+
+  const mode = attendanceModeFor(visitor);
+  const shift = getAttendanceShift(now, mode);
+  const attendanceRecord = ds.attendance.find(record => record.userId === visitor.id && record.date === date) ?? null;
+  const self: AttendanceSelfState = {
+    mode,
+    modeLabel: "ویزیتور مسیرمحور",
+    checkInTarget: getAttendanceTarget(ds, visitor, "check_in", date),
+    checkOutTarget: getAttendanceTarget(ds, visitor, "check_out", date),
+    radiusM: ATTENDANCE_GEOFENCE_RADIUS_M,
+    maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
+    shift,
+    record: attendanceRecord,
+  };
+
+  const ownTodayOrders = ds.orders.filter(order => order.visitorId === visitor.id && tehranDateKey(new Date(order.createdAt)) === date);
+  const nonCancelledTodayOrders = ownTodayOrders.filter(order => !["cancelled", "rejected", "draft"].includes(order.status));
+  const summary = {
+    visitsTotal: todayVisits.length,
+    visitsPending: todayVisits.filter(visit => VISIT_PENDING.has(visit.status)).length,
+    visitsInProgress: todayVisits.filter(visit => visit.status === "in_progress").length,
+    visitsCompleted: todayVisits.filter(visit => visit.status === "completed").length,
+    visitsMissed: todayVisits.filter(visit => visit.status === "missed").length,
+    openTasks: ds.tasks.filter(task => task.visitorId === visitor.id && task.status !== "done").length,
+    overdueTasks: ds.tasks.filter(task => task.visitorId === visitor.id && task.status !== "done" && task.dueDate < now.toISOString()).length,
+    todayOrders: ownTodayOrders.length,
+    pendingOrders: ds.orders.filter(order => order.visitorId === visitor.id && ["pending_approval", "approved", "processing"].includes(order.status)).length,
+    todaySales: nonCancelledTodayOrders.reduce((total, order) => total + order.total, 0),
+  };
+
+  return ok({
+    date,
+    visitor: { id: visitor.id, name: visitor.name, title: visitor.title, dailyTarget: visitor.dailyTarget },
+    self,
+    route: routeWithStops,
+    visits: visitDetails,
+    tasks,
+    recentOrders,
+    summary,
+  });
+});

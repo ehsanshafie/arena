@@ -73,6 +73,14 @@ export interface OrderGift {
   unitPrice: number; totalValue: number;
 }
 
+export interface OrderStatusHistoryEntry {
+  status: OrderStatus;
+  at: string;
+  userId: string;
+  userName: string;
+  note?: string | null;
+}
+
 export interface Order {
   id: string; code: string; customerId: string; visitorId: string; visitId: string | null;
   items: OrderItem[]; total: number; status: OrderStatus; notes: string;
@@ -81,6 +89,8 @@ export interface Order {
   clientRequestId?: string | null;
   /** true once stock has been committed for this order (released on cancel/reject) */
   stockCommitted?: boolean;
+  /** Append-only lifecycle history for submit/approve/prepare/deliver/cancel/reject actions. */
+  statusHistory?: OrderStatusHistoryEntry[];
   createdAt: string; approvedAt: string | null; rejectedReason: string | null;
 }
 
@@ -239,12 +249,36 @@ export interface Task {
   priority: TaskPriority; dueDate: string; status: TaskStatus; createdAt: string; completedAt: string | null;
 }
 
+export type AttendanceMode = "fixed_staff" | "route_visitor";
+export interface AttendanceTarget {
+  label: string; lat: number; lng: number;
+}
+export interface AttendanceShift {
+  start: string; end: string; workingDay: boolean; graceMinutes: number; timezone: string;
+}
+export interface AttendanceSelfState {
+  mode: AttendanceMode;
+  modeLabel: string;
+  checkInTarget: AttendanceTarget | null;
+  checkOutTarget: AttendanceTarget | null;
+  radiusM: number;
+  maxAccuracyM: number;
+  shift: AttendanceShift;
+  record: Attendance | null;
+}
+export interface AttendanceRecord extends Attendance {
+  userName: string;
+  userRole: Role;
+}
 export interface Attendance {
-  id: string; visitorId: string; date: string;
+  id: string; userId: string; visitorId: string | null; mode: AttendanceMode; date: string;
   checkIn: string | null; checkOut: string | null; breakMinutes: number;
   status: AttendanceStatus; gpsVerified: boolean;
   checkInLocation: { lat: number; lng: number } | null;
-  checkOutLocation: { lat: number; lng: number } | null; simulated: true;
+  checkOutLocation: { lat: number; lng: number } | null;
+  checkInAccuracyM?: number | null; checkOutAccuracyM?: number | null;
+  lateMinutes?: number; earlyDepartureMinutes?: number;
+  simulated: boolean;
 }
 
 export type NotificationCategory =
@@ -296,7 +330,7 @@ export interface AppNotification {
 export type ActivityType =
   | "visitor.moving" | "visitor.arrived" | "visit.started" | "visit.completed" | "visit.missed"
   | "order.created" | "customer.created" | "visitor.offline" | "visitor.online"
-  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "task.completed" | "order.approved" | "shift.completed" | "route.created";
+  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "attendance.checkout" | "task.completed" | "order.approved" | "order.rejected" | "order.processing" | "order.completed" | "order.cancelled" | "shift.completed" | "route.created";
 
 export interface ActivityEvent {
   id: string; type: ActivityType; message: string;
@@ -355,7 +389,7 @@ export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   draft: "پیش‌نویس", submitted: "ثبت‌شده", pending_approval: "در انتظار تأیید", approved: "تأیید شده",
-  rejected: "رد شده", processing: "در حال پردازش", completed: "تکمیل شده", cancelled: "لغو شده",
+  rejected: "رد شده", processing: "در حال آماده‌سازی", completed: "تحویل‌شده", cancelled: "لغو شده",
 };
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {

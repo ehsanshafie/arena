@@ -52,7 +52,7 @@ const useLocalToggle = (key: string, initial: boolean) => {
 const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
   "dashboard.view": "مشاهده داشبورد", "map.view": "نقشه عملیات", "visitors.view": "مشاهده ویزیتورها", "visitors.manage": "مدیریت ویزیتورها",
   "customers.view": "مشاهده مشتریان", "customers.manage": "مدیریت مشتریان", "visits.view": "مشاهده ویزیت‌ها", "visits.manage": "مدیریت ویزیت‌ها",
-  "orders.view": "مشاهده سفارشات", "orders.create": "ثبت سفارش", "orders.approve": "تأیید / رد سفارش", "routes.view": "مشاهده مسیرها", "routes.manage": "مدیریت و بهینه‌سازی مسیر",
+  "orders.view": "مشاهده سفارشات", "orders.create": "ثبت سفارش", "orders.approve": "تأیید / رد سفارش", "orders.fulfill": "آماده‌سازی و تحویل سفارش", "routes.view": "مشاهده مسیرها", "routes.manage": "مدیریت و بهینه‌سازی مسیر",
   "territories.view": "مشاهده قلمروها", "territories.manage": "مدیریت قلمروها", "attendance.view": "مشاهده حضور و غیاب", "attendance.manage": "مدیریت حضور و غیاب",
   "tasks.view": "مشاهده وظایف", "tasks.manage": "مدیریت وظایف", "reports.view": "گزارش‌ها و تحلیل", "notifications.view": "مرکز اعلان‌ها",
   "settings.view": "مشاهده تنظیمات", "settings.manage": "مدیریت تنظیمات", "demo.reset": "بازنشانی داده دمو",
@@ -241,7 +241,7 @@ export default function SettingsPage() {
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-[9px] text-slate-400">ساعات کاری پیش‌فرض: شنبه تا چهارشنبه ۸:۰۰–۱۷:۰۰، پنج‌شنبه ۸:۰۰–۱۳:۰۰. حضور از طریق اپلیکیشن اندروید ویزیتوری ثبت خواهد شد.</p>
+              <p className="mt-2 text-[9px] text-slate-400">ساعات بالا پیش‌فرض دمو هستند، نه سیاست قطعی شرکت. شیفت‌ها، روزهای کاری و مختصات محل ثابت از تنظیمات محیطی حضور و غیاب تعیین می‌شوند و باید پیش از استقرار با مسئول سامانه تأیید شوند.</p>
             </Card>
           )}
 

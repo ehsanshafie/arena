@@ -28,6 +28,7 @@ const createSchema = z.object({
   stopCustomerIds: z.array(z.string()).default([]),
   distanceKm: z.number().min(0).default(0),
   durationMin: z.number().min(0).default(0),
+  simulated: z.boolean().default(false),
 });
 export const POST = withErrors(async (req: NextRequest) => {
   const gate = routesManageGate(req); if (gate) return gate;
@@ -42,7 +43,7 @@ export const POST = withErrors(async (req: NextRequest) => {
       startPoint: d.startPoint, endPoint: d.endPoint,
       stops: d.stopCustomerIds.map((customerId, i) => ({ customerId, sequence: i + 1, etaMinutes: (i + 1) * 45 })),
       status: "assigned" as const, distanceKm: d.distanceKm, durationMin: d.durationMin,
-      simulated: true, createdAt: new Date().toISOString(),
+      simulated: d.simulated, createdAt: new Date().toISOString(),
     };
     ds2.routes.push(r);
     return r;

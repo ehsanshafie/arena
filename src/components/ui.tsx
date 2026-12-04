@@ -18,7 +18,7 @@ export function Button({ variant = "primary", size = "md", className, children, 
   const sizes = { sm: "h-8 px-3 text-xs gap-1.5", md: "h-9 px-4 text-sm gap-2", lg: "h-11 px-5 text-sm gap-2" };
   return (
     <button
-      className={cn("inline-flex items-center justify-center rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap", variants[variant], sizes[size], className)}
+      className={cn("inline-flex min-h-11 items-center justify-center rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap sm:min-h-0", variants[variant], sizes[size], className)}
       {...rest}>{children}</button>
   );
 }
@@ -61,7 +61,7 @@ export const Label = ({ children }: { children: React.ReactNode }) =>
   <label className="mb-1 block text-[11px] font-bold text-slate-600">{children}</label>;
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} className={cn("h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-[13px] placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none", className)} {...rest} />;
+  return <input ref={ref} className={cn("h-11 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-[13px] placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none sm:h-9", className)} {...rest} />;
 });
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
@@ -70,7 +70,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
 
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...rest }, ref) {
   return (
-    <select ref={ref} className={cn("h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2 text-[13px] focus:border-brand-500 focus:bg-white focus:outline-none", className)} {...rest}>
+    <select ref={ref} className={cn("h-11 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2 text-[13px] focus:border-brand-500 focus:bg-white focus:outline-none sm:h-9", className)} {...rest}>
       {children}
     </select>
   );
