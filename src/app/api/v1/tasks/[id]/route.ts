@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 import { requireAuth, hasPermission } from "@/lib/server-auth";
 
@@ -23,6 +24,11 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const d = parsed.data;
   const t0 = demoStore.data.tasks.find(t => t.id === id);
   if (!t0) return notFound("وظیفه");
+  if (session.role === "visitor" && t0.customerId) {
+    const visitor = demoStore.data.users.find(u => u.id === session.userId && u.role === "visitor");
+    const customer = demoStore.data.customers.find(c => c.id === t0.customerId);
+    if (!visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("وظیفه");
+  }
   const statusOnly = Object.keys(d).every(k => k === "status");
   const isOwner = t0.visitorId === session.userId;
   // owner may only flip status of their own task; anything broader needs tasks.manage

@@ -2,14 +2,20 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { requireAuth, requirePermission } from "@/lib/server-auth";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 import { mergeCustomValues, validateCustomValues } from "@/lib/field-defs";
 
-export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const ds = demoStore.data;
   const c = ds.customers.find(c => c.id === id);
   if (!c) return notFound("مشتری");
+  if (auth.session.role === "visitor") {
+    const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
+    if (!visitor || !canPlanCustomer(visitor, c)) return notFound("مشتری");
+  }
   const visits = ds.visits.filter(v => v.customerId === id).sort((a, b) => b.plannedAt.localeCompare(a.plannedAt));
   const orders = ds.orders.filter(o => o.customerId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const tasks = ds.tasks.filter(t => t.customerId === id);
@@ -53,6 +59,12 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
     const auth = requireAuth(req);
     if ("response" in auth) return auth.response;
     actorName = auth.session.name;
+    if (auth.session.role === "visitor") {
+      const ds = demoStore.data;
+      const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
+      const customer = ds.customers.find(c => c.id === id);
+      if (!customer || !visitor || !canPlanCustomer(visitor, customer)) return notFound("مشتری");
+    }
   } else {
     const auth = requirePermission(req, "customers.manage");
     if ("response" in auth) return auth.response;

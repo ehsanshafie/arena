@@ -5,11 +5,17 @@ import { requireAuth, isManager, hasPermission } from "@/lib/server-auth";
 import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 
-export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const ds = demoStore.data;
   const v = ds.visits.find(v => v.id === id);
   if (!v) return notFound("ویزیت");
+  if (auth.session.role === "visitor") {
+    const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
+    const customer = ds.customers.find(c => c.id === v.customerId);
+    if (v.visitorId !== auth.session.userId || !visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("ویزیت");
+  }
   return ok({
     ...v,
     visitor: ds.users.find(u => u.id === v.visitorId) ?? null,
@@ -35,6 +41,11 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const { session } = auth;
   const current = demoStore.data.visits.find(v => v.id === id);
   if (!current) return notFound("ویزیت");
+  if (session.role === "visitor") {
+    const visitor = demoStore.data.users.find(u => u.id === session.userId && u.role === "visitor");
+    const customer = demoStore.data.customers.find(c => c.id === current.customerId);
+    if (!visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("ویزیت");
+  }
   const isOwner = current.visitorId === session.userId;
   const elevated = isManager(session.role) || hasPermission(session.role, "visits.manage");
   if (!isOwner && !elevated) return fail(403, "FORBIDDEN", "فقط ثبت‌کنندهٔ ویزیت یا مدیر می‌تواند آن را ویرایش کند");
@@ -50,6 +61,8 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
     if (session.role === "sales_supervisor" && visitor.supervisorId !== session.userId) return fail(403, "FORBIDDEN", "ویزیتور در تیم شما نیست");
     if (!canPlanCustomer(visitor, customer)) return fail(403, "CUSTOMER_NOT_ALLOWED", "دسترسی برنامه‌ریزی برای این مشتری وجود ندارد");
   }
+  if (parsed.data.plannedAt || parsed.data.status === "cancelled" || parsed.data.status === "rescheduled" || (parsed.data.visitorId && parsed.data.visitorId !== current.visitorId))
+    return fail(409, "USE_VISIT_PLANNER", "برای تغییر زمان یا لغو ویزیت از تقویم برنامه‌ریزی استفاده کنید تا مسیر به‌روز بماند");
   if (parsed.data.followUpDueAt && (parsed.data.status !== "completed" || !parsed.data.followUpRequired))
     return fail(422, "INVALID_FOLLOW_UP", "تاریخ پیگیری فقط هنگام تکمیل ویزیت نیازمند پیگیری قابل ثبت است");
   if (parsed.data.followUpDueAt && current.completedAt)

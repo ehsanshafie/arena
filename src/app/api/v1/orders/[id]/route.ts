@@ -2,16 +2,23 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 import { hasPermission, isManager, requireAuth } from "@/lib/server-auth";
 import { appendOrderStatusHistory, canTransitionOrder } from "@/lib/order-workflow";
 import type { OrderStatus } from "@/lib/types";
 
-export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const ds = demoStore.data;
   const order = ds.orders.find(candidate => candidate.id === id || candidate.code === id);
   if (!order) return notFound("سفارش");
+  if (auth.session.role === "visitor") {
+    const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
+    const customer = ds.customers.find(c => c.id === order.customerId);
+    if (order.visitorId !== auth.session.userId || !visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("سفارش");
+  }
   const items = order.items.map(item => ({ ...item, product: ds.products.find(product => product.id === item.productId) ?? null }));
   const gifts = (order.gifts ?? []).map(gift => ({ ...gift, product: ds.products.find(product => product.id === gift.productId) ?? null }));
   return ok({
@@ -39,6 +46,11 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const ds = demoStore.data;
   const current = ds.orders.find(order => order.id === id);
   if (!current) return notFound("سفارش");
+  if (session.role === "visitor") {
+    const visitor = ds.users.find(u => u.id === session.userId && u.role === "visitor");
+    const customer = ds.customers.find(c => c.id === current.customerId);
+    if (!visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("سفارش");
+  }
   if (!canTransitionOrder(current.status, nextStatus)) {
     return fail(409, "INVALID_TRANSITION", `تغییر وضعیت از «${current.status}» به «${nextStatus}» مجاز نیست`);
   }

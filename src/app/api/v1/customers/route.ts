@@ -1,12 +1,16 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requirePermission } from "@/lib/server-auth";
+import { requireAuth, requirePermission } from "@/lib/server-auth";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const l = listQuery(ds.customers as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+  const visitor = auth.session.role === "visitor" ? ds.users.find(u => u.id === auth.session.userId && u.role === "visitor") : null;
+  const visible = auth.session.role === "visitor" ? ds.customers.filter(c => visitor && canPlanCustomer(visitor, c)) : ds.customers;
+  const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (c, sp) => {
       const t = sp.get("territory_id"); if (t && c.territoryId !== t) return false;
       const v = sp.get("visitor_id"); if (v && c.assignedVisitorId !== v) return false;

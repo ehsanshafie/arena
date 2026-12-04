@@ -71,3 +71,17 @@ it("allows a manager to assign a selected customer to a visitor", async () => {
   await click.click(screen.getByRole("button", { name: "ذخیرهٔ دسترسی" }));
   await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith(`/visitors/${user.id}/planning-access`, { mode: "selected", territoryIds: [], customerIds: ["c1"] }));
 });
+
+it("edits an existing visit from its calendar event", async () => {
+  const { tehranDateKey } = await import("@/lib/attendance");
+  const at = new Date().toISOString();
+  mocks.get.mockResolvedValue({ data: { ...data, events: [{ id: "event-1", visitId: "v1", date: tehranDateKey(new Date(at)), at, type: "visit", status: "planned", purpose: "بازدید روزانه", orderId: null, title: "مشتری الف", detail: "بازدید روزانه", href: "/visits/v1" }] } });
+  mocks.patch.mockResolvedValue({ data: {} });
+  const click = userEvent.setup(); renderPage();
+  await click.click(await screen.findByRole("button", { name: "تغییر زمان یا لغو" }));
+  const time = screen.getByLabelText("ساعت جدید");
+  await click.clear(time);
+  await click.type(time, "11:30");
+  await click.click(screen.getByRole("button", { name: "ذخیرهٔ زمان و هدف" }));
+  await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith("/visit-planner/visits/v1", expect.objectContaining({ action: "reschedule", time: "11:30", expectedPlannedAt: at, requestId: expect.stringMatching(/^edit-/) })));
+});

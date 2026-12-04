@@ -2,16 +2,20 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
-import { tasksManageGate } from "@/lib/server-auth";
+import { canPlanCustomer } from "@/lib/visit-planning";
+import { requireAuth, tasksManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   // Auto-flag overdue tasks
   const nowIso = new Date().toISOString();
   demoStore.mutate(d2 => {
     d2.tasks.forEach(t => { if (t.status !== "done" && t.dueDate < nowIso) t.status = "overdue"; });
   });
-  const l = listQuery(ds.tasks as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+  const visitor = auth.session.role === "visitor" ? ds.users.find(u => u.id === auth.session.userId && u.role === "visitor") : null;
+  const visible = auth.session.role === "visitor" ? ds.tasks.filter(t => t.visitorId === auth.session.userId && (!t.customerId || (!!visitor && ds.customers.some(c => c.id === t.customerId && canPlanCustomer(visitor, c))))) : ds.tasks;
+  const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (t, sp) => {
       const st = sp.get("status"); if (st && t.status !== st) return false;
       const v = sp.get("visitor_id"); if (v && t.visitorId !== v) return false;

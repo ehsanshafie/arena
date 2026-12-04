@@ -6,16 +6,20 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
-import { requirePermission, isManager } from "@/lib/server-auth";
+import { requireAuth, requirePermission, isManager } from "@/lib/server-auth";
 import { computeOrderTotals, checkDiscountPermission } from "@/lib/order-math";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
 import { resolveUnitPrice } from "@/lib/pricing";
 import type { Product, PriceTier } from "@/lib/types";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const l = listQuery(ds.orders as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+  const visitor = auth.session.role === "visitor" ? ds.users.find(u => u.id === auth.session.userId && u.role === "visitor") : null;
+  const visible = auth.session.role === "visitor" ? ds.orders.filter(o => o.visitorId === auth.session.userId && !!visitor && ds.customers.some(c => c.id === o.customerId && canPlanCustomer(visitor, c))) : ds.orders;
+  const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (o, sp) => {
       const st = sp.get("status"); if (st && o.status !== st) return false;
       const v = sp.get("visitor_id"); if (v && o.visitorId !== v) return false;
@@ -72,6 +76,7 @@ export const POST = withErrors(async (req: NextRequest) => {
 
   const customer = ds.customers.find(c => c.id === d.customerId);
   if (!customer) return fail(404, "CUSTOMER_NOT_FOUND", "مشتری یافت نشد");
+  if (session.role === "visitor" && !canPlanCustomer(visitor, customer)) return fail(403, "CUSTOMER_NOT_ALLOWED", "برای ثبت سفارش این مشتری دسترسی ندارید");
 
   // ── Idempotency: same clientRequestId ⇒ return the original order instead of duplicating ──
   if (d.clientRequestId) {

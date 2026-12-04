@@ -6,8 +6,11 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { canPlanCustomer } from "@/lib/visit-planning";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const l = listQuery(ds.visits as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+  const visitor = auth.session.role === "visitor" ? ds.users.find(u => u.id === auth.session.userId && u.role === "visitor") : null;
+  const visible = auth.session.role === "visitor" ? ds.visits.filter(v => v.visitorId === auth.session.userId && !!visitor && ds.customers.some(c => c.id === v.customerId && canPlanCustomer(visitor, c))) : ds.visits;
+  const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (v, sp) => {
       const st = sp.get("status"); if (st && v.status !== st) return false;
       const vis = sp.get("visitor_id"); if (vis && v.visitorId !== vis) return false;

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { ok, withErrors, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { canPlanCustomer } from "@/lib/visit-planning";
 import { requireAuth } from "@/lib/server-auth";
 import {
   attendanceModeFor, getAttendanceShift, getAttendanceTarget, tehranDateKey,
@@ -18,10 +19,11 @@ export const GET = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
   const visitor = ds.users.find(user => user.id === auth.session.userId && user.role === "visitor");
   if (!visitor) return notFound("ویزیتور");
+  const canSeeCustomer = (id: string) => ds.customers.some(c => c.id === id && canPlanCustomer(visitor, c));
   const now = new Date();
   const date = tehranDateKey(now);
   const todayVisits = ds.visits
-    .filter(visit => visit.visitorId === visitor.id && tehranDateKey(new Date(visit.plannedAt)) === date)
+    .filter(visit => visit.visitorId === visitor.id && canSeeCustomer(visit.customerId) && tehranDateKey(new Date(visit.plannedAt)) === date)
     .sort((a, b) => a.plannedAt.localeCompare(b.plannedAt));
 
   const route = ds.routes
@@ -29,7 +31,7 @@ export const GET = withErrors(async (req: NextRequest) => {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0] ?? null;
   const routeWithStops = route ? {
     ...route,
-    stops: [...route.stops].sort((a, b) => a.sequence - b.sequence).map(stop => {
+    stops: route.stops.filter(stop => canSeeCustomer(stop.customerId)).sort((a, b) => a.sequence - b.sequence).map(stop => {
       const customer = ds.customers.find(item => item.id === stop.customerId);
       return {
         ...stop,
@@ -53,7 +55,7 @@ export const GET = withErrors(async (req: NextRequest) => {
   });
 
   const tasks = ds.tasks
-    .filter(task => task.visitorId === visitor.id && task.status !== "done")
+    .filter(task => task.visitorId === visitor.id && (!task.customerId || canSeeCustomer(task.customerId)) && task.status !== "done")
     .map(task => {
       const customer = task.customerId ? ds.customers.find(item => item.id === task.customerId) : null;
       const status = task.dueDate < now.toISOString() ? "overdue" : task.status;
@@ -63,7 +65,7 @@ export const GET = withErrors(async (req: NextRequest) => {
     .slice(0, 8);
 
   const recentOrders = ds.orders
-    .filter(order => order.visitorId === visitor.id)
+    .filter(order => order.visitorId === visitor.id && canSeeCustomer(order.customerId))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 6)
     .map(order => ({ ...order, customerName: ds.customers.find(customer => customer.id === order.customerId)?.name ?? "مشتری حذف‌شده" }));
@@ -82,7 +84,7 @@ export const GET = withErrors(async (req: NextRequest) => {
     record: attendanceRecord,
   };
 
-  const ownTodayOrders = ds.orders.filter(order => order.visitorId === visitor.id && tehranDateKey(new Date(order.createdAt)) === date);
+  const ownTodayOrders = ds.orders.filter(order => order.visitorId === visitor.id && canSeeCustomer(order.customerId) && tehranDateKey(new Date(order.createdAt)) === date);
   const nonCancelledTodayOrders = ownTodayOrders.filter(order => !["cancelled", "rejected", "draft"].includes(order.status));
   const summary = {
     visitsTotal: todayVisits.length,
@@ -90,10 +92,10 @@ export const GET = withErrors(async (req: NextRequest) => {
     visitsInProgress: todayVisits.filter(visit => visit.status === "in_progress").length,
     visitsCompleted: todayVisits.filter(visit => visit.status === "completed").length,
     visitsMissed: todayVisits.filter(visit => visit.status === "missed").length,
-    openTasks: ds.tasks.filter(task => task.visitorId === visitor.id && task.status !== "done").length,
-    overdueTasks: ds.tasks.filter(task => task.visitorId === visitor.id && task.status !== "done" && task.dueDate < now.toISOString()).length,
+    openTasks: ds.tasks.filter(task => task.visitorId === visitor.id && (!task.customerId || canSeeCustomer(task.customerId)) && task.status !== "done").length,
+    overdueTasks: ds.tasks.filter(task => task.visitorId === visitor.id && (!task.customerId || canSeeCustomer(task.customerId)) && task.status !== "done" && task.dueDate < now.toISOString()).length,
     todayOrders: ownTodayOrders.length,
-    pendingOrders: ds.orders.filter(order => order.visitorId === visitor.id && ["pending_approval", "approved", "processing"].includes(order.status)).length,
+    pendingOrders: ds.orders.filter(order => order.visitorId === visitor.id && canSeeCustomer(order.customerId) && ["pending_approval", "approved", "processing"].includes(order.status)).length,
     todaySales: nonCancelledTodayOrders.reduce((total, order) => total + order.total, 0),
   };
 

@@ -239,6 +239,7 @@ export interface Visit {
   checkIn: { lat: number; lng: number } | null; checkOut: { lat: number; lng: number } | null;
   orderId: string | null; followUpRequired: boolean;
   planningRequestId?: string;
+  lastPlanningEditId?: string;
 }
 
 export interface RouteStop { customerId: string; sequence: number; etaMinutes: number | null; }
