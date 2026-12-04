@@ -32,3 +32,14 @@ it("renders exact links and expands additional documents",async()=>{
  const summary=await screen.findByText(/مورد دیگر/);await userEvent.click(summary);
  await waitFor(()=>expect(screen.getByRole("link",{name:/سفارش 11/}).getAttribute("href")).toBe("/orders/o11"));
 });
+it("refreshes another tab on a broadcast without rebroadcasting it",async()=>{
+ class Channel { static instances: Channel[]=[]; onmessage: ((event:{data:string})=>void)|null=null;postMessage=vi.fn();close=vi.fn();constructor(){Channel.instances.push(this);} }
+ vi.stubGlobal("BroadcastChannel",Channel);
+ render(<Providers><Example/></Providers>);
+ await screen.findByText("نسخه 1");
+ const instance=Channel.instances[0];
+ instance.onmessage?.({data:"changed"});
+ await screen.findByText("نسخه 2");
+ expect(instance.postMessage).not.toHaveBeenCalled();
+ cleanup(); expect(instance.close).toHaveBeenCalled();
+});

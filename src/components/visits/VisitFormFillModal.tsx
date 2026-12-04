@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 // Fill-in modal for the admin-defined visit report form (P9).
 // GPS capture falls back to a SIMULATED location when geolocation is unavailable — always labelled.
 import { useEffect, useMemo, useState } from "react";
@@ -195,7 +196,7 @@ export function VisitFormFillModal({ visit, onClose }: { visit: FillVisitRef | n
           {previous.length > 0 && (
             <div className="rounded-xl bg-slate-50 p-2">
               <p className="text-[9.5px] font-bold text-slate-400">پاسخ‌های قبلی این ویزیت ({toFaDigits(previous.length)})</p>
-              {previous.slice(0, 3).map(r => <p key={r.id} className="mt-0.5 text-[9px] text-slate-500">· {formatJalali(r.submittedAt, true)} — فرم نسخهٔ {toFaDigits(r.formVersion)}</p>)}
+              {previous.slice(0, 3).map(r => <Link key={r.id} href={`/form-responses/${encodeURIComponent(r.id)}`} className="mt-1 block text-[10px] font-bold text-brand-700 hover:underline">· {formatJalali(r.submittedAt, true)} — فرم نسخهٔ {toFaDigits(r.formVersion)} ←</Link>)}
             </div>
           )}
           <div className="flex justify-end gap-2">

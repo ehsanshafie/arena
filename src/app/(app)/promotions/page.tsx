@@ -2,6 +2,9 @@
 // Promotions & free-goods admin — list, create, edit, duplicate, activate/deactivate,
 // delete (auto-deactivates when the promo is used in orders) + a sample-cart rule preview.
 // Visible to settings.view; all write operations require settings.manage (server-enforced).
+import Link from "next/link";
+import { businessTimeToIso } from "@/lib/visit-planning";
+import { ATTENDANCE_TIMEZONE } from "@/lib/timezone";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Gift, Plus, Pencil, Copy, Trash2, Power, PowerOff, Eye, X } from "lucide-react";
@@ -41,8 +44,17 @@ const emptyForm: FormState = {
   usageLimitTotal: "", usageLimitPerCustomer: "", customerIds: [], territoryIds: [], visitorIds: [],
   giftProductId: "", giftQty: "1",
 };
-const toDatetimeLocal = (iso: string | null | undefined) => iso ? iso.slice(0, 16) : "";
-const fromDatetimeLocal = (v: string) => v ? new Date(v).toISOString() : null;
+const toDatetimeLocal = (iso: string | null | undefined) => {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return "";
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {timeZone:ATTENDANCE_TIMEZONE,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(iso)).map(p=>[p.type,p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+};
+const fromDatetimeLocal = (v: string) => {
+  if (!v) return null;
+  const result=businessTimeToIso(v.slice(0,10),v.slice(11,16));
+  if (!result) throw new Error("تاریخ یا ساعت پروموشن معتبر نیست");
+  return result;
+};
 
 export default function PromotionsPage() {
   const toast = useToast();
@@ -88,7 +100,7 @@ export default function PromotionsPage() {
   const save = useMutation({
     mutationFn: async (f: FormState) => {
       const tiers = f.useTiers
-        ? f.tiers.map(t => ({ minQty: t.minQty ? Number(t.minQty) : null, minValue: f.minValue ? Number(t.minValue) : null, giftQty: Number(t.giftQty) || 1 })).filter(t => t.giftQty > 0)
+        ? f.tiers.map(t => ({ minQty: t.minQty ? Number(t.minQty) : null, minValue: t.minValue ? Number(t.minValue) : null, giftQty: Number(t.giftQty) || 1 })).filter(t => t.giftQty > 0)
         : null;
       const body: Record<string, unknown> = {
         name: f.name.trim(), description: f.description.trim(), kind: f.kind,
@@ -199,7 +211,7 @@ export default function PromotionsPage() {
                   return (
                     <tr key={p.id} className="border-b border-slate-50 align-middle hover:bg-slate-50/60">
                       <td className="p-2">
-                        <div className="font-extrabold text-slate-700">{p.name}</div>
+                        <Link href={`/promotions/${encodeURIComponent(p.id)}`} className="font-extrabold text-brand-700 hover:underline">{p.name} ←</Link>
                         <div className="max-w-56 truncate text-[9px] text-slate-400">{p.description}</div>
                       </td>
                       <td className="p-2 text-slate-500">{KIND_LABELS[p.kind]}</td>
@@ -357,8 +369,8 @@ export default function PromotionsPage() {
                 </div>
               </div>
             </div>
-            <div><Label>شروع</Label><Input type="datetime-local" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
-            <div><Label>پایان</Label><Input type="datetime-local" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
+            <div><Label>شروع (ساعت سازمان)</Label><Input type="datetime-local" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
+            <div><Label>پایان (ساعت سازمان)</Label><Input type="datetime-local" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} className="h-9 text-[11px]" dir="ltr" /></div>
 
             <label className="flex cursor-pointer items-center gap-2 text-[10px] font-bold text-slate-500"><input type="checkbox" checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />فعال باشد</label>
             <label className="flex cursor-pointer items-center gap-2 text-[10px] font-bold text-slate-500" title="اگر برنده شود، هیچ پروموشن دیگری در این سفارش اعمال نمی‌شود"><input type="checkbox" checked={form.stackable} onChange={e => setForm({ ...form, stackable: e.target.checked })} />قابل تجمیع با سایر پروموشن‌ها</label>

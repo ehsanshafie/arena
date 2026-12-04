@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 // Order detail and guarded lifecycle transitions. Financial totals and inventory remain server-owned.
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -14,13 +15,9 @@ export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ 
   const ds = demoStore.data;
   const order = ds.orders.find(candidate => candidate.id === id || candidate.code === id);
   if (!order) return notFound("سفارش");
-  if (auth.session.role === "visitor") {
-    const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
-    const customer = ds.customers.find(c => c.id === order.customerId);
-    if (order.visitorId !== auth.session.userId || !visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("سفارش");
-  }
+  if (!documentScope(ds, auth.session).visit(order)) return notFound("سفارش");
   const items = order.items.map(item => ({ ...item, product: ds.products.find(product => product.id === item.productId) ?? null }));
-  const gifts = (order.gifts ?? []).map(gift => ({ ...gift, product: ds.products.find(product => product.id === gift.productId) ?? null }));
+  const gifts = (order.gifts ?? []).map(gift => ({ ...gift, product: ds.products.find(product => product.id === gift.productId) ?? null, promotionExists: !!gift.promotionId && ds.promotions.some(p => p.id === gift.promotionId) }));
   return ok({
     ...order, items, gifts,
     customer: ds.customers.find(customer => customer.id === order.customerId) ?? null,
@@ -46,6 +43,7 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const ds = demoStore.data;
   const current = ds.orders.find(order => order.id === id);
   if (!current) return notFound("سفارش");
+  if (!documentScope(demoStore.data, session).visit(current)) return notFound("سفارش");
   if (session.role === "visitor") {
     const visitor = ds.users.find(u => u.id === session.userId && u.role === "visitor");
     const customer = ds.customers.find(c => c.id === current.customerId);

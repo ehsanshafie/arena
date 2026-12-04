@@ -69,7 +69,7 @@ describe("edit scheduled visits and customer scope", () => {
     expect((await getCustomer(req(`/customers/${denied.id}`, "user-gm-01"), ctx(denied.id))).status).toBe(200);
     expect((await patchCustomer(req(`/customers/${denied.id}`, actor, "PATCH", { addNote: "محرمانه" }), ctx(denied.id))).status).toBe(404);
     const product = demoStore.data.products[0];
-    expect((await createOrder(req("/orders", actor, "POST", { customerId: denied.id, items: [{ productId: product.id, qty: 1 }], asDraft: true }))).status).toBe(403);
+    expect((await createOrder(req("/orders", actor, "POST", { customerId: denied.id, items: [{ productId: product.id, qty: 1 }], asDraft: true }))).status).toBe(404);
     expect(demoStore.data.visits.some(v => v.id === visit.id)).toBe(true);
     expect((await getVisit(req(`/visits/${visit.id}`, actor), ctx(visit.id))).status).toBe(404);
     const calendar = await (await getPlan(req(`/visit-planner?from=${oldDay}&to=${oldDay}`, actor))).json();

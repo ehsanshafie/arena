@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 // Admin builder for the visit report form (P9): one active form, versioned, fields grouped by section.
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -121,7 +122,7 @@ export function VisitFormBuilder() {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-xl text-[10px] leading-5 text-slate-500">فرم گزارش ویزیت توسط مدیر تعریف می‌شود و روی صفحه ویزیت‌ها «ثبت گزارش» می‌شود. پاسخ‌ها به نسخهٔ فرم گره می‌خورند (formVersion) تا تغییر فرم، گزارش‌های قبلی را بی‌معنی نکند. حذف فرمِ دارای پاسخ ممنوع است — آن را غیرفعال کنید.</p>
+        <p className="max-w-xl text-[10px] leading-5 text-slate-500">فرم گزارش ویزیت توسط مدیر تعریف می‌شود و روی صفحه ویزیت‌ها «ثبت گزارش» می‌شود. پاسخ‌های جدید همراه نسخه و تصویر تعریف فرم ذخیره می‌شوند؛ نسخه‌های قدیمی ممکن است تصویر تعریف نداشته باشند. حذف فرمِ دارای پاسخ ممنوع است — آن را غیرفعال کنید.</p>
         <Button onClick={openCreate} className="gap-1.5 text-[11px]"><Plus size={14} />فرم جدید</Button>
       </div>
       <div className="space-y-2">
@@ -129,7 +130,7 @@ export function VisitFormBuilder() {
           <div key={f.id} className={cn("flex flex-wrap items-center gap-2 rounded-2xl border p-3", f.active ? "border-slate-100" : "border-dashed border-slate-200 bg-slate-50/50")}>
             <ClipboardList size={16} className={f.active ? "text-brand-600" : "text-slate-300"} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[11.5px] font-bold text-slate-700">{f.name}</p>
+              <Link href={`/forms/${encodeURIComponent(f.id)}`} className="block truncate text-[11.5px] font-bold text-brand-700 hover:underline">{f.name} ←</Link>
               <p className="mt-0.5 text-[9.5px] text-slate-400">{toFaDigits(f.fields.length)} فیلد · {toFaDigits(new Set(f.fields.map(x => x.section)).size)} بخش · نسخهٔ {toFaDigits(f.version)}</p>
             </div>
             <Badge tone={f.active ? "green" : "slate"}>{f.active ? "فعال" : "غیرفعال"}</Badge>

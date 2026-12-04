@@ -224,6 +224,9 @@ export interface VisitFormResponse {
   customerId: string | null; visitorId: string; submittedAt: string;
   /** gps answers are "lat,lng" strings; signature/photo answers are image data URLs; tables reuse the row-array shape */
   answers: Record<string, CustomFieldValue>;
+  /** Snapshot at submission; absent on older responses. */
+  formSnapshot?: { name: string; fields: VisitFormField[] };
+  submittedBy?: string;
   demo: true;
 }
 export const VISIT_FORM_FIELD_TYPE_LABELS: Record<VisitFormFieldType, string> = {

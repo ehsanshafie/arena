@@ -1,19 +1,22 @@
+import { documentScope } from "@/lib/document-scope";
+import { requireAuth } from "@/lib/server-auth";
+import { notFound } from "@/lib/api-helpers";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import crypto from "node:crypto";
 import { ok, created, withErrors, parseBody } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
-import { authGate, requirePermission, getSession } from "@/lib/server-auth";
+import { requirePermission, getSession } from "@/lib/server-auth";
 import type { StopReview } from "@/lib/types";
 
 // Stop classification workflow (P5): a manager reviews machine-detected stops.
 // Every review is appended (full history); the latest per (visitorId, stopStartTs) is the current verdict.
 export const GET = withErrors(async (req: NextRequest) => {
-  const gate = authGate(req); if (gate) return gate;
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const visitorId = req.nextUrl.searchParams.get("visitorId");
   const ds = demoStore.data;
   const items = ds.stopReviews
-    .filter(r => !visitorId || r.visitorId === visitorId)
+    .filter(r => documentScope(ds, auth.session).allowedOwner(r.visitorId) && (!visitorId || r.visitorId === visitorId))
     .sort((a, b) => b.reviewedAt.localeCompare(a.reviewedAt));
   return ok(items);
 });
@@ -32,6 +35,7 @@ export const POST = withErrors(async (req: NextRequest) => {
   const parsed = await parseBody(req, schema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
+  if (!documentScope(demoStore.data, auth.session).visitor(demoStore.data.users.find(u => u.id === d.visitorId))) return notFound("ویزیتور");
   const review: StopReview = {
     id: `stop-${crypto.randomUUID()}`, visitorId: d.visitorId, stopStartTs: d.stopStartTs,
     action: d.action, note: d.note, reviewedBy: session?.name ?? "نامشخص",

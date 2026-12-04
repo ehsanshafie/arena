@@ -4,7 +4,7 @@ import { GET } from "@/app/api/v1/visitors/[id]/route";
 import { demoStore } from "@/infrastructure/mock/store";
 it("uses confirmed sales and actual linked orders for the visitor profile metrics",async()=>{
  const id="user-vis-01", ds=demoStore.data, visits=ds.visits.filter(v=>v.visitorId===id), orders=ds.orders.filter(o=>o.visitorId===id), sales=orders.filter(o=>["approved","processing","completed"].includes(o.status));
- const data=(await (await GET(new NextRequest(`http://localhost/api/v1/visitors/${id}`),{params:Promise.resolve({id})})).json()).data;
+ const data=(await (await GET(new NextRequest(`http://localhost/api/v1/visitors/${id}`,{headers:{"x-demo-user-id":"user-gm-01"}}),{params:Promise.resolve({id})})).json()).data;
  const completed=visits.filter(v=>v.status==="completed");
  expect(data.stats.totalOrders).toBe(orders.length);
  expect(data.stats.totalSales).toBe(sales.reduce((sum,o)=>sum+o.total,0));
@@ -19,6 +19,6 @@ it("reports respect the team boundary and agree with visitor profile metrics",as
  const data=(await (await reportVisitors(request("visitors","user-sup-01"))).json()).data;
  const team=demoStore.data.users.filter(u=>u.role==="visitor" && u.supervisorId==="user-sup-01");
  expect(data.visitors.map((v:{visitorId:string})=>v.visitorId).sort()).toEqual(team.map(u=>u.id).sort());
- const v=data.visitors[0]; const detail=(await (await GET(new NextRequest("http://localhost"),{params:Promise.resolve({id:v.visitorId})})).json()).data;
+ const v=data.visitors[0]; const detail=(await (await GET(new NextRequest("http://localhost",{headers:{"x-demo-user-id":"user-sup-01"}}),{params:Promise.resolve({id:v.visitorId})})).json()).data;
  expect(v.sales).toBe(detail.stats.totalSales); expect(v.conversionRate).toBe(detail.stats.conversionRate);
 });

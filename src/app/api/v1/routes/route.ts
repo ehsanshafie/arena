@@ -1,3 +1,5 @@
+import { documentScope } from "@/lib/document-scope";
+import { requireAuth } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
@@ -6,8 +8,10 @@ import { canPlanCustomer } from "@/lib/visit-planning";
 import { routesManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const l = listQuery(ds.routes as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
+  const scope = documentScope(ds, auth.session);
+  const l = listQuery(ds.routes.filter(r => scope.allowedOwner(r.visitorId)) as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (r, sp) => {
       const v = sp.get("visitor_id"); if (v && r.visitorId !== v) return false;
       const d = sp.get("date"); if (d && !String(r.date).startsWith(d)) return false;

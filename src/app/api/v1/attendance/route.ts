@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -50,6 +51,10 @@ export const GET = withErrors(async (req: NextRequest) => {
   if (session.role === "visitor") {
     visible = visible.filter(record => attendanceRecordUserId(record) === session.userId);
   } else {
+    if (session.role === "sales_supervisor") {
+      const scope = documentScope(ds, session);
+      visible = visible.filter(record => attendanceRecordUserId(record) === session.userId || scope.allowedOwner(attendanceRecordUserId(record)));
+    }
     const userId = req.nextUrl.searchParams.get("user_id");
     const mode = req.nextUrl.searchParams.get("mode");
     if (userId) visible = visible.filter(record => attendanceRecordUserId(record) === userId);

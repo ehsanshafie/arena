@@ -1,3 +1,5 @@
+import { documentScope } from "@/lib/document-scope";
+import { requireAuth } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
@@ -5,8 +7,10 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { visitorsManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const visitors = ds.users.filter(u => u.role === "visitor");
+  const scope = documentScope(ds, auth.session);
+  const visitors = ds.users.filter(u => scope.visitor(u));
   const sp = req.nextUrl.searchParams;
   const l = listQuery(visitors as unknown as Record<string, unknown>[], sp, {
     filter: (v, sp) => {

@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { ok, withErrors, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
@@ -10,7 +11,7 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   if ("response" in auth) return auth.response;
   const { session } = auth;
   const current = demoStore.data.orders.find(order => order.id === id);
-  if (!current) return notFound("سفارش");
+  if (!current || !documentScope(demoStore.data, auth.session).visit(current)) return notFound("سفارش");
   if (!canTransitionOrder(current.status, "approved")) {
     return fail(409, "INVALID_TRANSITION", `سفارش با وضعیت «${current.status}» قابل تأیید نیست`);
   }

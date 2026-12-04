@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 // Authoritative order creation. The server is the ONLY source of truth for:
 // product prices (catalog), totals (integer Rial math), discount permission limits,
 // stock availability, credit restrictions, gift eligibility (re-evaluated promotions),
@@ -17,8 +18,8 @@ import type { Product, PriceTier } from "@/lib/types";
 export const GET = withErrors(async (req: NextRequest) => {
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const visitor = auth.session.role === "visitor" ? ds.users.find(u => u.id === auth.session.userId && u.role === "visitor") : null;
-  const visible = auth.session.role === "visitor" ? ds.orders.filter(o => o.visitorId === auth.session.userId && !!visitor && ds.customers.some(c => c.id === o.customerId && canPlanCustomer(visitor, c))) : ds.orders;
+  const scope = documentScope(ds, auth.session);
+  const visible = ds.orders.filter(v => scope.visit(v));
   const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (o, sp) => {
       const st = sp.get("status"); if (st && o.status !== st) return false;
@@ -72,16 +73,16 @@ export const POST = withErrors(async (req: NextRequest) => {
   // ── Identity: a visitor can only submit orders for themselves (others need manager roles) ──
   const visitorId = session.role === "visitor" ? session.userId : (d.visitorId ?? session.userId);
   const visitor = ds.users.find(u => u.id === visitorId);
-  if (!visitor) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
+  if (!visitor || !documentScope(ds, session).allowedOwner(visitorId)) return fail(404, "VISITOR_NOT_FOUND", "ویزیتور یافت نشد");
 
   const customer = ds.customers.find(c => c.id === d.customerId);
-  if (!customer) return fail(404, "CUSTOMER_NOT_FOUND", "مشتری یافت نشد");
+  if (!customer || !documentScope(ds, session).customer(customer)) return fail(404, "CUSTOMER_NOT_FOUND", "مشتری یافت نشد");
   if (session.role === "visitor" && !canPlanCustomer(visitor, customer)) return fail(403, "CUSTOMER_NOT_ALLOWED", "برای ثبت سفارش این مشتری دسترسی ندارید");
 
   // ── Idempotency: same clientRequestId ⇒ return the original order instead of duplicating ──
   if (d.clientRequestId) {
     const existing = ds.orders.find(o => o.clientRequestId === d.clientRequestId);
-    if (existing) return ok(existing, undefined, 200);
+    if (existing) return documentScope(ds, session).visit(existing) ? ok(existing, undefined, 200) : fail(409, "REQUEST_ID_CONFLICT", "شناسهٔ درخواست قبلاً استفاده شده است");
   }
 
   if (d.visitId) {

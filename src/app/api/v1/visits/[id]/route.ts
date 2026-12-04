@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
@@ -11,11 +12,7 @@ export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ 
   const ds = demoStore.data;
   const v = ds.visits.find(v => v.id === id);
   if (!v) return notFound("ویزیت");
-  if (auth.session.role === "visitor") {
-    const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
-    const customer = ds.customers.find(c => c.id === v.customerId);
-    if (v.visitorId !== auth.session.userId || !visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("ویزیت");
-  }
+  if (!documentScope(ds, auth.session).visit(v)) return notFound("ویزیت");
   return ok({
     ...v,
     visitor: ds.users.find(u => u.id === v.visitorId) ?? null,
@@ -41,6 +38,7 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const { session } = auth;
   const current = demoStore.data.visits.find(v => v.id === id);
   if (!current) return notFound("ویزیت");
+  if (!documentScope(demoStore.data, session).visit(current)) return notFound("ویزیت");
   if (session.role === "visitor") {
     const visitor = demoStore.data.users.find(u => u.id === session.userId && u.role === "visitor");
     const customer = demoStore.data.customers.find(c => c.id === current.customerId);

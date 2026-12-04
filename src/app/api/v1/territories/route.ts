@@ -1,21 +1,25 @@
+import { requireAuth } from "@/lib/server-auth";
+import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, parseBody, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 import { territoriesManageGate } from "@/lib/server-auth";
 
-export const GET = withErrors(async () => {
+export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
+  const scope = documentScope(ds, auth.session);
   const territories = ds.territories.map(t => {
-    const tCustomers = ds.customers.filter(c => c.territoryId === t.id);
-    const tOrders = ds.orders.filter(o => tCustomers.some(c => c.id === o.customerId) && o.status !== "cancelled" && o.status !== "rejected");
-    const tVisits = ds.visits.filter(v => tCustomers.some(c => c.id === v.customerId));
+    const tCustomers = ds.customers.filter(c => c.territoryId === t.id && scope.customer(c));
+    const tOrders = ds.orders.filter(o => scope.visit(o) && tCustomers.some(c => c.id === o.customerId) && o.status !== "cancelled" && o.status !== "rejected");
+    const tVisits = ds.visits.filter(v => scope.visit(v) && tCustomers.some(c => c.id === v.customerId));
     return {
       ...t,
       customerCount: tCustomers.length,
       sales: tOrders.reduce((s, o) => s + o.total, 0),
       visitCount: tVisits.filter(v => v.status === "completed").length,
-      visitors: ds.users.filter(u => u.role === "visitor" && u.territoryIds.includes(t.id)).map(u => ({ id: u.id, name: u.name })),
+      visitors: ds.users.filter(u => scope.visitor(u) && u.territoryIds.includes(t.id)).map(u => ({ id: u.id, name: u.name })),
     };
   });
   return ok(territories);

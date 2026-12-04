@@ -17,7 +17,7 @@ import { can } from "@/lib/permissions";
 
 type OrderDetail = Omit<Order, "items" | "gifts"> & {
   items: Array<Order["items"][number] & { product: Product | null }>;
-  gifts?: Array<OrderGift & { product?: Product | null }>;
+  gifts?: Array<OrderGift & { product?: Product | null; promotionExists?: boolean }>;
   customer: Customer | null;
   visitor: User | null;
   visit: Visit | null;
@@ -97,7 +97,7 @@ export default function OrderDetailPage() {
               <tbody>
                 {o.items.map((it, i) => (
                   <tr key={i} className="border-b border-slate-50">
-                    <td className="px-3 py-2"><div className="text-[11px] font-semibold text-slate-700">{it.product?.name ?? it.productId}</div><div className="text-[9px] text-slate-400 font-num">{it.product?.sku}</div></td>
+                    <td className="px-3 py-2"><div className="text-[11px] font-semibold text-slate-700">{can(user?.role,"products.manage") && it.product ? <Link className="text-brand-700 hover:underline" href={`/products/${encodeURIComponent(it.productId)}`}>{it.product.name} ←</Link> : it.product?.name ?? it.productId}</div><div className="text-[9px] text-slate-400 font-num">{it.product?.sku}</div></td>
                     <td className="px-3 py-2 font-num text-slate-600">{toFaDigits(it.qty)} {it.product?.unit}</td>
                     <td className="px-3 py-2 font-num text-slate-600">{formatToman(it.unitPrice)}</td>
                     <td className="px-3 py-2 font-num text-slate-500">{it.discountPct > 0 ? `${toFaDigits(it.discountPct)}٪` : "—"}</td>
@@ -122,9 +122,9 @@ export default function OrderDetailPage() {
                 <tbody>
                   {o.gifts.map((g, i) => (
                     <tr key={i} className="border-t border-amber-100/60">
-                      <td className="py-1.5 font-semibold text-slate-700">{g.product?.name ?? g.productId}</td>
+                      <td className="py-1.5 font-semibold text-slate-700">{can(user?.role,"products.manage") && g.product ? <Link className="text-brand-700 hover:underline" href={`/products/${encodeURIComponent(g.productId)}`}>{g.product.name} ←</Link> : g.product?.name ?? g.productId}</td>
                       <td className="py-1.5 font-num text-slate-600">{toFaDigits(g.qty)}</td>
-                      <td className="py-1.5 text-slate-500">{g.reason === "promotion" ? (g.promotionName ? `پروموشن: ${g.promotionName}` : "پروموشن") : `دستی — ${g.manualReason ?? "بدون دلیل ثبت‌شده"}`}</td>
+                      <td className="py-1.5 text-slate-500">{g.reason === "promotion" ? (g.promotionId && g.promotionExists && can(user?.role,"settings.view") ? <Link href={`/promotions/${encodeURIComponent(g.promotionId)}`} className="text-brand-700 hover:underline">پروموشن: {g.promotionName ?? "مشاهده"} ←</Link> : (g.promotionName ? `پروموشن: ${g.promotionName}` : "پروموشن")) : `دستی — ${g.manualReason ?? "بدون دلیل ثبت‌شده"}`}</td>
                       <td className="py-1.5 text-left font-num text-slate-600">{formatToman(g.totalValue, true)}</td>
                     </tr>
                   ))}

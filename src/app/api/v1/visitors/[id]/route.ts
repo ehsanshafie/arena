@@ -1,3 +1,5 @@
+import { documentScope } from "@/lib/document-scope";
+import { requireAuth } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
@@ -5,10 +7,11 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { visitorMetrics } from "@/lib/report-scope";
 import { visitorsManageGate } from "@/lib/server-auth";
 
-export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const v = demoStore.data.users.find(u => u.id === id && u.role === "visitor");
-  if (!v) return notFound("ویزیتور");
+  if (!documentScope(demoStore.data, auth.session).visitor(v)) return notFound("ویزیتور");
   const ds = demoStore.data;
   return ok({
     ...v,

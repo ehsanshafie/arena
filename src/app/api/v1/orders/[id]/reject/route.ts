@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
@@ -13,7 +14,7 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const parsed = await parseBody(req, schema);
   if ("response" in parsed) return parsed.response;
   const current = demoStore.data.orders.find(order => order.id === id);
-  if (!current) return notFound("سفارش");
+  if (!current || !documentScope(demoStore.data, auth.session).visit(current)) return notFound("سفارش");
   if (!canTransitionOrder(current.status, "rejected")) {
     return fail(409, "INVALID_TRANSITION", `سفارش با وضعیت «${current.status}» قابل رد نیست`);
   }

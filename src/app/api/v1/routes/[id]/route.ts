@@ -1,3 +1,5 @@
+import { documentScope } from "@/lib/document-scope";
+import { requireAuth } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
@@ -5,12 +7,14 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { canPlanCustomer } from "@/lib/visit-planning";
 import { routesManageGate } from "@/lib/server-auth";
 
-export const GET = withErrors(async (_req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const ds = demoStore.data;
+  const scope = documentScope(ds, auth.session);
   const r = ds.routes.find(r => r.id === id);
-  if (!r) return notFound("مسیر");
-  const stops = r.stops.map(s => ({ ...s, customer: ds.customers.find(c => c.id === s.customerId) ?? null }));
+  if (!r || !scope.allowedOwner(r.visitorId)) return notFound("مسیر");
+  const stops = r.stops.filter(s => scope.customer(ds.customers.find(c => c.id === s.customerId))).map(s => ({ ...s, customer: ds.customers.find(c => c.id === s.customerId) ?? null }));
   return ok({ ...r, stops, visitor: ds.users.find(u => u.id === r.visitorId) ?? null });
 });
 

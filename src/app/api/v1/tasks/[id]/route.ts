@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
@@ -23,12 +24,16 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
   const t0 = demoStore.data.tasks.find(t => t.id === id);
-  if (!t0) return notFound("وظیفه");
+  if (!t0 || !documentScope(demoStore.data, session).task(t0)) return notFound("وظیفه");
+  const scope = documentScope(demoStore.data, session);
+  if (d.visitorId && !scope.visitor(demoStore.data.users.find(u => u.id === d.visitorId))) return notFound("ویزیتور");
+  if (d.customerId && !scope.customer(demoStore.data.customers.find(c => c.id === d.customerId))) return notFound("مشتری");
   if (session.role === "visitor" && t0.customerId) {
     const visitor = demoStore.data.users.find(u => u.id === session.userId && u.role === "visitor");
     const customer = demoStore.data.customers.find(c => c.id === t0.customerId);
     if (!visitor || !customer || !canPlanCustomer(visitor, customer)) return notFound("وظیفه");
   }
+  if (d.dueDate && !Number.isFinite(Date.parse(d.dueDate))) return fail(422, "INVALID_DATE", "تاریخ نامعتبر است");
   const statusOnly = Object.keys(d).every(k => k === "status");
   const isOwner = t0.visitorId === session.userId;
   // owner may only flip status of their own task; anything broader needs tasks.manage

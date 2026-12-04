@@ -1,6 +1,7 @@
 "use client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useAuth } from "@/lib/store/auth";
 import { ToastProvider } from "@/components/ui";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -14,8 +15,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
       queued = true;
       queueMicrotask(() => { queued = false; void client.invalidateQueries({}, { cancelRefetch: false }); });
     };
-    window.addEventListener("demo:data-changed", refresh);
-    return () => window.removeEventListener("demo:data-changed", refresh);
+    const unsubscribe = useAuth.subscribe((state, previous) => { if (state.user?.id !== previous.user?.id) client.clear(); });
+    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("cheraghestan-data-changed");
+    const localChange = () => { refresh(); channel?.postMessage("changed"); };
+    if (channel) channel.onmessage = event => { if (event.data === "changed") refresh(); };
+    window.addEventListener("demo:data-changed", localChange);
+    return () => { window.removeEventListener("demo:data-changed", localChange); channel?.close(); unsubscribe(); };
   }, [client]);
   return (
     <QueryClientProvider client={client}>

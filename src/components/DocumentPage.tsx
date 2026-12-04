@@ -7,7 +7,7 @@ import { api } from "@/infrastructure/api/client";
 import { Card, DemoBadge, Spinner } from "@/components/ui";
 import { RelatedGroups } from "@/components/RelatedDocuments";
 import type { DocumentKind, DocumentRelations } from "@/lib/related-documents";
-const base:Partial<Record<DocumentKind,{href:string;label:string}>>={task:{href:"/tasks",label:"وظایف"},route:{href:"/routes",label:"مسیرها"},product:{href:"/products",label:"کالاها"}};
+const base:Partial<Record<DocumentKind,{href:string;label:string}>>={task:{href:"/tasks",label:"وظایف"},route:{href:"/routes",label:"مسیرها"},product:{href:"/products",label:"کالاها"},promotion:{href:"/promotions",label:"پروموشن‌ها"},form:{href:"/settings",label:"تنظیمات"},"form-response":{href:"/visits",label:"ویزیت‌ها"}};
 export function DocumentPage({kind}:{kind:DocumentKind}) {
   const {id}=useParams<{id:string}>();
   const user=useAuth(s=>s.user);

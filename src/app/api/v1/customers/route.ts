@@ -1,15 +1,15 @@
+import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAuth, requirePermission } from "@/lib/server-auth";
-import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
-import { canPlanCustomer } from "@/lib/visit-planning";
+import { ok, created, withErrors, listQuery, apiMeta, parseBody, notFound } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (req: NextRequest) => {
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
-  const visitor = auth.session.role === "visitor" ? ds.users.find(u => u.id === auth.session.userId && u.role === "visitor") : null;
-  const visible = auth.session.role === "visitor" ? ds.customers.filter(c => visitor && canPlanCustomer(visitor, c)) : ds.customers;
+  const scope = documentScope(ds, auth.session);
+  const visible = ds.customers.filter(v => scope.customer(v));
   const l = listQuery(visible as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {
     filter: (c, sp) => {
       const t = sp.get("territory_id"); if (t && c.territoryId !== t) return false;
@@ -49,9 +49,11 @@ export const POST = withErrors(async (req: NextRequest) => {
   const d = parsed.data;
   // Duplicate phone detection
   const ds = demoStore.data;
+  const scope = documentScope(ds, auth.session);
+  if (d.assignedVisitorId && !scope.visitor(ds.users.find(u => u.id === d.assignedVisitorId))) return notFound("ویزیتور");
   const dup = ds.customers.find(c => c.phones.some(p => d.phones.includes(p)));
   if (dup && !d.bypassDuplicateCheck) {
-    return new Response(JSON.stringify({ success: false, error: { code: "DUPLICATE_PHONE", message: `مشتری مشابهی با این شماره ثبت شده است: ${dup.name}`, details: { existingId: dup.id } } }), { status: 409, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ success: false, error: { code: "DUPLICATE_PHONE", message: scope.customer(dup) ? `مشتری مشابهی با این شماره ثبت شده است: ${dup.name}` : "مشتری مشابهی با این شماره ثبت شده است", ...(scope.customer(dup) ? { details: { existingId: dup.id } } : {}) } }), { status: 409, headers: { "content-type": "application/json" } });
   }
   const id = `cust-${String(Date.now()).slice(-6)}`;
   const customer = demoStore.mutate(ds2 => {
@@ -63,7 +65,7 @@ export const POST = withErrors(async (req: NextRequest) => {
       creditLimit: 500_000_000, // سقف پیش‌فرض برای مشتری جدید — قابل تنظیم توسط مالی
       priceTier: d.priceTier,
       customValues: {},
-      createdAt: new Date().toISOString(), createdBy: d.assignedVisitorId ?? "user-gm-01",
+      createdAt: new Date().toISOString(), createdBy: auth.session.userId,
       notes: [], totalPurchases: 0, lastVisitAt: null, nextVisitAt: null,
     };
     ds2.customers.push(c);

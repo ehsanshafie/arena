@@ -1,3 +1,4 @@
+import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
@@ -12,11 +13,9 @@ export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ 
   const ds = demoStore.data;
   const c = ds.customers.find(c => c.id === id);
   if (!c) return notFound("مشتری");
-  if (auth.session.role === "visitor") {
-    const visitor = ds.users.find(u => u.id === auth.session.userId && u.role === "visitor");
-    if (!visitor || !canPlanCustomer(visitor, c)) return notFound("مشتری");
-  }
-  const ownRecord = (visitorId: string) => auth.session.role !== "visitor" || visitorId === auth.session.userId;
+  const scope = documentScope(ds, auth.session);
+  if (!scope.customer(c)) return notFound("مشتری");
+  const ownRecord = (visitorId: string) => scope.allowedOwner(visitorId);
   const visits = ds.visits.filter(v => v.customerId === id && ownRecord(v.visitorId)).sort((a, b) => b.plannedAt.localeCompare(a.plannedAt));
   const orders = ds.orders.filter(o => o.customerId === id && ownRecord(o.visitorId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const tasks = ds.tasks.filter(t => t.customerId === id && ownRecord(t.visitorId));
@@ -56,6 +55,10 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   // Visitors may only touch their field values + notes; everything else requires customers.manage
   const touchesOnlyFieldValues = Object.keys(d).every(k => k === "customValues" || k === "addNote");
   let actorName = "نامشخص";
+  const sessionAuth = requireAuth(req); if ("response" in sessionAuth) return sessionAuth.response;
+  const scope = documentScope(demoStore.data, sessionAuth.session);
+  if (!scope.customer(demoStore.data.customers.find(c => c.id === id))) return notFound("مشتری");
+  if (d.assignedVisitorId && !scope.visitor(demoStore.data.users.find(u => u.id === d.assignedVisitorId))) return notFound("ویزیتور");
   if (touchesOnlyFieldValues) {
     const auth = requireAuth(req);
     if ("response" in auth) return auth.response;

@@ -8,6 +8,10 @@ import type { Promotion } from "@/lib/types";
 
 const patchSchema = z.object({
   name: z.string().min(2).optional(),
+  kind: z.enum(["buy_x_get_y", "buy_value_get_gift", "category_gift", "brand_gift"]).optional(),
+  productId: z.string().nullable().optional(),
+  category: z.string().nullable().optional(),
+  brand: z.string().nullable().optional(),
   description: z.string().optional(),
   priority: z.number().int().min(0).max(1000).optional(),
   active: z.boolean().optional(),
@@ -32,10 +36,17 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   const parsed = await parseBody(req, patchSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
+  if ([d.startsAt, d.endsAt].some(v => v && !Number.isFinite(Date.parse(v)))) return fail(422, "INVALID_DATE", "تاریخ پروموشن نامعتبر است");
   const updated = demoStore.mutate(ds => {
     const p = ds.promotions.find(p => p.id === id);
     if (!p) return null;
     if (d.giftProductId && !ds.products.some(pr => pr.id === d.giftProductId)) return "GIFT_PRODUCT_NOT_FOUND" as const;
+    if (d.productId && !ds.products.some(pr => pr.id === d.productId)) return "PRODUCT_NOT_FOUND" as const;
+    const next = { ...p, ...d };
+    if (["kind", "productId", "category", "brand", "buyQty", "minValue", "tiers"].some(key => key in d)) {
+      if ((next.kind === "buy_x_get_y" && !next.productId) || (next.kind === "category_gift" && !next.category) || (next.kind === "brand_gift" && !next.brand) ||
+        (next.kind === "buy_value_get_gift" ? !(next.minValue || next.tiers?.some(t => t.minValue)) : !(next.buyQty || next.tiers?.some(t => t.minQty)))) return "TRIGGER_INVALID" as const;
+    }
     const startsAt = d.startsAt === undefined ? p.startsAt : d.startsAt ? new Date(d.startsAt).toISOString() : null;
     const endsAt = d.endsAt === undefined ? p.endsAt : d.endsAt ? new Date(d.endsAt).toISOString() : null;
     if (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)) return "PROMOTION_WINDOW_INVALID" as const;
@@ -44,6 +55,8 @@ export const PATCH = withErrors(async (req: NextRequest, ctx: { params: Promise<
   });
   if (updated === null) return notFound("پروموشن");
   if (updated === "GIFT_PRODUCT_NOT_FOUND") return fail(422, "GIFT_PRODUCT_NOT_FOUND", "کالای هدیه یافت نشد");
+  if (updated === "PRODUCT_NOT_FOUND") return fail(422, "PRODUCT_NOT_FOUND", "کالای محرک یافت نشد");
+  if (updated === "TRIGGER_INVALID") return fail(422, "PROMOTION_TRIGGER_REQUIRED", "شرط یا آستانهٔ پروموشن معتبر نیست");
   if (updated === "PROMOTION_WINDOW_INVALID") return fail(422, "PROMOTION_WINDOW_INVALID", "تاریخ پایان باید بعد از شروع باشد");
   return ok(updated);
 });

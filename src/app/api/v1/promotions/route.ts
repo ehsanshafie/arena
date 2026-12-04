@@ -1,3 +1,4 @@
+import { requireAuth } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { ok, created, withErrors, parseBody, fail } from "@/lib/api-helpers";
 import { z } from "zod";
@@ -7,6 +8,7 @@ import type { Promotion, PromotionKind } from "@/lib/types";
 
 // Promotions: list (any role) + create (settings.manage only — GM).
 export const GET = withErrors(async (req: NextRequest) => {
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   // Enrich with resolved product names for UI display
   const productName = (id?: string | null) => ds.products.find(p => p.id === id)?.name ?? null;
@@ -43,6 +45,7 @@ export const POST = withErrors(async (req: NextRequest) => {
   const parsed = await parseBody(req, promoSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
+  if ([d.startsAt, d.endsAt].some(v => v && !Number.isFinite(Date.parse(v)))) return fail(422, "INVALID_DATE", "تاریخ پروموشن نامعتبر است");
   // kind-specific trigger requirements
   const need: Record<PromotionKind, string | null> = {
     buy_x_get_y: d.productId ? null : "برای «خرید X عدد» انتخاب کالای محرک الزامی است",
