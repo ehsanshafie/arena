@@ -125,3 +125,14 @@ describe("role-specific dashboards", () => {
     expect(body.data.kpis.totalVisitors).toBeGreaterThan(0);
   });
 });
+
+it("does not let a sales supervisor request another supervisor's visitor in the overview", async () => {
+  const ownSupervisor = "user-sup-01";
+  const otherVisitor = demoStore.data.users.find(user => user.role === "visitor" && user.supervisorId !== ownSupervisor)!;
+  const response = await getOperationsDashboard(request(`/dashboard/overview?visitor_id=${otherVisitor.id}`, ownSupervisor));
+  expect(response.status).toBe(200);
+  const body = await response.json() as { data: { kpis: { totalVisitors: number; todaySales: number }; recentOrders: unknown[] } };
+  expect(body.data.kpis.totalVisitors).toBe(0);
+  expect(body.data.kpis.todaySales).toBe(0);
+  expect(body.data.recentOrders).toEqual([]);
+});

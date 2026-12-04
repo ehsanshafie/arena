@@ -13,6 +13,6 @@ export const GET = withErrors(async (req: NextRequest) => {
   const sp = req.nextUrl.searchParams;
   const requestedRange = sp.get("range") as RangeKey | null;
   const range = requestedRange && ALLOWED_RANGES.has(requestedRange) ? requestedRange : "30d";
-  const d = computeDashboard(demoStore.data, { range });
+  const d = computeDashboard(demoStore.data, { range, supervisorId: auth.session.role === "sales_supervisor" ? auth.session.userId : null });
   return ok({ salesByDay: d.salesByDay, visitsByDay: d.visitsByDay, territoryPerformance: d.territoryPerformance, topVisitors: d.topVisitors, orderStatusDist: d.orderStatusDist });
 });

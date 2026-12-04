@@ -17,7 +17,7 @@ export const GET = withErrors(async (req: NextRequest) => {
     range: requestedRange && ALLOWED_RANGES.has(requestedRange) ? requestedRange : "today",
     visitorId: sp.get("visitor_id"),
     territoryId: sp.get("territory_id"),
-    supervisorId: sp.get("supervisor_id"),
+    supervisorId: auth.session.role === "sales_supervisor" ? auth.session.userId : sp.get("supervisor_id"),
   });
   // Hydrate recent entities for the dashboard widgets
   const ds = demoStore.data;
@@ -25,6 +25,6 @@ export const GET = withErrors(async (req: NextRequest) => {
     ...result,
     recentOrders: ds.orders.filter(o => result.recentOrders.includes(o.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     recentCustomers: ds.customers.filter(c => result.recentCustomers.includes(c.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    latestActivities: [...ds.activities].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8),
+    latestActivities: result.latestActivities,
   });
 });

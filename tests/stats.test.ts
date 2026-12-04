@@ -30,6 +30,6 @@ describe("dashboard calculations", () => {
     const terr = ds.territories[0].id;
     const filtered = computeDashboard(ds, { range: "30d", territoryId: terr }, now);
     expect(filtered.kpis.totalVisitors).toBeLessThanOrEqual(12);
-    expect(filtered.territoryPerformance.length).toBe(8); // still global list, fine
+    expect(filtered.territoryPerformance.map(t => t.id)).toEqual([terr]);
   });
 });
