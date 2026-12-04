@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ok, parseBody, withErrors, fail } from "@/lib/api-helpers";
 import { DEMO_ACCOUNTS } from "@/lib/permissions";
 import { demoStore } from "@/infrastructure/mock/store";
-import { checkLoginThrottle, issueDemoToken } from "@/lib/server-auth";
+import { checkLoginThrottle, issueDemoToken, setDemoAuthCookie } from "@/lib/server-auth";
 
 const schema = z.object({ username: z.string().min(3).max(120), password: z.string().min(4).max(200) });
 
@@ -24,9 +24,11 @@ export const POST = withErrors(async (req: NextRequest) => {
   const account = DEMO_ACCOUNTS.find(a => a.username === parsed.data.username && a.password === parsed.data.password);
   if (!account) return fail(401, "INVALID_CREDENTIALS", "نام کاربری یا رمز عبور اشتباه است");
   const user = demoStore.data.users.find(u => u.id === account.userId)!;
-  return ok({
+  const token = issueDemoToken(user.id);
+  const response = ok({
     user: { id: user.id, name: user.name, role: user.role, title: user.title, phone: user.phone, avatarColor: user.avatarColor, initials: user.initials },
-    token: issueDemoToken(user.id),
+    token,
     demo: true,
   });
+  return setDemoAuthCookie(response, token, req);
 });

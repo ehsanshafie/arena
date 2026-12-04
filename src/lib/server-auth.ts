@@ -14,7 +14,8 @@ export interface ServerSession { userId: string; role: Role; name: string }
 // claims let a token issued by /auth/login be verified by any API route without a registry.
 // This is demo-only; production authentication belongs in Laravel Sanctum.
 const TOKEN_PREFIX = "demo-token-";
-const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+export const DEMO_AUTH_COOKIE = "cheraghestan-demo-session";
+export const DEMO_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 const DEMO_FALLBACK_SECRET = "cheraghestan-demo-token-signing-key-change-for-production";
 interface DemoTokenClaims { sub: string; exp: number; nonce: string }
 
@@ -31,11 +32,27 @@ function sign(payload: string): string {
 export function issueDemoToken(userId: string): string {
   const claims: DemoTokenClaims = {
     sub: userId,
-    exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
+    exp: Math.floor(Date.now() / 1000) + DEMO_TOKEN_TTL_SECONDS,
     nonce: crypto.randomBytes(16).toString("base64url"),
   };
   const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
   return `${TOKEN_PREFIX}${payload}.${sign(payload)}`;
+}
+
+function demoAuthCookieOptions(req: NextRequest) {
+  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+  const secure = process.env.NODE_ENV === "production" || req.nextUrl.protocol === "https:" || forwardedProto === "https";
+  return { httpOnly: true, sameSite: secure ? "none" as const : "lax" as const, secure, path: "/" };
+}
+
+export function setDemoAuthCookie(response: NextResponse, token: string, req: NextRequest): NextResponse {
+  response.cookies.set(DEMO_AUTH_COOKIE, token, { ...demoAuthCookieOptions(req), maxAge: DEMO_TOKEN_TTL_SECONDS });
+  return response;
+}
+
+export function clearDemoAuthCookie(response: NextResponse, req: NextRequest): NextResponse {
+  response.cookies.set(DEMO_AUTH_COOKIE, "", { ...demoAuthCookieOptions(req), maxAge: 0 });
+  return response;
 }
 
 function decodeDemoToken(token: string): DemoTokenClaims | null {
@@ -60,14 +77,17 @@ function decodeDemoToken(token: string): DemoTokenClaims | null {
 /** Resolves the session from Authorization: Bearer <signed demo token issued at login>. */
 export function getSession(req: NextRequest): ServerSession | null {
   if (process.env.DEMO_AUTH_ENABLED === "false") return null; // demo auth explicitly disabled
-  const h = req.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(demo-token-[A-Za-z0-9_.-]+)$/.exec(h.trim());
-  if (!match) return null;
-  const claims = decodeDemoToken(match[1]);
-  if (!claims) return null;
-  const u = demoStore.data.users.find(user => user.id === claims.sub);
-  if (!u) return null;
-  return { userId: u.id, role: u.role, name: u.name };
+  const authorization = req.headers.get("authorization") ?? "";
+  const bearerToken = /^Bearer\s+(demo-token-[A-Za-z0-9_.-]+)$/.exec(authorization.trim())?.[1];
+  // Cookie auth avoids depending on client-side localStorage rehydration; retain Bearer for API clients.
+  const tokens = [req.cookies.get(DEMO_AUTH_COOKIE)?.value, bearerToken].filter((token): token is string => Boolean(token));
+  for (const token of tokens) {
+    const claims = decodeDemoToken(token);
+    if (!claims) continue;
+    const user = demoStore.data.users.find(candidate => candidate.id === claims.sub);
+    if (user) return { userId: user.id, role: user.role, name: user.name };
+  }
+  return null;
 }
 
 const unauthorized = () =>

@@ -44,6 +44,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
   const token = readDemoToken();
   const doFetch = () => fetch(`/api/v1${path}${qs}`, {
     method,
+    credentials: "same-origin",
     headers: {
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),

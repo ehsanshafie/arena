@@ -8,12 +8,12 @@ import { GET as getNotifications, POST as markNotificationsRead } from "@/app/ap
 import { PATCH as patchNotification } from "@/app/api/v1/notifications/[id]/route";
 import { demoStore } from "@/infrastructure/mock/store";
 import { DEMO_ACCOUNTS } from "@/lib/permissions";
-import { issueDemoToken } from "@/lib/server-auth";
+import { DEMO_AUTH_COOKIE, issueDemoToken } from "@/lib/server-auth";
 import type { AppNotification } from "@/lib/types";
 
-const request = (path: string, token?: string, method = "GET", body?: unknown) => new NextRequest(`http://localhost/api/v1${path}`, {
+const request = (path: string, token?: string, method = "GET", body?: unknown, cookie?: string) => new NextRequest(`http://localhost/api/v1${path}`, {
   method,
-  headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+  headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 const createdNotificationIds: string[] = [];
@@ -106,6 +106,26 @@ describe("role-specific dashboards", () => {
       const dashboard = await getOperationsDashboard(request("/dashboard/overview", loginBody.data.token));
       expect(dashboard.status).toBe(200);
     }
+
+    const setCookie = loginResponse.headers.get("set-cookie");
+    expect(setCookie).toContain(`${DEMO_AUTH_COOKIE}=`);
+    const cookiePair = setCookie?.split(";")[0];
+    const cookieDashboard = account.userId === "user-vis-01"
+      ? await getVisitorDashboard(request("/dashboard/visitor", undefined, "GET", undefined, cookiePair))
+      : await getOperationsDashboard(request("/dashboard/overview", undefined, "GET", undefined, cookiePair));
+    expect(cookieDashboard.status).toBe(200);
+  });
+
+  it("sets a secure SameSite=None session cookie for HTTPS preview origins", async () => {
+    const response = await loginDemo(new NextRequest("https://preview.example/api/v1/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "gm@cheraghestan.ir", password: "demo1234" }),
+    }));
+    expect(response.status).toBe(200);
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    expect(setCookie.toLowerCase()).toContain("samesite=none");
+    expect(setCookie.toLowerCase()).toContain("; secure");
   });
 
   it("rejects a token if its signature is modified", async () => {
