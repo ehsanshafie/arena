@@ -12,6 +12,8 @@ import { api } from "@/infrastructure/api/client";
 import { Button, Card, CardHeader, Badge, Modal, Input, Select, Label, Textarea, Spinner, useToast, DemoBadge, EmptyState } from "@/components/ui";
 import { cn, toFaDigits, formatJalali } from "@/lib/format";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { can } from "@/lib/permissions";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
 import type { Product, Promotion, PromotionKind } from "@/lib/types";
@@ -60,7 +62,8 @@ export default function PromotionsPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const user = useAuth(s => s.user);
-  const canManage = can(user?.role, "settings.manage");
+  const access = useAccess();
+  const canManage = can(user?.role, "settings.manage") && access.canEdit("promotions");
 
   const { data: promos = [], isLoading } = useQuery({
     queryKey: ["promotions-admin"],
@@ -184,6 +187,7 @@ export default function PromotionsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><Gift size={20} className="text-brand-700" />هدایا و پروموشن‌ها</h1>
+          <ReadOnlyNotice feature="promotions" className="mt-2" />
           <p className="mt-0.5 text-[11px] text-slate-500">مدیریت کمپین‌های هدیه — ارزش هدایا همیشه در سرور از مأخذ کالا محاسبه می‌شود</p>
         </div>
         <div className="flex items-center gap-2">

@@ -13,6 +13,7 @@ import { Card, CardHeader, Badge, Button, Modal, Textarea, DemoBadge, Spinner, u
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
 import { ORDER_STATUS_LABELS, ORDER_PAYMENT_METHOD_LABELS, type Customer, type Order, type OrderGift, type OrderStatus, type Product, type Visit, type User } from "@/lib/types";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
 import { can } from "@/lib/permissions";
 
 type OrderDetail = Omit<Order, "items" | "gifts"> & {
@@ -29,8 +30,9 @@ export default function OrderDetailPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const user = useAuth(s => s.user);
-  const canApprove = can(user?.role, "orders.approve");
-  const canFulfill = can(user?.role, "orders.fulfill");
+  const access = useAccess();
+  const canApprove = can(user?.role, "orders.approve") && access.canEdit("order_approve");
+  const canFulfill = can(user?.role, "orders.fulfill") && access.canEdit("order_fulfill");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 

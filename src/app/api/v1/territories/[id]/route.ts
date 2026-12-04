@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, territoriesViewGate } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound } from "@/lib/api-helpers";
@@ -6,6 +6,7 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { territoriesManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = territoriesViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const t = demoStore.data.territories.find(t => t.id === id);

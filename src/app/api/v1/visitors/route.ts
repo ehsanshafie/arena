@@ -1,5 +1,5 @@
 import { documentScope } from "@/lib/document-scope";
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, visitorsViewGate } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
@@ -7,6 +7,7 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { visitorsManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const gate = visitorsViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const scope = documentScope(ds, auth.session);

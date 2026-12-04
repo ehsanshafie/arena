@@ -3,9 +3,10 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
-import { requireAuth, requirePermission } from "@/lib/server-auth";
+import { requireAuth, requirePermission, tasksViewGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const gate = tasksViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   // Auto-flag overdue tasks

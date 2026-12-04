@@ -22,6 +22,7 @@ const ds = (over: Partial<DemoDataset>): DemoDataset => ({
   ], routes: [], tasks: [], attendance: [], notifications: [], activities: [], locations: [],
   customerFieldGroups: [], customerFieldDefinitions: [], promotions: [], automationRules: [],
   visitFormDefinitions: [], visitFormResponses: [], stopReviews: [], reportTemplates: [],
+  accessControl: { defaults: { sales_supervisor: {}, visitor: {} }, overrides: {}, updatedAt: null, updatedBy: null },
   seedVersion: 8, generatedAt: iso(0),
   ...over,
 });

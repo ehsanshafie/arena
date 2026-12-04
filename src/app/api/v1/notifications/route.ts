@@ -2,12 +2,13 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, featureViewGate } from "@/lib/server-auth";
 import { visibleNotifications } from "@/lib/notification-scope";
 import { notificationTarget } from "@/lib/document-links";
 import { runRuleEvaluation } from "@/lib/rule-runtime";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const viewGate = featureViewGate("notifications")(req); if (viewGate) return viewGate;
   const auth = requireAuth(req);
   if ("response" in auth) return auth.response;
   // Lazy rule evaluation (demo): creates persisted, cooldown-suppressed notifications.

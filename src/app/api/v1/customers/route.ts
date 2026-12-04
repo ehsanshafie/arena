@@ -1,11 +1,12 @@
 import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireAuth, requirePermission } from "@/lib/server-auth";
+import { requireAuth, requirePermission, customersViewGate, featureEditGate } from "@/lib/server-auth";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, notFound } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const gate = customersViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const scope = documentScope(ds, auth.session);
@@ -42,8 +43,8 @@ const createSchema = z.object({
   bypassDuplicateCheck: z.boolean().optional(),
 });
 export const POST = withErrors(async (req: NextRequest) => {
-  const auth = requirePermission(req, "customers.manage");
-  if ("response" in auth) return auth.response;
+  const auth = requireAuth(req); if ("response" in auth) return auth.response;
+  const editGate = featureEditGate("customer_create")(req); if (editGate) return editGate;
   const parsed = await parseBody(req, createSchema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;

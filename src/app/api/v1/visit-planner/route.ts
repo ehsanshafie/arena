@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { demoStore } from "@/infrastructure/mock/store";
 import { created, fail, notFound, ok, parseBody, withErrors } from "@/lib/api-helpers";
-import { requireAuth, type ServerSession } from "@/lib/server-auth";
+import { requireAuth, type ServerSession, featureViewGate } from "@/lib/server-auth";
 import { ATTENDANCE_TIMEZONE, tehranDateKey } from "@/lib/attendance";
 import { businessTimeToIso, canPlanCustomer, defaultPlanningAccess, isDateKey, isInsideVisitorTerritory } from "@/lib/visit-planning";
 import { ORDER_STATUS_LABELS, TASK_STATUS_LABELS, VISIT_STATUS_LABELS, type User } from "@/lib/types";
@@ -11,6 +11,7 @@ function allowedTarget(session: ServerSession, visitor: User) {
   return session.role === "visitor" ? visitor.id === session.userId : session.role === "sales_supervisor" ? visitor.supervisorId === session.userId : ["general_manager", "operations_manager"].includes(session.role);
 }
 export const GET = withErrors(async (req: NextRequest) => {
+  const viewGate = featureViewGate("visit_planner")(req); if (viewGate) return viewGate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const sp = req.nextUrl.searchParams;
   const id = auth.session.role === "visitor" ? auth.session.userId : sp.get("visitor_id");

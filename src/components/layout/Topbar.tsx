@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Search, Bell, LogOut, UserRound, Settings, ChevronDown, CalendarDays, Map, Menu } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth, useSidebar } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
 import { cn, formatJalali, timeAgoFa, toFaDigits } from "@/lib/format";
 import { api, setDemoAuthUserId } from "@/infrastructure/api/client";
 import { Avatar, Badge } from "@/components/ui";
@@ -20,6 +21,7 @@ const CRUMBS: Record<string, string> = {
 export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void; onOpenMenu: () => void }) {
   const { user, logout } = useAuth();
   const { collapsed } = useSidebar();
+  const access = useAccess();
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -74,12 +76,12 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
         {formatJalali(today, true)}
       </div>
 
-      <Link href="/map" title="نقشه ۳۶۰ درجه" className="hidden items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-extrabold text-emerald-800 hover:bg-emerald-100 sm:flex"><Map size={13} />نقشه ۳۶۰ درجه</Link>
+      {access.canView("live_map") && <Link href="/map" title="نقشه ۳۶۰ درجه" className="hidden items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-extrabold text-emerald-800 hover:bg-emerald-100 sm:flex"><Map size={13} />نقشه ۳۶۰ درجه</Link>}
 
       <SyncChip />
 
       {/* Global search trigger */}
-      {user.role !== "visitor" && <button onClick={onOpenSearch} aria-label="جستجوی سراسری"
+      {user.role !== "visitor" && access.canView("customers_list") && <button onClick={onOpenSearch} aria-label="جستجوی سراسری"
         className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:border-brand-300 hover:text-brand-700 sm:w-auto sm:justify-between sm:px-2.5 lg:w-56">
         <span className="flex items-center gap-2"><Search size={15} /><span className="hidden text-[12px] lg:inline">جستجوی سراسری...</span></span>
         <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-bold lg:inline">Ctrl K</kbd>
@@ -134,7 +136,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
               <div className="text-[12px] font-extrabold text-slate-800">{user.name}</div>
               <div className="mt-0.5 flex items-center gap-1.5"><Badge tone="amber">DEMO</Badge><span className="text-[10px] text-slate-400">{user.phone}</span></div>
             </div>
-            {user.role !== "visitor" && <>
+            {user.role !== "visitor" && access.canView("settings") && <>
               <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex min-h-10 items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><UserRound size={14} />پروفایل کاربری</Link>
               <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex min-h-10 items-center gap-2 px-4 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><Settings size={14} />تنظیمات سیستم</Link>
             </>}

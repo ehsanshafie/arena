@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { generateDataset } from "./generator";
+import { defaultAccessControlState, normalizeLevels } from "@/lib/access-control";
 import { DEMO_SEED_VERSION } from "./seed-version";
 import type { DemoDataset } from "@/lib/types";
 
@@ -34,9 +35,31 @@ function isSaneDataset(v: unknown): v is DemoDataset {
   return arrays.every(k => Array.isArray(d[k])) && d.seedVersion === SEED_VERSION;
 }
 
+/**
+ * Fills access-control keys added after a snapshot was written, so an older (but
+ * still version-compatible) file never yields undefined levels. Unknown feature keys
+ * are dropped and invalid values fall back to the built-in baselines.
+ */
+function normalizeAccessControl(ds: DemoDataset): DemoDataset {
+  const stored = (ds as { accessControl?: Partial<DemoDataset["accessControl"]> }).accessControl;
+  const fallback = defaultAccessControlState();
+  ds.accessControl = {
+    defaults: {
+      sales_supervisor: normalizeLevels(stored?.defaults?.sales_supervisor, fallback.defaults.sales_supervisor),
+      visitor: normalizeLevels(stored?.defaults?.visitor, fallback.defaults.visitor),
+    },
+    overrides: Object.fromEntries(
+      Object.entries(stored?.overrides ?? {}).map(([userId, levels]) => [userId, normalizeLevels(levels, {})]),
+    ),
+    updatedAt: typeof stored?.updatedAt === "string" ? stored.updatedAt : null,
+    updatedBy: typeof stored?.updatedBy === "string" ? stored.updatedBy : null,
+  };
+  return ds;
+}
+
 /** Versioned migration hook: returns null when migration is impossible (caller re-seeds). */
 function migrateSnapshot(raw: unknown): DemoDataset | null {
-  if (isSaneDataset(raw)) return raw;
+  if (isSaneDataset(raw)) return normalizeAccessControl(raw);
   return null;
 }
 

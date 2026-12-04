@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, territoriesViewGate } from "@/lib/server-auth";
 import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -7,6 +7,7 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { territoriesManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const gate = territoriesViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const scope = documentScope(ds, auth.session);

@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, settingsViewGate } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, parseBody, fail } from "@/lib/api-helpers";
@@ -6,6 +6,7 @@ import { demoStore } from "@/infrastructure/mock/store";
 import { settingsManageGate } from "@/lib/server-auth";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const viewGate = settingsViewGate(req); if (viewGate) return viewGate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const fields = [...ds.customerFieldDefinitions].sort((a, b) =>

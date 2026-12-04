@@ -2,11 +2,12 @@ import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
-import { requireAuth, isManager } from "@/lib/server-auth";
+import { requireAuth, isManager, visitsViewGate } from "@/lib/server-auth";
 import { demoStore } from "@/infrastructure/mock/store";
 import { canPlanCustomer } from "@/lib/visit-planning";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const gate = visitsViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const scope = documentScope(ds, auth.session);

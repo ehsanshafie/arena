@@ -14,6 +14,7 @@ import {
   CUSTOMER_CATEGORIES, PRODUCT_DEFS, VISIT_PURPOSES, VISIT_RESULTS, TASK_TITLES, NOTIF_DEFS, HQ,
   brandFor, CUSTOMER_FIELD_GROUPS, CUSTOMER_FIELD_DEFINITIONS, PROMOTIONS, BRAND_POOL, DEFAULT_AUTOMATION_RULES, DEFAULT_VISIT_FORM,
 } from "./reference-data";
+import { defaultAccessControlState } from "@/lib/access-control";
 const BRAND_POOL_SAFE = BRAND_POOL;
 
 const SEED = 20261202;
@@ -494,6 +495,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     visitFormResponses: [],
     stopReviews: [],
     reportTemplates: [],
+    accessControl: defaultAccessControlState(),
     seedVersion: DEMO_SEED_VERSION, generatedAt: iso(now),
   };
 }

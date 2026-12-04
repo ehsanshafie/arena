@@ -3,28 +3,29 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Building2, ClipboardCheck, LayoutDashboard, Map, Menu, ShoppingCart } from "lucide-react";
-import { can } from "@/lib/permissions";
 import type { Role } from "@/lib/types";
+import { useAccess } from "@/lib/use-access";
 import { cn } from "@/lib/format";
 
 const VISITOR_ITEMS = [
-  { href: "/dashboard", label: "امروز", icon: LayoutDashboard, permission: "dashboard.view" as const },
-  { href: "/visit-planner", label: "تقویم", icon: ClipboardCheck, permission: "visits.view" as const },
-  { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, permission: "orders.view" as const },
-  { href: "/my-route", label: "مسیر من", icon: Map, permission: "dashboard.view" as const },
-  { href: "/map", label: "نقشه", icon: Map, permission: "map.view" as const },
+  { href: "/my-route", label: "امروز من", icon: LayoutDashboard, feature: "my_day" },
+  { href: "/visit-planner", label: "تقویم", icon: ClipboardCheck, feature: "visit_planner" },
+  { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, feature: "orders" },
+  { href: "/customers", label: "مشتریان", icon: Building2, feature: "customers_list" },
+  { href: "/map", label: "نقشه", icon: Map, feature: "live_map" },
 ];
 const MANAGER_ITEMS = [
-  { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard, permission: "dashboard.view" as const },
-  { href: "/map", label: "نقشه", icon: Map, permission: "map.view" as const },
-  { href: "/customers", label: "مشتریان", icon: Building2, permission: "customers.view" as const },
-  { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, permission: "orders.view" as const },
+  { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard, feature: "operations_dashboard" },
+  { href: "/map", label: "نقشه", icon: Map, feature: "live_map" },
+  { href: "/customers", label: "مشتریان", icon: Building2, feature: "customers_list" },
+  { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, feature: "orders" },
 ];
 
 export function MobileNavigation({ role, onOpenMenu }: { role: Role; onOpenMenu: () => void }) {
   const pathname = usePathname();
+  const access = useAccess();
   const mainItems = role === "visitor" ? VISITOR_ITEMS : MANAGER_ITEMS;
-  const items = mainItems.filter(item => can(role, item.permission));
+  const items = mainItems.filter(item => access.canView(item.feature));
 
   return (
     <nav aria-label="دسترسی سریع" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-2 pt-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] shadow-[0_-4px_18px_rgba(15,23,42,.06)] backdrop-blur md:hidden">

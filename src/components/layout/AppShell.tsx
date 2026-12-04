@@ -9,6 +9,7 @@ import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { GlobalSearch } from "./GlobalSearch";
 import { MobileNavigation } from "./MobileNavigation";
+import { AccessGuard } from "@/components/access/AccessGuard";
 import { cn } from "@/lib/format";
 import type { VisitorStatus } from "@/lib/types";
 
@@ -86,7 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Topbar onOpenSearch={() => setSearchOpen(true)} onOpenMenu={() => setMobileNavOpen(true)} />
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
       <main id="app-main" className={cn("relative h-[100dvh] overflow-y-auto pt-16 pb-20 transition-[margin] duration-300 md:pb-0", collapsed ? "md:mr-[72px]" : "md:mr-[248px]")}>
-        <div className="mx-auto max-w-[1680px] p-3 sm:p-4 lg:p-6">{children}</div>
+        <div className="mx-auto max-w-[1680px] p-3 sm:p-4 lg:p-6"><AccessGuard />{children}</div>
       </main>
       <MobileNavigation role={user.role} onOpenMenu={() => setMobileNavOpen(true)} />
     </div>

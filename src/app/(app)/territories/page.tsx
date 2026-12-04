@@ -11,6 +11,8 @@ import { Button, Card, Badge, Modal, Input, Label, Select, Textarea, DemoBadge, 
 import { cn, formatToman, toFaDigits } from "@/lib/format";
 import { ISFAHAN_DISTRICTS } from "@/infrastructure/mock/reference-data";
 import type { Territory } from "@/lib/types";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 
 const TerritoryMap = dynamic(() => import("@/components/map/TerritoryMap").then(m => m.TerritoryMap), {
   ssr: false,
@@ -36,6 +38,8 @@ const octagon = (lng: number, lat: number, rLng = 0.028, rLat = 0.022): [number,
 
 export default function TerritoriesPage() {
   const qc = useQueryClient();
+  const access = useAccess();
+  const canEditTerritories = access.canEdit("territories");
   const toast = useToast();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<EnrichedTerritory | null>(null);
@@ -78,10 +82,11 @@ export default function TerritoriesPage() {
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><Shapes size={20} className="text-brand-700" />قلمروهای فروش</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">{toFaDigits(territories.length)} قلمرو فعال · {toFaDigits(totals.customers)} مشتری پوشش داده شده · فروش کل: <b className="font-num">{formatToman(totals.sales, true)}</b> · <DemoBadge className="mr-1" /></p>
+          <ReadOnlyNotice feature="territories" className="mt-2" />
         </div>
         <div className="flex items-center gap-2">
           <Link href="/map"><Button variant="secondary"><MapPin size={15} />مشاهده روی نقشه</Button></Link>
-          <Button onClick={openCreate}><Plus size={15} />قلمرو جدید</Button>
+          {canEditTerritories && <Button onClick={openCreate}><Plus size={15} />قلمرو جدید</Button>}
         </div>
       </div>
 

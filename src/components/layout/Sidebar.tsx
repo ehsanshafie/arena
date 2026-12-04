@@ -8,28 +8,28 @@ import {
 import { cn } from "@/lib/format";
 import { useSidebar } from "@/lib/store/auth";
 import type { Role } from "@/lib/types";
-import { can, type Permission } from "@/lib/permissions";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/infrastructure/api/client";
+import { useAccess } from "@/lib/use-access";
 
-const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; perm: Permission; section: string; visitorOnly?: boolean; live?: boolean; badgeKey?: "orders" }> = [
-  { href: "/dashboard", label: "داشبورد مدیریتی", icon: LayoutDashboard, perm: "dashboard.view", section: "overview" },
-  { href: "/my-route", label: "مسیر امروز من", icon: RouteIcon, perm: "dashboard.view", section: "overview", visitorOnly: true },
-  { href: "/map", label: "نقشه ۳۶۰ درجه", icon: Map, perm: "map.view", section: "overview" },
-  { href: "/visitors", label: "ویزیتورها", icon: Users, perm: "visitors.view", section: "operations" },
-  { href: "/customers", label: "مشتریان (CRM)", icon: Building2, perm: "customers.view", section: "operations" },
-  { href: "/visit-planner", label: "تقویم جامع و برنامه‌ریزی", icon: CalendarCheck2, perm: "visits.view", section: "operations" },
-  { href: "/visits", label: "ویزیت‌ها و فعالیت‌ها", icon: ClipboardCheck, perm: "visits.view", section: "operations" },
-  { href: "/orders", label: "سفارشات", icon: ShoppingCart, perm: "orders.view", section: "operations", badgeKey: "orders" },
-  { href: "/products", label: "کالاها و موجودی", icon: Package, perm: "products.manage", section: "operations" },
-  { href: "/routes", label: "برنامه‌ریزی مسیر", icon: RouteIcon, perm: "routes.view", section: "operations" },
-  { href: "/territories", label: "قلمروهای فروش", icon: Shapes, perm: "territories.view", section: "operations" },
-  { href: "/attendance", label: "حضور و غیاب", icon: CalendarCheck2, perm: "attendance.view", section: "operations" },
-  { href: "/tasks", label: "وظایف و پیگیری‌ها", icon: ListTodo, perm: "tasks.view", section: "operations" },
-  { href: "/reports", label: "گزارش‌ها و تحلیل", icon: BarChart3, perm: "reports.view", section: "analysis" },
-  { href: "/promotions", label: "هدایا و پروموشن‌ها", icon: Gift, perm: "settings.view", section: "analysis" },
-  { href: "/notifications", label: "مرکز اعلان‌ها", icon: Bell, perm: "notifications.view", section: "analysis" },
-  { href: "/settings", label: "تنظیمات", icon: Settings, perm: "settings.view", section: "analysis" },
+const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; feature: string; section: string; visitorOnly?: boolean; managerOnly?: boolean; live?: boolean; badgeKey?: "orders" }> = [
+  { href: "/dashboard", label: "داشبورد مدیریتی", icon: LayoutDashboard, feature: "operations_dashboard", section: "overview", managerOnly: true },
+  { href: "/my-route", label: "مسیر امروز من", icon: RouteIcon, feature: "my_day", section: "overview", visitorOnly: true },
+  { href: "/map", label: "نقشه ۳۶۰ درجه", icon: Map, feature: "live_map", section: "overview" },
+  { href: "/visitors", label: "ویزیتورها", icon: Users, feature: "visitors", section: "operations" },
+  { href: "/customers", label: "مشتریان (CRM)", icon: Building2, feature: "customers_list", section: "operations" },
+  { href: "/visit-planner", label: "تقویم جامع و برنامه‌ریزی", icon: CalendarCheck2, feature: "visit_planner", section: "operations" },
+  { href: "/visits", label: "ویزیت‌ها و فعالیت‌ها", icon: ClipboardCheck, feature: "visits", section: "operations" },
+  { href: "/orders", label: "سفارشات", icon: ShoppingCart, feature: "orders", section: "operations", badgeKey: "orders" },
+  { href: "/products", label: "کالاها و موجودی", icon: Package, feature: "products", section: "operations" },
+  { href: "/routes", label: "برنامه‌ریزی مسیر", icon: RouteIcon, feature: "routes", section: "operations" },
+  { href: "/territories", label: "قلمروهای فروش", icon: Shapes, feature: "territories", section: "operations" },
+  { href: "/attendance", label: "حضور و غیاب", icon: CalendarCheck2, feature: "attendance", section: "operations" },
+  { href: "/tasks", label: "وظایف و پیگیری‌ها", icon: ListTodo, feature: "tasks", section: "operations" },
+  { href: "/reports", label: "گزارش‌ها و تحلیل", icon: BarChart3, feature: "reports", section: "analysis" },
+  { href: "/promotions", label: "هدایا و پروموشن‌ها", icon: Gift, feature: "promotions", section: "analysis" },
+  { href: "/notifications", label: "مرکز اعلان‌ها", icon: Bell, feature: "notifications", section: "analysis" },
+  { href: "/settings", label: "تنظیمات و سطوح دسترسی", icon: Settings, feature: "settings", section: "analysis" },
 ];
 
 const SECTION_LABEL: Record<string, string> = { overview: "نمای کلی", operations: "عملیات میدانی", analysis: "تحلیل و مدیریت" };
@@ -37,7 +37,8 @@ const SECTION_LABEL: Record<string, string> = { overview: "نمای کلی", ope
 export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobileOpen: boolean; onCloseMobile: () => void }) {
   const pathname = usePathname();
   const { collapsed, toggle } = useSidebar();
-  const canViewApprovalQueue = can(role, "orders.approve");
+  const access = useAccess();
+  const canViewApprovalQueue = access.canEdit("order_approve");
   const ordersQuery = useQuery({
     queryKey: ["pending-approval-count"],
     queryFn: () => api.get<unknown[]>("/orders", { status: "pending_approval", per_page: 1 }),
@@ -46,7 +47,11 @@ export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobil
   });
   const pendingOrders = ordersQuery.data?.meta?.total ?? 0;
 
-  const visible = NAV.filter(n => can(role, n.perm) && (!n.visitorOnly || role === "visitor"));
+  const visible = NAV.filter(n =>
+    access.canView(n.feature)
+    && (!n.visitorOnly || role === "visitor")
+    && (!n.managerOnly || role !== "visitor"),
+  );
   const sections = ["overview", "operations", "analysis"];
 
   return (

@@ -10,6 +10,8 @@ import { Badge, Button, Card, CardHeader, DemoBadge, Input, Label, Modal, Select
 import { formatNumber, toFaDigits } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import type { Product } from "@/lib/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -49,7 +51,9 @@ export default function ProductsPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const user = useAuth(state => state.user);
-  const canManage = can(user?.role, "products.manage");
+  const access = useAccess();
+  const canEditCatalog = access.canEdit("products");
+  const canManage = can(user?.role, "products.manage") && canEditCatalog;
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -165,6 +169,7 @@ export default function ProductsPage() {
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><Package size={20} className="text-brand-700" />کالاها و موجودی</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">{toFaDigits(products.length)} کالا · قیمت‌ها به ریال · <DemoBadge className="mr-1" /></p>
+          <ReadOnlyNotice feature="products" className="mt-2" />
         </div>
         {canManage && <Button onClick={openCreate}><Plus size={15} />کالای جدید</Button>}
       </div>

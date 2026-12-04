@@ -11,6 +11,8 @@ import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Badge, Button, Card, CardHeader, DemoBadge, Input, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { ATTENDANCE_STATUS_LABELS, type AttendanceRecord, type AttendanceSelfState } from "@/lib/types";
 import { formatJalali, formatTime, toFaDigits } from "@/lib/format";
 
@@ -37,7 +39,7 @@ function readDeviceLocation(): Promise<{ lat: number; lng: number; accuracy: num
   });
 }
 
-function SelfAttendanceCard({ self, name }: { self: AttendanceSelfState; name: string }) {
+function SelfAttendanceCard({ self, name, canPunch = true }: { self: AttendanceSelfState; name: string; canPunch?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const record = self.record;
@@ -92,7 +94,8 @@ function SelfAttendanceCard({ self, name }: { self: AttendanceSelfState; name: s
         </div>
         <Button
           className="min-w-44"
-          disabled={!nextAction || !target || !self.shift.workingDay || actionMutation.isPending}
+          disabled={!canPunch || !nextAction || !target || !self.shift.workingDay || actionMutation.isPending}
+          title={canPunch ? undefined : "سطح دسترسی شما برای حضور و غیاب «فقط نمایش» است"}
           onClick={() => nextAction && actionMutation.mutate(nextAction)}
         >
           {actionMutation.isPending ? <Clock3 size={14} className="animate-pulse" /> : nextAction === "check_in" ? <LogIn size={14} /> : <LogOut size={14} />}
@@ -107,6 +110,9 @@ function SelfAttendanceCard({ self, name }: { self: AttendanceSelfState; name: s
 export default function AttendancePage() {
   const toast = useToast();
   const user = useAuth(s => s.user);
+  const access = useAccess();
+  const canPunchAttendance = access.canEdit("attendance");
+
   const [date, setDate] = useState("");
   const [userId, setUserId] = useState("");
   const [mode, setMode] = useState("");
@@ -165,11 +171,12 @@ export default function AttendancePage() {
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><CalendarCheck2 size={20} className="text-brand-700" />حضور و غیاب</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">پرسنل ثابت در محل کار؛ ویزیتورها در مختصات اولین/آخرین ویزیت · <DemoBadge className="mr-1" /></p>
+          <ReadOnlyNotice feature="attendance" className="mt-2" />
         </div>
         <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
       </div>
 
-      {data?.self && <SelfAttendanceCard self={data.self} name={user?.name ?? "کاربر"} />}
+      {data?.self && <SelfAttendanceCard self={data.self} name={user?.name ?? "کاربر"} canPunch={canPunchAttendance} />}
 
       {!isVisitor && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

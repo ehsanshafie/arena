@@ -1,4 +1,4 @@
-import { requirePermission } from "@/lib/server-auth";
+import { requirePermission, settingsViewGate } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import crypto from "node:crypto";
@@ -9,6 +9,7 @@ import { RULE_TRIGGER_LABELS, type AutomationRule } from "@/lib/types";
 
 // Automation rules: list (any role viewing settings) + create (settings.manage — GM).
 export const GET = withErrors(async (req: NextRequest) => {
+  const viewGate = settingsViewGate(req); if (viewGate) return viewGate;
   const auth = requirePermission(req, "settings.view"); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const rows = ds.automationRules.map(r => ({ ...r, triggerLabel: RULE_TRIGGER_LABELS[r.trigger] }));

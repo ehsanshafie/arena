@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, sessionCanView } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { ok, created, withErrors, parseBody, fail } from "@/lib/api-helpers";
 import { z } from "zod";
@@ -9,6 +9,11 @@ import type { Promotion, PromotionKind } from "@/lib/types";
 // Promotions: list (any role) + create (settings.manage only — GM).
 export const GET = withErrors(async (req: NextRequest) => {
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
+  // Order entry needs the promotion catalog to attach gifts, so «orders» view also
+  // grants read-only access here — the «promotions» feature controls the screen itself.
+  if (!sessionCanView(auth.session, "promotions") && !sessionCanView(auth.session, "orders")) {
+    return fail(403, "FORBIDDEN", "دسترسی این بخش توسط مدیر سامانه بسته شده است");
+  }
   const ds = demoStore.data;
   // Enrich with resolved product names for UI display
   const productName = (id?: string | null) => ds.products.find(p => p.id === id)?.name ?? null;

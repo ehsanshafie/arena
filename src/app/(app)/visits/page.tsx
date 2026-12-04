@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { businessTimeToIso } from "@/lib/visit-planning";
 import { tehranDateKey } from "@/lib/attendance";
 import { outbox } from "@/lib/offline-outbox";
@@ -24,6 +26,9 @@ const statusTone = (s: string) => s === "completed" ? "green" : s === "missed" |
 function VisitsPageInner() {
   const searchParams = useSearchParams();
   const user = useAuth(s => s.user);
+  const access = useAccess();
+  const canEditVisits = access.canEdit("visits");
+  const canReportVisit = access.canEdit("visit_reports");
   const isVisitor = user?.role === "visitor";
   const qc = useQueryClient();
   const toast = useToast();
@@ -115,6 +120,7 @@ function VisitsPageInner() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><ClipboardCheck size={20} className="text-brand-700" />ویزیت‌ها و فعالیت‌ها</h1>
+          <ReadOnlyNotice feature="visits" className="mt-2" />
           <p className="mt-0.5 text-[11px] text-slate-500">برنامه‌ریزی، شروع و ثبت نتیجه ویزیت‌های میدانی · <DemoBadge className="mr-1" /></p>
         </div>
         <div className="flex items-center gap-2">
@@ -124,7 +130,7 @@ function VisitsPageInner() {
             ))}
           </div>
           <Link href="/visit-planner" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-xs font-bold text-white"><CalendarDays size={15} />تقویم و برنامه‌ریزی</Link>
-          <Button variant="secondary" onClick={() => setNewOpen(true)}><Plus size={15} />ویزیت تکی</Button>
+          {canEditVisits && <Button variant="secondary" onClick={() => setNewOpen(true)}><Plus size={15} />ویزیت تکی</Button>}
         </div>
       </div>
 

@@ -11,6 +11,8 @@ import { Button, Card, CardHeader, Badge, Select, Input, Modal, Label, DemoBadge
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
 import { CUSTOMER_CATEGORIES } from "@/infrastructure/mock/reference-data";
 import type { Customer, Territory, User } from "@/lib/types";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 
 const STATUS_LABEL: Record<string, { label: string; tone: "green" | "amber" | "slate" }> = {
   active: { label: "فعال", tone: "green" },
@@ -28,6 +30,9 @@ function CustomersPageInner() {
   const [territoryId, setTerritoryId] = useState("");
   const [visitorId, setVisitorId] = useState("");
   const [status, setStatus] = useState("");
+  const access = useAccess();
+  const canCreate = access.canEdit("customer_create");
+  const showLedger = access.canView("customer_ledger");
   const [createOpen, setCreateOpen] = useState(false);
   const [dupWarning, setDupWarning] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -109,6 +114,7 @@ function CustomersPageInner() {
 
   return (
     <div className="space-y-4">
+      <ReadOnlyNotice />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><Building2 size={20} className="text-brand-700" />مدیریت مشتریان (CRM)</h1>
@@ -117,7 +123,7 @@ function CustomersPageInner() {
         <div className="flex items-center gap-2">
           <Link href="/map"><Button variant="secondary"><MapPin size={15} />نمای نقشه</Button></Link>
           <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
-          <Button onClick={() => setCreateOpen(true)}><UserPlus size={15} />مشتری جدید</Button>
+          {canCreate && <Button onClick={() => setCreateOpen(true)}><UserPlus size={15} />مشتری جدید</Button>}
         </div>
       </div>
 

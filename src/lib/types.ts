@@ -1,4 +1,6 @@
 // ─── Cheraghestan Field Sales — Shared domain types (single source of truth) ───
+import type { AccessControlState } from "./access-control";
+export type { AccessControlState, AccessLevel } from "./access-control";
 
 export type Role = "general_manager" | "sales_supervisor" | "operations_manager" | "visitor";
 export type VisitorStatus =
@@ -343,7 +345,7 @@ export interface AppNotification {
 export type ActivityType =
   | "visitor.moving" | "visitor.arrived" | "visit.started" | "visit.completed" | "visit.missed"
   | "order.created" | "customer.created" | "visitor.offline" | "visitor.online"
-  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "attendance.checkout" | "task.completed" | "order.approved" | "order.rejected" | "order.processing" | "order.completed" | "order.cancelled" | "shift.completed" | "route.created";
+  | "geofence.entered" | "route.deviation" | "attendance.checkin" | "attendance.checkout" | "task.completed" | "order.approved" | "order.rejected" | "order.processing" | "order.completed" | "order.cancelled" | "shift.completed" | "route.created" | "access.updated";
 
 export interface ActivityEvent {
   id: string; type: ActivityType; message: string;
@@ -372,6 +374,8 @@ export interface DemoDataset {
   visitFormResponses: VisitFormResponse[];
   stopReviews: StopReview[];
   reportTemplates: ReportTemplate[];
+  /** Configurable access levels for Supervisor/Visitor (Settings → سطح دسترسی‌ها). */
+  accessControl: AccessControlState;
   seedVersion: number; generatedAt: string;
 }
 

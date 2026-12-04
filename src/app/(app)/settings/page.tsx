@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,21 +17,25 @@ import { PERMISSION_MATRIX, type Permission } from "@/lib/permissions";
 import { ROLE_LABELS, type Role, type User } from "@/lib/types";
 import { useAuth } from "@/lib/store/auth";
 import { can } from "@/lib/permissions";
+import { useAccess } from "@/lib/use-access";
+import { AccessLevelsManager } from "@/components/settings/AccessLevelsManager";
+import { NoAccessPanel, ReadOnlyNotice } from "@/components/access/AccessGuard";
+import type { AccessLevel } from "@/lib/access-control";
 
 const SECTIONS = [
-  { key: "company", label: "اطلاعات شرکت", icon: Building2 },
-  { key: "profile", label: "پروفایل کاربری", icon: UserRound },
-  { key: "users", label: "کاربران و دسترسی‌ها", icon: Users },
-  { key: "custom-fields", label: "فیلدهای سفارشی مشتری", icon: Layers },
-  { key: "rules", label: "قواعد و هشدارها", icon: Siren },
-  { key: "visit-forms", label: "فرم گزارش ویزیت", icon: ClipboardList },
-  { key: "schedule", label: "برنامه کاری ویزیتورها", icon: CalendarClock },
-  { key: "visits", label: "تنظیمات بازدید و GPS", icon: MapPin },
-  { key: "notifications", label: "ترجیحات اعلان‌ها", icon: BellRing },
-  { key: "map", label: "تنظیمات نقشه", icon: Globe },
-  { key: "sync", label: "مرکز همگام‌سازی", icon: CloudUpload },
-  { key: "demo", label: "حالت نمایشی و داده‌ها", icon: Database },
-  { key: "api", label: "اتصال API و Laravel", icon: Plug2 },
+  { key: "users", label: "سطوح دسترسی", icon: Users, feature: "settings_access", group: "امنیت و دسترسی" },
+  { key: "company", label: "اطلاعات شرکت", icon: Building2, feature: "settings", group: "سازمان" },
+  { key: "schedule", label: "برنامه کاری ویزیتورها", icon: CalendarClock, feature: "settings", group: "سازمان" },
+  { key: "profile", label: "پروفایل کاربری", icon: UserRound, feature: "settings", group: "سازمان" },
+  { key: "custom-fields", label: "فیلدهای سفارشی مشتری", icon: Layers, feature: "settings_fields", group: "سفارشی‌سازی" },
+  { key: "rules", label: "قواعد و هشدارها", icon: Siren, feature: "settings_rules", group: "سفارشی‌سازی" },
+  { key: "visit-forms", label: "فرم گزارش ویزیت", icon: ClipboardList, feature: "settings_forms", group: "سفارشی‌سازی" },
+  { key: "visits", label: "تنظیمات بازدید و GPS", icon: MapPin, feature: "settings", group: "عملیات میدانی" },
+  { key: "notifications", label: "ترجیحات اعلان‌ها", icon: BellRing, feature: "settings", group: "عملیات میدانی" },
+  { key: "map", label: "تنظیمات نقشه", icon: Globe, feature: "settings", group: "عملیات میدانی" },
+  { key: "sync", label: "مرکز همگام‌سازی", icon: CloudUpload, feature: "settings_sync", group: "زیرساخت" },
+  { key: "demo", label: "حالت نمایشی و داده‌ها", icon: Database, feature: "settings", group: "زیرساخت" },
+  { key: "api", label: "اتصال API و Laravel", icon: Plug2, feature: "settings", group: "زیرساخت" },
 ] as const;
 
 type SectionKey = typeof SECTIONS[number]["key"];
@@ -63,7 +67,14 @@ export default function SettingsPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const { user } = useAuth();
+  const access = useAccess();
   const [section, setSection] = useState<SectionKey>("company");
+  const [showMatrix, setShowMatrix] = useState(false);
+
+  const visibleSections = SECTIONS.filter(s => access.canView(s.feature));
+  const activeSection = visibleSections.find(s => s.key === section) ?? visibleSections[0];
+  const sectionLevel: AccessLevel = activeSection ? access.level(activeSection.feature) : "none";
+  const readOnly = sectionLevel === "view";
 
   // Company
   const [companyName, setCompanyName] = useLocalSetting("company.name", "شرکت پخش لوازم الکتریکی چراغستان");
@@ -128,7 +139,7 @@ export default function SettingsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><Settings size={20} className="text-brand-700" />تنظیمات سامانه</h1>
-          <p className="mt-0.5 text-[11px] text-slate-500">پیکربندی شرکت، کاربران، رهگیری و اتصال API</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">پیکربندی شرکت، کاربران، سطح دسترسی نقش‌ها، رهگیری و اتصال API</p>
         </div>
         <DemoBadge />
       </div>
@@ -136,22 +147,38 @@ export default function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-4">
         {/* Section nav */}
         <Card className="h-max p-2 lg:col-span-1">
-          <nav className="flex flex-col" aria-label="بخش‌های تنظیمات">
-            {SECTIONS.map(s => (
-              <button key={s.key} onClick={() => setSection(s.key)}
-                className={cn("flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[12px] font-bold transition-colors text-right",
-                  section === s.key ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-50")}>
-                <s.icon size={16} className={section === s.key ? "text-amber-300" : "text-slate-400"} />
-                {s.label}
-              </button>
-            ))}
+          <nav className="flex flex-col gap-0.5" aria-label="بخش‌های تنظیمات">
+            {visibleSections.map((s, i) => {
+              const showGroup = i === 0 || visibleSections[i - 1].group !== s.group;
+              const level = access.level(s.feature);
+              const active = activeSection?.key === s.key;
+              return (
+                <div key={s.key}>
+                  {showGroup && <div className="px-2 pb-1 pt-2 text-[8.5px] font-extrabold uppercase tracking-widest text-slate-400">{s.group}</div>}
+                  <button onClick={() => setSection(s.key)}
+                    className={cn("flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-right text-[12px] font-bold transition-colors",
+                      active ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-50")}>
+                    <s.icon size={16} className={active ? "text-amber-300" : "text-slate-400"} />
+                    <span className="flex-1 truncate">{s.label}</span>
+                    {level === "view" && (
+                      <span title="فقط نمایش" className={cn("rounded px-1 py-0.5 text-[8px] font-extrabold", active ? "bg-white/20 text-white" : "bg-sky-50 text-sky-700")}>نمایش</span>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+            {!visibleSections.length && <p className="px-3 py-6 text-center text-[11px] text-slate-400">دسترسی به هیچ بخشی از تنظیمات ندارید.</p>}
           </nav>
         </Card>
 
         {/* Section content */}
-        <div className="lg:col-span-3">
+        <div className="lg:col-span-3 space-y-2.5">
+          {!activeSection && <NoAccessPanel title="دسترسی تنظیمات بسته است" />}
+          {activeSection && readOnly && <ReadOnlyNotice feature={activeSection.feature} />}
+          {activeSection && (
+            <fieldset disabled={readOnly} className="min-w-0 space-y-2.5 disabled:cursor-not-allowed">
 
-          {section === "company" && (
+          {activeSection?.key === "company" && (
             <Card className="p-5">
               <CardHeader title="اطلاعات شرکت" subtitle="اطلاعات روی پیش‌فاکتور و سربرگ درج می‌شود" icon={Building2} />
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -164,7 +191,7 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {section === "profile" && user && (
+          {activeSection?.key === "profile" && user && (
             <Card className="p-5">
               <CardHeader title="پروفایل کاربری" subtitle="حساب نمایشی متصل به سامانه" icon={UserRound} />
               <div className="mt-2 flex flex-wrap items-center gap-4">
@@ -181,49 +208,63 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {section === "users" && (
-            <Card className="p-5">
-              <CardHeader title="ماتریس دسترسی نقش‌ها" subtitle="پیاده‌سازی فعلی: کنترل سمت کلاینت (دمو) — نسخه نهایی: سیاست‌های سمت سرور Laravel" icon={ShieldCheck} />
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-right text-[10px]">
-                  <thead><tr className="border-b border-slate-100 text-[9px] text-slate-400"><th className="px-2 py-2">مجوز</th>{(["general_manager", "sales_supervisor", "operations_manager"] as Role[]).map(r => <th key={r} className="px-2 py-2">{ROLE_LABELS[r]}</th>)}</tr></thead>
-                  <tbody>
-                    {Object.entries(PERMISSION_LABEL).map(([perm, label]) => (
-                      <tr key={perm} className="border-b border-slate-50">
-                        <td className="px-2 py-1.5 font-semibold text-slate-600">{label}</td>
-                        {(["general_manager", "sales_supervisor", "operations_manager"] as Role[]).map(r => (
-                          <td key={r} className="px-2 py-1.5">{PERMISSION_MATRIX[r].includes(perm as Permission) ? <Check size={13} className="text-emerald-600" /> : <span className="text-slate-300">—</span>}</td>
+          {activeSection?.key === "users" && (
+            <div className="space-y-2.5">
+              <Card className="p-4">
+                <CardHeader title="سطوح دسترسی — کنترل کامل نمایش یا ویرایش"
+                  subtitle="برای سرپرست فروش و ویزیتور، هر بخش از سامانه را بین «بدون دسترسی»، «فقط نمایش» و «نمایش و ویرایش» تنظیم کنید"
+                  icon={ShieldCheck} />
+                <div className="mt-3"><AccessLevelsManager /></div>
+              </Card>
+              <Card className="p-4">
+                <CardHeader title="جدول مرجع مجوزهای ثابت (فقط خواندنی)"
+                  subtitle="ماتریس ثابت نقش‌ها برای مدیر عامل و مدیر عملیات — پایهٔ اعمال در بک‌اند Laravel"
+                  icon={Users}
+                  action={<Button size="sm" variant="secondary" onClick={() => setShowMatrix(v => !v)}>{showMatrix ? "بستن" : "نمایش جدول"}</Button>} />
+                {showMatrix && (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-right text-[10px]">
+                      <thead><tr className="border-b border-slate-100 text-[9px] text-slate-400"><th className="px-2 py-2">مجوز</th>{(["general_manager", "sales_supervisor", "operations_manager", "visitor"] as Role[]).map(r => <th key={r} className="px-2 py-2">{ROLE_LABELS[r]}</th>)}</tr></thead>
+                      <tbody>
+                        {Object.entries(PERMISSION_LABEL).map(([perm, label]) => (
+                          <tr key={perm} className="border-b border-slate-50">
+                            <td className="px-2 py-1.5 font-semibold text-slate-600">{label}</td>
+                            {(["general_manager", "sales_supervisor", "operations_manager", "visitor"] as Role[]).map(r => (
+                              <td key={r} className="px-2 py-1.5">{PERMISSION_MATRIX[r].includes(perm as Permission) ? <Check size={13} className="text-emerald-600" /> : <span className="text-slate-300">—</span>}</td>
+                            ))}
+                          </tr>
                         ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                      </tbody>
+                    </table>
+                    <p className="mt-2 text-[9px] leading-5 text-slate-400">این جدول قابلیت‌های پایهٔ هر نقش را نشان می‌دهد؛ سطح مؤثر نهایی از ترکیب «پیش‌فرض نقش + بازنویسی کاربر» در بخش بالا محاسبه می‌شود و همان مقدار در سرور اعمال می‌گردد.</p>
+                  </div>
+                )}
+              </Card>
+            </div>
           )}
 
-          {section === "custom-fields" && (
+          {activeSection?.key === "custom-fields" && (
             <Card className="p-5">
               <CardHeader title="فیلدهای سفارشی مشتری" subtitle="تعریف نامحدود فیلد بدون تغییر کد یا دیتابیس — مدیریت دسته‌بندی‌ها، برندها و تقاضای فروشگاه‌ها" icon={Layers} />
               <div className="mt-2"><FieldBuilder /></div>
             </Card>
           )}
 
-          {section === "rules" && (
+          {activeSection?.key === "rules" && (
             <Card className="p-5">
               <CardHeader title="قواعد و هشدارهای خودکار" subtitle="قانون‌گذاری بدون تغییر کد: GPS بی‌داده، توقف طولانی، ویزیت از دست‌رفته، تأیید معوق سفارش، مشتری غیرفعال و عبور از اعتبار — خروجی فقط اعلان است" icon={Siren} />
               <div className="mt-2"><RulesManager /></div>
             </Card>
           )}
 
-          {section === "visit-forms" && (
+          {activeSection?.key === "visit-forms" && (
             <Card className="p-5">
               <CardHeader title="فرم گزارش ویزیت" subtitle="تعریف فرم گزارش ویزیت بدون تغییر کد: سوالات، جدول کالا/رقبا، امضا و موقعیت GPS — نسخه‌بندی شده و قابل غیرفعال‌سازی" icon={ClipboardList} />
               <div className="mt-2"><VisitFormBuilder /></div>
             </Card>
           )}
 
-          {section === "schedule" && (
+          {activeSection?.key === "schedule" && (
             <Card className="p-5">
               <CardHeader title="برنامه کاری و تارگت ویزیتورها" subtitle="تارگت روزانه هر ویزیتور (تعداد ویزیت)" icon={CalendarClock} />
               <div className="mt-2 overflow-x-auto">
@@ -245,7 +286,7 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {section === "visits" && (
+          {activeSection?.key === "visits" && (
             <Card className="p-5 space-y-3">
               <CardHeader title="تنظیمات بازدید و GPS" subtitle="قواعد چک‌این/چک‌اوت میدانی" icon={MapPin} />
               <div><Label>شعاع مجاز چک‌این خودکار (متر)</Label><Input type="number" className="w-40 font-num text-left" dir="ltr" value={checkInRadius} onChange={e => setCheckInRadius(e.target.value)} /></div>
@@ -257,7 +298,7 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {section === "notifications" && (
+          {activeSection?.key === "notifications" && (
             <Card className="p-5 space-y-3">
               <CardHeader title="ترجیحات اعلان‌ها" subtitle="کدام رویدادها اعلان ایجاد کنند" icon={BellRing} />
               <Toggle checked={notifOffline} onChange={setNotifOffline} label="آفلاین شدن ویزیتور" />
@@ -269,7 +310,7 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {section === "map" && (
+          {activeSection?.key === "map" && (
             <Card className="p-5 space-y-3">
               <CardHeader title="تنظیمات نقشه" subtitle="Tile provider و لایه‌های پیش‌فرض" icon={Globe} />
               <div><Label>زوم پیش‌فرض نقشه (۹ تا ۱۵)</Label><Input type="number" min={9} max={15} className="w-40 font-num text-left" dir="ltr" value={defaultZoom} onChange={e => setDefaultZoom(e.target.value)} /></div>
@@ -284,9 +325,9 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {section === "sync" && <SyncCenter />}
+          {activeSection?.key === "sync" && <SyncCenter />}
 
-          {section === "demo" && (
+          {activeSection?.key === "demo" && (
             <Card className="p-5">
               <CardHeader title="حالت نمایشی (DEMO MODE)" subtitle="مدیریت داده‌های ساختگی" icon={Database} />
               <div className="mt-2 space-y-3 text-[11px] leading-6 text-slate-600">
@@ -304,7 +345,7 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {section === "api" && (
+          {activeSection?.key === "api" && (
             <Card className="p-5">
               <CardHeader title="اتصال به API و بک‌اند Laravel" subtitle="قرارداد اتصال نسخه تولید" icon={Plug2} />
               <div className="mt-2 space-y-3 text-[11px] leading-7 text-slate-600">
@@ -323,6 +364,8 @@ export default function SettingsPage() {
                 </div>
               </div>
             </Card>
+          )}
+            </fieldset>
           )}
         </div>
       </div>

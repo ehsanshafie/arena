@@ -6,10 +6,12 @@ import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound,
-  Wallet, Receipt, CalendarClock, Save, Building2, Pencil,
+  Wallet, Receipt, CalendarClock, Save, Building2, Pencil, Lock,
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { can } from "@/lib/permissions";
 import { outbox } from "@/lib/offline-outbox";
 import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea } from "@/components/ui";
@@ -38,7 +40,10 @@ export default function CustomerProfilePage() {
   const router = useRouter();
   const qc = useQueryClient();
   const user = useAuth(s => s.user);
-  const canManageCustomer = can(user?.role, "customers.manage");
+  const access = useAccess();
+  const ledgerVisible = access.canView("customer_ledger");
+  const contactsVisible = access.canView("customer_contacts");
+  const canManageCustomer = can(user?.role, "customers.manage") && access.canEdit("customer_edit");
   const toast = useToast();
   const [tab, setTab] = useState("overview");
   const [note, setNote] = useState("");
@@ -106,6 +111,8 @@ export default function CustomerProfilePage() {
         <DemoBadge />
       </div>
 
+      <ReadOnlyNotice feature="customers_list" />
+
       {/* Header */}
       <Card className="p-4">
         <div className="flex flex-wrap items-start gap-4">
@@ -118,19 +125,22 @@ export default function CustomerProfilePage() {
             </div>
             <p className="mt-0.5 text-[11px] text-slate-500">{c.category} · شخص رابط: <b>{c.contactPerson}</b></p>
             <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[10px] text-slate-500">
-              {c.phones.map(p => <a key={p} href={`tel:${p}`} className="flex items-center gap-1 hover:text-brand-700 font-num" dir="ltr"><Phone size={11} />{p}</a>)}
+              {contactsVisible && c.phones.map(p => <a key={p} href={`tel:${p}`} className="flex items-center gap-1 hover:text-brand-700 font-num" dir="ltr"><Phone size={11} />{p}</a>)}
+              {!contactsVisible && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">اطلاعات تماس محدود شده است</span>}
               <span className="flex items-center gap-1"><MapPin size={11} />{c.lat != null ? <span className="font-num" dir="ltr">{c.lat.toFixed(4)}, {c.lng?.toFixed(4)}</span> : "بدون موقعیت ثبت‌شده"}</span>
             </div>
-            <p className="mt-1.5 max-w-2xl text-[10px] leading-5 text-slate-400">{c.address}</p>
+            {contactsVisible && <p className="mt-1.5 max-w-2xl text-[10px] leading-5 text-slate-400">{c.address}</p>}
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-2 text-center">
               <div className="text-[9px] text-slate-400">مانده‌حساب (نمایشی)</div>
-              <div className={cn("text-base font-extrabold font-num", c.outstandingBalance > 0 ? "text-orange-700" : "text-emerald-600")}>{c.outstandingBalance > 0 ? formatToman(c.outstandingBalance, true) : "تسویه"}</div>
+              {ledgerVisible
+                ? <div className={cn("text-base font-extrabold font-num", (c.outstandingBalance ?? 0) > 0 ? "text-orange-700" : "text-emerald-600")}>{(c.outstandingBalance ?? 0) > 0 ? formatToman(c.outstandingBalance ?? 0, true) : "تسویه"}</div>
+                : <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-slate-400"><Lock size={11} />بدون دسترسی</div>}
             </div>
             <div className="flex gap-1.5">
-              <Link href={`/orders/new?customer=${c.id}`}><Button size="sm" className="bg-amber-500 text-[#12312a] hover:bg-amber-400"><ShoppingCart size={13} />ثبت سفارش</Button></Link>
-              <Link href={`/visits?new=${c.id}`}><Button size="sm" variant="secondary"><ClipboardCheck size={13} />برنامه ویزیت</Button></Link>
+              {access.canEdit("order_create") && <Link href={`/orders/new?customer=${c.id}`}><Button size="sm" className="bg-amber-500 text-[#12312a] hover:bg-amber-400"><ShoppingCart size={13} />ثبت سفارش</Button></Link>}
+              {access.canEdit("visit_planner") && <Link href={`/visits?new=${c.id}`}><Button size="sm" variant="secondary"><ClipboardCheck size={13} />برنامه ویزیت</Button></Link>}
             </div>
           </div>
         </div>

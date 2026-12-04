@@ -10,6 +10,8 @@ import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Avatar, Modal, Input, Select, Label, DemoBadge, useToast, EmptyState } from "@/components/ui";
 import { toFaDigits, cn } from "@/lib/format";
 import { VISITOR_STATUS_LABELS, type User, type Territory } from "@/lib/types";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 
 function statusTone(s: string): "green" | "rose" | "sky" | "amber" | "slate" | "violet" {
   switch (s) {
@@ -27,6 +29,8 @@ function VisitorsPageInner() {
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const toast = useToast();
+  const access = useAccess();
+  const canEditVisitors = access.canEdit("visitors");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [createOpen, setCreateOpen] = useState(false);
@@ -80,7 +84,7 @@ function VisitorsPageInner() {
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><Users size={20} className="text-brand-700" />مدیریت ویزیتورها</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">{toFaDigits(counts.total)} ویزیتور فعال · <DemoBadge className="mr-1" /> دادهٔ نمایشی</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}><UserPlus size={16} />ویزیتور جدید</Button>
+        {canEditVisitors && <Button onClick={() => setCreateOpen(true)}><UserPlus size={16} />ویزیتور جدید</Button>}
       </div>
 
       {/* Mini KPIs */}

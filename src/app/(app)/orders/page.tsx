@@ -11,6 +11,8 @@ import { Button, Card, CardHeader, Badge, Select, DemoBadge, useToast } from "@/
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
 import { ORDER_STATUS_LABELS, type Order, type Customer, type User } from "@/lib/types";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { can } from "@/lib/permissions";
 
 function OrdersPageInner() {
@@ -19,7 +21,9 @@ function OrdersPageInner() {
   const qc = useQueryClient();
   const toast = useToast();
   const user = useAuth(s => s.user);
-  const canApprove = can(user?.role, "orders.approve");
+  const access = useAccess();
+  const canApprove = can(user?.role, "orders.approve") && access.canEdit("order_approve");
+  const canCreateOrder = access.canEdit("order_create");
   const isVisitor = user?.role === "visitor";
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [visitorId, setVisitorId] = useState("");
@@ -76,8 +80,9 @@ function OrdersPageInner() {
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><ShoppingCart size={20} className="text-brand-700" />{isVisitor ? "سفارش‌های من" : "مدیریت سفارشات"}</h1>
           <p className="mt-0.5 text-[11px] text-slate-500">{toFaDigits(totals.count)} سفارش ثبت‌شده · فروش امروز: <b className="font-num">{formatToman(totals.today, true)}</b> · <DemoBadge className="mr-1" /></p>
+          <ReadOnlyNotice feature="orders" className="mt-2" />
         </div>
-        <Link href="/orders/new"><Button><Plus size={15} />سفارش جدید</Button></Link>
+        {canCreateOrder && <Link href="/orders/new"><Button><Plus size={15} />سفارش جدید</Button></Link>}
       </div>
 
       {canApprove && pendingCount > 0 && (

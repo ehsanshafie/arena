@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, productsViewGate } from "@/lib/server-auth";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
@@ -8,6 +8,7 @@ import { createProductSchema, normalizeProductSku } from "@/lib/products";
 import type { Product } from "@/lib/types";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const gate = productsViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const l = listQuery(ds.products as unknown as Record<string, unknown>[], req.nextUrl.searchParams, {

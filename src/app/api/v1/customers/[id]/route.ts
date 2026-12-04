@@ -2,12 +2,13 @@ import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
-import { requireAuth, requirePermission } from "@/lib/server-auth";
+import { requireAuth, requirePermission, customersViewGate, sessionCanView } from "@/lib/server-auth";
 import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
 import { mergeCustomValues, validateCustomValues } from "@/lib/field-defs";
 
 export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = customersViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const ds = demoStore.data;
@@ -19,8 +20,15 @@ export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ 
   const visits = ds.visits.filter(v => v.customerId === id && ownRecord(v.visitorId)).sort((a, b) => b.plannedAt.localeCompare(a.plannedAt));
   const orders = ds.orders.filter(o => o.customerId === id && ownRecord(o.visitorId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const tasks = ds.tasks.filter(t => t.customerId === id && ownRecord(t.visitorId));
+  // Financial data is its own configurable feature: hide (not blank) when not granted.
+  const ledgerAllowed = sessionCanView(auth.session, "customer_ledger");
+  const contactsAllowed = sessionCanView(auth.session, "customer_contacts");
   return ok({
     ...c,
+    ...(ledgerAllowed ? {} : { outstandingBalance: null, creditLimit: null, totalPurchases: null }),
+    ...(contactsAllowed ? {} : { phones: [], address: "" }),
+    ledgerVisible: ledgerAllowed,
+    contactsVisible: contactsAllowed,
     assignedVisitor: ds.users.find(u => u.id === c.assignedVisitorId) ?? null,
     territory: ds.territories.find(t => t.id === c.territoryId) ?? null,
     visits, orders, tasks,

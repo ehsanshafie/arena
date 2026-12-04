@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
+import { useAccess } from "@/lib/use-access";
+import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { can } from "@/lib/permissions";
 import { Button, Card, Badge, Modal, Input, Label, Select, Textarea, useToast, Spinner } from "@/components/ui";
 import { cn, formatJalali, toFaDigits } from "@/lib/format";
@@ -23,6 +25,8 @@ const PRIORITY_DOT: Record<TaskPriority, string> = { low: "bg-slate-300", medium
 export default function TasksPage() {
   const qc = useQueryClient();
   const user = useAuth(s => s.user);
+  const access = useAccess();
+  const canManageTasks = access.canEdit("tasks");
   const isVisitor = user?.role === "visitor";
   const toast = useToast();
   const [createOpen, setCreateOpen] = useState(false);
@@ -62,7 +66,7 @@ export default function TasksPage() {
             <option value="">همه ویزیتورها</option>
             {visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </Select>}
-          {can(user?.role, "tasks.manage") && <Button onClick={() => setCreateOpen(true)}><Plus size={15} />وظیفه جدید</Button>}
+          {canManageTasks && <Button onClick={() => setCreateOpen(true)}><Plus size={15} />وظیفه جدید</Button>}
         </div>
       </div>
 

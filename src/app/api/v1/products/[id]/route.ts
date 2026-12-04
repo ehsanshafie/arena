@@ -1,4 +1,4 @@
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, productsViewGate } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
@@ -6,6 +6,7 @@ import { productsManageGate } from "@/lib/server-auth";
 import { normalizeProductSku, updateProductSchema } from "@/lib/products";
 
 export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const gate = productsViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const product = demoStore.data.products.find(product => product.id === id);

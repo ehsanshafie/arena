@@ -5,11 +5,12 @@ import { z } from "zod";
 import { ok, withErrors, parseBody, notFound, fail } from "@/lib/api-helpers";
 import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
-import { hasPermission, isManager, requireAuth } from "@/lib/server-auth";
+import { hasPermission, isManager, requireAuth, ordersViewGate } from "@/lib/server-auth";
 import { appendOrderStatusHistory, canTransitionOrder } from "@/lib/order-workflow";
 import type { OrderStatus } from "@/lib/types";
 
 export const GET = withErrors(async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
+  const viewGate = ordersViewGate(req); if (viewGate) return viewGate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
   const ds = demoStore.data;

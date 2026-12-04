@@ -9,13 +9,14 @@ import { z } from "zod";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, fail } from "@/lib/api-helpers";
 import { canPlanCustomer } from "@/lib/visit-planning";
 import { demoStore } from "@/infrastructure/mock/store";
-import { requireAuth, requirePermission, isManager } from "@/lib/server-auth";
+import { requireAuth, requirePermission, isManager, ordersViewGate } from "@/lib/server-auth";
 import { computeOrderTotals, checkDiscountPermission } from "@/lib/order-math";
 import { evaluatePromotions, type PromoCartLine } from "@/lib/promotions";
 import { resolveUnitPrice } from "@/lib/pricing";
 import type { Product, PriceTier } from "@/lib/types";
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const gate = ordersViewGate(req); if (gate) return gate;
   const auth = requireAuth(req); if ("response" in auth) return auth.response;
   const ds = demoStore.data;
   const scope = documentScope(ds, auth.session);

@@ -1,5 +1,8 @@
 // Centralized permission matrix — ready for future Laravel server-side authorization.
+// Static role baselines only; the *effective* level comes from lib/access-control.ts
+// (Settings → سطح دسترسی‌ها can narrow or widen Supervisor/Visitor access at runtime).
 import type { Role } from "./types";
+import { PERMISSION_ACCESS, allows, resolveLevel, type AccessControlState } from "./access-control";
 
 export type Permission =
   | "dashboard.view" | "map.view" | "visitors.view" | "visitors.manage"
@@ -33,6 +36,27 @@ export const PERMISSION_MATRIX: Record<Role, Permission[]> = {
 
 export const can = (role: Role | null | undefined, perm: Permission): boolean =>
   !!role && PERMISSION_MATRIX[role]?.includes(perm);
+
+/**
+ * Effective permission check: the static matrix no longer decides alone — a feature
+ * configured as «بدون دسترسی» in Settings denies the permission even if the matrix
+ * grants it, and a feature raised to «ویرایش» grants manage-level permissions.
+ */
+export function hasAccess(
+  role: Role | null | undefined,
+  perm: Permission,
+  userId?: string | null,
+  state?: AccessControlState | null,
+): boolean {
+  if (!role) return false;
+  const rule = PERMISSION_ACCESS[perm];
+  // demo.reset is a destructive demo concern: only the GM ever sees it, and it can
+  // never be widened for Supervisor/Visitor from Settings.
+  if (perm === "demo.reset") return role === "general_manager";
+  // Without a configuration the static matrix is the only source of truth.
+  if (!rule || !state) return can(role, perm);
+  return allows(resolveLevel(role, userId, rule.feature, state), rule.min);
+}
 
 // Demo accounts — NOT production security. Replace with Laravel Sanctum/Passport in production.
 export const DEMO_ACCOUNTS = [

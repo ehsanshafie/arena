@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, created, fail, withErrors, listQuery, apiMeta, parseBody } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, attendanceViewGate, featureEditGate } from "@/lib/server-auth";
 import {
   ATTENDANCE_GEOFENCE_RADIUS_M, ATTENDANCE_MAX_GPS_ACCURACY_M,
   attendanceModeFor, attendanceRecordUserId, classifyAttendanceCheckIn,
@@ -40,6 +40,7 @@ function resolveTargets(ds: DemoDataset, userId: string, now: Date) {
 }
 
 export const GET = withErrors(async (req: NextRequest) => {
+  const viewGate = attendanceViewGate(req); if (viewGate) return viewGate;
   const auth = requireAuth(req);
   if ("response" in auth) return auth.response;
   const ds = demoStore.data;
@@ -95,6 +96,7 @@ export const GET = withErrors(async (req: NextRequest) => {
 });
 
 export const POST = withErrors(async (req: NextRequest) => {
+  const editGate = featureEditGate("attendance")(req); if (editGate) return editGate;
   const auth = requireAuth(req);
   if ("response" in auth) return auth.response;
   const parsed = await parseBody(req, actionSchema);
