@@ -4,7 +4,6 @@
 // built from the shared filter object in the URL: time range, place, visitor, supervisor,
 // customer group, product, brand, payment method, order status…
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   Activity, AlertTriangle, ArrowLeftRight, BadgePercent, Banknote, Boxes, Building2, CalendarClock,
@@ -16,6 +15,7 @@ import { cn, formatNumber, formatToman, timeAgoFa, toFaDigits } from "@/lib/form
 import { Avatar, Button, EmptyState, Skeleton, useToast } from "@/components/ui";
 import { Sparkline, DeltaBadge, ChartCard, TrendChart, RankedBars, PaymentDonut, Heatmap, Funnel, RadarCompare, Gauge, DataTableMini, fmtMetric, type MetricFormat } from "@/components/analytics/charts";
 import { FilterBar, useAnalyticsFilters, type FilterOptions } from "@/components/analytics/FilterBar";
+import { useAnalyticsQuery } from "@/components/analytics/useAnalyticsQuery";
 
 type Kpi = { key: string; label: string; value: number; format: MetricFormat; previous: number; delta: number | null; inverse?: boolean; hint: string };
 type Row = { key: string; label: string; sales: number; orders: number; qty: number; aov: number; visits: number; completedVisits: number; conversionRate: number; share: number; extra?: string | null };
@@ -68,22 +68,8 @@ export function ManagementDashboard({ user }: { user?: { id: string; role: strin
   const [teamMetric, setTeamMetric] = useState<"sales" | "conversionRate" | "completionRate">("sales");
   const [compareRows, setCompareRows] = useState<string[]>([]);
 
-  const query = useMemo(() => {
-    const params = new URLSearchParams();
-    Object.entries(state).forEach(([key, value]) => { if (value) params.set(key, String(value)); });
-    return params.toString();
-  }, [state]);
-
-  const { data, isLoading, isFetching, error, refetch } = useQuery<Payload>({
-    queryKey: ["analytics-dashboard", query],
-    queryFn: async () => {
-      const response = await fetch(`/api/v1/analytics/dashboard?${query}`);
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error?.message ?? "بارگذاری داشبورد ناموفق بود");
-      return (await response.json()).data as Payload;
-    },
-    staleTime: 30_000,
-    placeholderData: previous => previous,
-  });
+  // Authenticated through the typed API client (demo identity header + session recovery).
+  const { data, isLoading, isFetching, error, refetch } = useAnalyticsQuery<Payload>("dashboard", state);
 
   const drillRows = useMemo(() => {
     if (!data || !drill) return [];

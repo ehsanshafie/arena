@@ -80,7 +80,8 @@ const payload = {
   hourBest: { label: "10:00", orders: 5 },
 };
 
-const fetchMock = vi.fn();
+const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/infrastructure/api/client", () => ({ api: apiMock, ApiError: class extends Error {} }));
 function renderReports() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(<QueryClientProvider client={client}><ReportsPage /></QueryClientProvider>);
@@ -89,16 +90,15 @@ function renderReports() {
 beforeEach(() => {
   queryString = "";
   replace.mockReset();
-  fetchMock.mockReset();
-  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: payload }) });
-  vi.stubGlobal("fetch", fetchMock);
+  apiMock.get.mockReset();
+  apiMock.get.mockResolvedValue({ data: payload });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); });
 
 it("renders the report overview with retention, pareto and forecast from the shared analytics contract", async () => {
   renderReports();
   expect(await screen.findByText("فروش خالص")).toBeTruthy();
-  expect(fetchMock.mock.calls[0][0]).toContain("/api/v1/analytics/reports?");
+  expect(apiMock.get).toHaveBeenCalledWith("/analytics/reports", expect.any(Object));
   expect(screen.getByText("نرخ نگهداشت و تکرار خرید")).toBeTruthy();
   expect(screen.getByText(/پیش‌بینی بازهٔ بعد/)).toBeTruthy();
   expect(screen.getByText("بینش‌های تحلیلی")).toBeTruthy();
@@ -114,7 +114,7 @@ it("switches to the pivot tab, requests the chosen dimension and keeps it in the
   await userEvent.click(screen.getByRole("tab", { name: /جدول محوری/ }));
   const pivotTab = screen.getByRole("tabpanel", { hidden: false });
   await userEvent.click(within(pivotTab).getByRole("button", { name: "برند" }));
-  await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toContain("dimension=brand"));
+  await waitFor(() => expect(apiMock.get.mock.calls.at(-1)?.[1]).toMatchObject({ dimension: "brand" }));
   expect(await screen.findByText(/جدول کامل برند/)).toBeTruthy();
   expect(window.location.search).toContain("dimension=brand");
   expect(screen.getByText("تمرکز برند")).toBeTruthy();
@@ -150,10 +150,9 @@ it("opens the two-dimensional matrix tab with translated column headers", async 
 
 it("uses the tab from the URL and survives a failed request with a retry", async () => {
   queryString = "tab=team";
-  fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: { message: "گزارش در دسترس نیست" } }) });
+  apiMock.get.mockRejectedValueOnce(new Error("گزارش در دسترس نیست"));
   renderReports();
   expect(await screen.findByText("گزارش در دسترس نیست")).toBeTruthy();
-  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: payload }) });
   await userEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
   expect(await screen.findByText("مقایسهٔ شاخص‌های تیم")).toBeTruthy();
 });

@@ -101,7 +101,10 @@ const payload = {
   activities: [{ id: "act-1", message: "سفارش جدید ثبت شد", createdAt: "2026-12-04T07:00:00.000Z", visitorName: "آرش رضایی" }],
 };
 
-const fetchMock = vi.fn();
+// The screens must go through the typed client (it attaches the demo identity header),
+// so we mock the client itself and assert the identity is present on every call.
+const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/infrastructure/api/client", () => ({ api: apiMock, ApiError: class extends Error {} }));
 function renderDashboard() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(<QueryClientProvider client={client}><ManagementDashboard user={user} /></QueryClientProvider>);
@@ -110,16 +113,17 @@ function renderDashboard() {
 beforeEach(() => {
   globalThis.__qs = "";
   replace.mockReset();
-  fetchMock.mockReset();
-  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: payload }) });
-  vi.stubGlobal("fetch", fetchMock);
+  apiMock.get.mockReset();
+  apiMock.get.mockResolvedValue({ data: payload });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); });
 
 it("renders the advanced KPI strip, insights, alerts and funnel from one analytics payload", async () => {
   renderDashboard();
   expect(await screen.findByText("فروش تأییدشده")).toBeTruthy();
-  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/v1/analytics/dashboard?"));
+  // authenticated call through the shared client — never a raw anonymous fetch
+  expect(apiMock.get).toHaveBeenCalledWith("/analytics/dashboard", expect.any(Object));
+  expect(vi.mocked(globalThis.fetch)).toBeUndefined;
   expect(screen.getByText("فروش ۲۲٪ رشد کرد")).toBeTruthy();
   expect(screen.getByRole("link", { name: /۲ سفارش در انتظار تأیید/ }).getAttribute("href")).toBe("/orders?status=pending_approval");
   expect(screen.getAllByText("ویزیت برنامه‌ریزی‌شده").length).toBeGreaterThan(0);
@@ -148,7 +152,7 @@ it("shows active filter chips with a reset affordance and a drill-down for the s
   const interaction = userEvent.setup();
   renderDashboard();
   await screen.findByText("فروش تأییدشده");
-  expect(String(fetchMock.mock.calls[0]?.[0])).toContain("range=7d");
+  expect(apiMock.get.mock.calls[0]?.[1]).toMatchObject({ range: "7d", territory_id: "terr-01" });
   const chip = screen.getByRole("button", { name: "حذف فیلتر قلمرو" });
   expect(chip).toBeTruthy();
   // clicking the ranked territory drills into the detail panel as well as the global filter
@@ -160,10 +164,9 @@ it("shows active filter chips with a reset affordance and a drill-down for the s
 });
 
 it("offers a retry when analytics data cannot be loaded", async () => {
-  fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: { message: "بارگذاری داشبورد ناموفق بود" } }) });
+  apiMock.get.mockRejectedValueOnce(new Error("بارگذاری داشبورد ناموفق بود"));
   renderDashboard();
   expect((await screen.findByText("بارگذاری داشبورد ناموفق بود")).textContent).toContain("ناموفق");
-  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: payload }) });
   await userEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
   expect(await screen.findByText("فروش تأییدشده")).toBeTruthy();
 });

@@ -3,7 +3,6 @@
 // A report workspace with pivots, cohort/retention, product + customer intelligence,
 // Pareto concentration and exports — all sharing the dashboard's filter object.
 import { Suspense, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeftRight, BarChart3, Boxes, CalendarClock, Copy, FileSpreadsheet, Flame, Layers,
@@ -17,6 +16,7 @@ import {
   RankedBars, ScatterPlot, TreemapBars, TrendChart, fmtMetric, type MetricFormat,
 } from "@/components/analytics/charts";
 import { FilterBar, useAnalyticsFilters, ORDER_STATUS_LABELS, PAYMENT_LABELS, PRICE_TIER_LABELS, type FilterOptions } from "@/components/analytics/FilterBar";
+import { useAnalyticsQuery } from "@/components/analytics/useAnalyticsQuery";
 import { REPORT_DIMENSIONS } from "@/lib/analytics-service";
 
 type Row = { key: string; label: string; sales: number; orders: number; qty: number; aov: number; visits: number; completedVisits: number; conversionRate: number; share: number; extra?: string | null };
@@ -92,24 +92,9 @@ function ReportsWorkspace() {
     window.history.replaceState(null, "", `?${params.toString()}`);
   };
 
-  const query = useMemo(() => {
-    const params = new URLSearchParams();
-    Object.entries(state).forEach(([key, value]) => { if (value) params.set(key, String(value)); });
-    params.set("dimension", dimension);
-    params.set("column_dimension", columnDimension);
-    return params.toString();
-  }, [state, dimension, columnDimension]);
-
-  const { data, isLoading, isFetching, error, refetch } = useQuery<Payload>({
-    queryKey: ["analytics-reports", query],
-    queryFn: async () => {
-      const response = await fetch(`/api/v1/analytics/reports?${query}`);
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error?.message ?? "بارگذاری گزارش ناموفق بود");
-      return (await response.json()).data as Payload;
-    },
-    staleTime: 30_000,
-    placeholderData: previous => previous,
-  });
+  // Authenticated through the typed API client (demo identity header + session recovery).
+  const extra = useMemo(() => ({ dimension, column_dimension: columnDimension }), [dimension, columnDimension]);
+  const { data, isLoading, isFetching, error, refetch } = useAnalyticsQuery<Payload>("reports", state, extra);
 
   if (isLoading) {
     return <div className="space-y-3"><Skeleton className="h-16" /><div className="grid gap-2.5 lg:grid-cols-3">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-64" />)}</div></div>;
