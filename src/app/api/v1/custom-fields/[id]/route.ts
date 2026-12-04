@@ -15,7 +15,7 @@ const patchSchema = z.object({
   placeholder: z.string().max(80).optional(),
   required: z.boolean().optional(),
   active: z.boolean().optional(),
-  options: z.array(z.object({ value: z.string().min(1), label: z.string().min(1) })).max(200).optional(),
+  options: z.array(z.object({ value: z.string().min(1), label: z.string().min(1) })).max(2000).optional(),
   displayOrder: z.number().int().min(0).optional(),
   searchable: z.boolean().optional(),
   reportable: z.boolean().optional(),

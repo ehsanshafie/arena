@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database,
-  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload,
+  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload, Tags,
 } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
 import { RulesManager } from "@/components/settings/RulesManager";
+import { CatalogManager } from "@/components/settings/CatalogManager";
 import { VisitFormBuilder } from "@/components/settings/VisitFormBuilder";
 import { SyncCenter } from "@/components/settings/SyncCenter";
 import { api } from "@/infrastructure/api/client";
@@ -28,6 +29,7 @@ const SECTIONS = [
   { key: "schedule", label: "برنامه کاری ویزیتورها", icon: CalendarClock, feature: "settings", group: "سازمان" },
   { key: "profile", label: "پروفایل کاربری", icon: UserRound, feature: "settings", group: "سازمان" },
   { key: "custom-fields", label: "فیلدهای سفارشی مشتری", icon: Layers, feature: "settings_fields", group: "سفارشی‌سازی" },
+  { key: "catalog", label: "کاتالوگ بازار (برند و کالا)", icon: Tags, feature: "settings_fields", group: "سفارشی‌سازی" },
   { key: "rules", label: "قواعد و هشدارها", icon: Siren, feature: "settings_rules", group: "سفارشی‌سازی" },
   { key: "visit-forms", label: "فرم گزارش ویزیت", icon: ClipboardList, feature: "settings_forms", group: "سفارشی‌سازی" },
   { key: "visits", label: "تنظیمات بازدید و GPS", icon: MapPin, feature: "settings", group: "عملیات میدانی" },
@@ -247,6 +249,13 @@ export default function SettingsPage() {
             <Card className="p-5">
               <CardHeader title="فیلدهای سفارشی مشتری" subtitle="تعریف نامحدود فیلد بدون تغییر کد یا دیتابیس — مدیریت دسته‌بندی‌ها، برندها و تقاضای فروشگاه‌ها" icon={Layers} />
               <div className="mt-2"><FieldBuilder /></div>
+            </Card>
+          )}
+
+          {activeSection?.key === "catalog" && (
+            <Card className="p-5">
+              <CardHeader title="کاتالوگ بازار" subtitle="فهرست مشترک برندها، کالاها و رده‌ها — نامحدود، بدون تکرار، ساخته‌شده از داده‌ی میدانی" icon={Tags} />
+              <div className="mt-2"><CatalogManager /></div>
             </Card>
           )}
 

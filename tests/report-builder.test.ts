@@ -20,7 +20,7 @@ const ds = (over: Partial<DemoDataset>): DemoDataset => ({
     { id: "o2", code: "CH-2", customerId: "c1", visitorId: "u1", visitId: null, items: [{ productId: "p2", qty: 4, unitPrice: 500, discountPct: 10 }, { productId: "p1", qty: 1, unitPrice: 1000, discountPct: 0 }], total: 2800, status: "approved", notes: "", gifts: [], paymentMethod: "card", createdAt: iso(3), approvedAt: null, rejectedReason: null },
     { id: "o3", code: "CH-3", customerId: "c1", visitorId: "u1", visitId: null, items: [{ productId: "p1", qty: 1, unitPrice: 1000, discountPct: 0 }], total: 999000, status: "approved", notes: "", gifts: [], paymentMethod: "cash", createdAt: iso(90), approvedAt: null, rejectedReason: null }, // خارج از پنجره ۳۰ روزه
   ], routes: [], tasks: [], attendance: [], notifications: [], activities: [], locations: [],
-  customerFieldGroups: [], customerFieldDefinitions: [], promotions: [], automationRules: [],
+  customerFieldGroups: [], customerFieldDefinitions: [], catalog: [], promotions: [], automationRules: [],
   visitFormDefinitions: [], visitFormResponses: [], stopReviews: [], reportTemplates: [],
   accessControl: { defaults: { sales_supervisor: {}, visitor: {} }, overrides: {}, updatedAt: null, updatedBy: null },
   seedVersion: 8, generatedAt: iso(0),

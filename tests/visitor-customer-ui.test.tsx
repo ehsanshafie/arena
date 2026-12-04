@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { VisitorCustomerProfile } from "@/components/customers/VisitorCustomerProfile";
 import type { Customer, Order, Task, Visit } from "@/lib/types";
 vi.mock("@/components/customers/CustomFieldsCard", () => ({ CustomFieldsCard: () => null }));
+vi.mock("@/components/customers/MarketBasketCard", () => ({ MarketBasketCard: () => null }));
 afterEach(cleanup);
 
 it("shows customer balances, recent activity and only the visitor's open follow-ups", async () => {

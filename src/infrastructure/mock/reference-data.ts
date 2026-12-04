@@ -114,6 +114,63 @@ export const BRAND_POOL: Record<string, string[]> = {
   "آسانسور و پروژه‌ای": ["زیمنس", "برزیلیان"],
   "لوله و حفاظ": ["تهران‌لوله", "پلی‌تودی"],
 };
+// ── Market vocabulary: brands and goods the *whole market* sells ──
+// Includes brands we do not stock — the point is to see the market, not our catalog.
+export const MARKET_BRANDS: Array<{ name: string; category: string; owner?: string; ours: boolean }> = [
+  { name: "پارس‌سهیلیک", category: "روشنایی", owner: "پارس‌سهیلیک", ours: true },
+  { name: "پارس‌شعاع", category: "روشنایی", owner: "پارس‌شعاع", ours: true },
+  { name: "نوریا", category: "روشنایی", ours: true },
+  { name: "فیلوکس", category: "روشنایی", owner: "پخش نورآوران", ours: false },
+  { name: "اوپل", category: "روشنایی", ours: false },
+  { name: "ویتابل", category: "روشنایی", ours: false },
+  { name: "لایت‌تک", category: "روشنایی", ours: false },
+  { name: "سیمند", category: "سیم و کابل", ours: true },
+  { name: "رامسینه", category: "سیم و کابل", ours: true },
+  { name: "آرین کابل", category: "سیم و کابل", ours: true },
+  { name: "کابل البرز", category: "سیم و کابل", ours: false },
+  { name: "سیمکو", category: "سیم و کابل", ours: false },
+  { name: "سیماران", category: "آیفون تصویری", ours: true },
+  { name: "تابا", category: "آیفون تصویری", ours: true },
+  { name: "ایمن‌گستر", category: "آیفون تصویری", ours: false },
+  { name: "هوک", category: "قفل برقی", ours: true },
+  { name: "یوتاب", category: "قفل برقی", ours: true },
+  { name: "آنتا", category: "قفل برقی", ours: false },
+  { name: "سپهر الکتریک", category: "فن و تهویه", ours: true },
+  { name: "پلار", category: "فن و تهویه", ours: true },
+  { name: "وینتک", category: "فن و تهویه", ours: false },
+  { name: "لگراند", category: "کلید و پریز", ours: true },
+  { name: "سیما", category: "کلید و پریز", ours: true },
+  { name: "شنایدر", category: "کلید و پریز", ours: false },
+  { name: "ویکو", category: "کلید و پریز", ours: false },
+  { name: "هیوندای الکتریک", category: "محافظ و حفاظت", ours: true },
+  { name: "پارس‌اتوماسیون", category: "محافظ و حفاظت", ours: true },
+  { name: "زیمنس", category: "آسانسور و پروژه‌ای", ours: true },
+  { name: "برزیلیان", category: "آسانسور و پروژه‌ای", ours: true },
+  { name: "تهران‌لوله", category: "لوله و حفاظ", ours: true },
+  { name: "پلی‌تودی", category: "لوله و حفاظ", ours: true },
+];
+
+/** Goods commonly seen on shelves that are NOT in our product list (market-only). */
+export const MARKET_ONLY_PRODUCTS: Array<{ name: string; category: string; brand: string; unit: string }> = [
+  { name: "لامپ LED حبابی ۱۰ وات فیلوکس", category: "روشنایی", brand: "فیلوکس", unit: "عدد" },
+  { name: "لامپ LED حبابی ۱۰ وات اوپل", category: "روشنایی", brand: "اوپل", unit: "عدد" },
+  { name: "لامپ LED حبابی ۱۰ وات پارس‌سهیلیک", category: "روشنایی", brand: "پارس‌سهیلیک", unit: "عدد" },
+  { name: "لامپ LED حبابی ۱۰ وات نوریا", category: "روشنایی", brand: "نوریا", unit: "عدد" },
+  { name: "لامپ LED حبابی ۱۰ وات لایت‌تک", category: "روشنایی", brand: "لایت‌تک", unit: "عدد" },
+  { name: "لامپ LED حبابی ۱۲ وات ویتابل", category: "روشنایی", brand: "ویتابل", unit: "عدد" },
+  { name: "پنل LED توکار ۲۴ وات فیلوکس", category: "روشنایی", brand: "فیلوکس", unit: "عدد" },
+  { name: "نوار LED ۵ متری اوپل", category: "روشنایی", brand: "اوپل", unit: "رول" },
+  { name: "پروژکتور LED ۱۰۰ وات لایت‌تک", category: "روشنایی", brand: "لایت‌تک", unit: "عدد" },
+  { name: "سیم افشان ۲.۵ کابل البرز", category: "سیم و کابل", brand: "کابل البرز", unit: "متر" },
+  { name: "سیم افشان ۱.۵ سیمکو", category: "سیم و کابل", brand: "سیمکو", unit: "متر" },
+  { name: "کابل زمینی ۳×۲.۵ کابل البرز", category: "سیم و کابل", brand: "کابل البرز", unit: "متر" },
+  { name: "آیفون تصویری ۷ اینچ ایمن‌گستر", category: "آیفون تصویری", brand: "ایمن‌گستر", unit: "دستگاه" },
+  { name: "قفل برقی زبانه‌کوتاه آنتا", category: "قفل برقی", brand: "آنتا", unit: "عدد" },
+  { name: "فن سایلنت ۲۵ سانت وینتک", category: "فن و تهویه", brand: "وینتک", unit: "عدد" },
+  { name: "کلید تک‌پل شنایدر", category: "کلید و پریز", brand: "شنایدر", unit: "عدد" },
+  { name: "پریز ارت‌دار ویکو", category: "کلید و پریز", brand: "ویکو", unit: "عدد" },
+];
+
 // Stable brand per product index (deterministic)
 export const brandFor = (category: string, index: number): string =>
   (BRAND_POOL[category] ?? ["متفرقه"])[index % (BRAND_POOL[category] ?? ["متفرقه"]).length];

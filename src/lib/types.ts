@@ -46,6 +46,10 @@ export interface Customer {
   customValues?: Record<string, CustomFieldValue>;
   /** bounded audit trail of value changes (latest last, max 20) — «تاریخچهٔ مقادیر» */
   customValuesHistory?: Array<{ at: string; by: string; values: Record<string, CustomFieldValue> }>;
+  /** «سبد برند و کالا»: what this shop actually sells, brand by brand (unlimited rows) */
+  marketLines?: CustomerMarketLine[];
+  marketUpdatedAt?: string | null;
+  marketUpdatedBy?: string | null;
 }
 
 export type PriceTier = "retail" | "wholesale" | "key_account";
@@ -184,6 +188,69 @@ export interface CustomFieldDefinition {
   version: number;
   updatedAt?: string;
 }
+
+// ─── Market catalog (برندها، کالاها و رده‌های بازار) ───
+/**
+ * Why this exists: a shop may carry goods we do not stock. The catalog is the open,
+ * append-only vocabulary of what the *market* sells — created by visitors in the field,
+ * deduplicated by normalized name, and never limited to the internal product list.
+ */
+export type CatalogKind = "brand" | "product" | "category";
+export type CatalogSource = "seed" | "product" | "field" | "import";
+export interface CatalogEntity {
+  id: string;
+  kind: CatalogKind;
+  /** display name exactly as entered (Persian) */
+  name: string;
+  /** normalized comparison key — unique per kind */
+  norm: string;
+  /** brands/products: the category they belong to (free text, optional) */
+  category?: string | null;
+  /** brands: who imports/distributes it — usually unknown in the field */
+  owner?: string | null;
+  /** products: brand this product belongs to, when known */
+  brand?: string | null;
+  /** products: pack/size label, e.g. «۱۰ وات» */
+  unit?: string | null;
+  aliases: string[];
+  /** how many customers/observations mention it — the popularity signal */
+  usageCount: number;
+  /** internal product id when this entity mirrors our own SKU */
+  productId?: string | null;
+  source: CatalogSource;
+  demo: true;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One line of «سبد برند و کالا» for a single customer. */
+export interface CustomerMarketLine {
+  id: string;
+  /** brand entity id (the row group) */
+  brandId: string | null;
+  /** free-text brand as typed before it was linked */
+  brandName: string;
+  productId: string | null;
+  productName: string;
+  /** size/pack as the visitor says it, e.g. «۱۰ وات» */
+  variant?: string | null;
+  /** monthly units the shop moves for this line */
+  monthlyQty?: number | null;
+  /** approximate shop price in Rials (optional — price is rarely known) */
+  price?: number | null;
+  /** 1..5 shelf presence / facings strength */
+  presence?: number | null;
+  note?: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export const CATALOG_KIND_LABELS: Record<CatalogKind, string> = {
+  brand: "برند",
+  product: "کالا",
+  category: "ردهٔ کالا",
+};
 
 // ─── Visit form builder (P9) ───
 export type VisitFormFieldType =
@@ -368,6 +435,8 @@ export interface DemoDataset {
   locations: LocationRecord[];
   customerFieldGroups: CustomFieldGroup[];
   customerFieldDefinitions: CustomFieldDefinition[];
+  /** shared market vocabulary (brands / products / categories) — open, deduplicated */
+  catalog: CatalogEntity[];
   promotions: Promotion[];
   automationRules: AutomationRule[];
   visitFormDefinitions: VisitFormDefinition[];

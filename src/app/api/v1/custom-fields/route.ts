@@ -28,7 +28,8 @@ const createSchema = z.object({
   placeholder: z.string().max(80).default(""),
   type: z.enum(["text","textarea","number","decimal","currency","percent","select","multiSelect","boolean","date","datetime","phone","email","url","address","gps","brand","product","productCategory","rating","image","file","table"]),
   required: z.boolean().default(false),
-  options: z.array(z.object({ value: z.string().min(1), label: z.string().min(1) })).max(200).default([]),
+  // No artificial cap: the catalog/vocabulary grows with the market, not with a column type.
+  options: z.array(z.object({ value: z.string().min(1), label: z.string().min(1) })).max(2000).default([]),
   displayOrder: z.number().int().min(0).optional(),
   searchable: z.boolean().default(true),
   reportable: z.boolean().default(true),

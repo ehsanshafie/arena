@@ -13,8 +13,11 @@ import {
   ISFAHAN_DISTRICTS, TERRITORY_DEFS, FIRST_NAMES, LAST_NAMES, SHOP_PREFIXES, SHOP_SUFFIXES,
   CUSTOMER_CATEGORIES, PRODUCT_DEFS, VISIT_PURPOSES, VISIT_RESULTS, TASK_TITLES, NOTIF_DEFS, HQ,
   brandFor, CUSTOMER_FIELD_GROUPS, CUSTOMER_FIELD_DEFINITIONS, PROMOTIONS, BRAND_POOL, DEFAULT_AUTOMATION_RULES, DEFAULT_VISIT_FORM,
+  MARKET_BRANDS, MARKET_ONLY_PRODUCTS,
 } from "./reference-data";
 import { defaultAccessControlState } from "@/lib/access-control";
+import { normalizeName } from "@/lib/catalog";
+import type { CatalogEntity, CustomerMarketLine } from "@/lib/types";
 const BRAND_POOL_SAFE = BRAND_POOL;
 
 const SEED = 20261202;
@@ -171,6 +174,104 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     keyAccountPrice: Math.round(p.price * 0.85),
     ...p,
   }));
+
+
+  // ─── Market catalog: our products + market-only goods, one shared vocabulary ───
+  const catalog: CatalogEntity[] = [];
+  const pushEntity = (entity: Omit<CatalogEntity, "norm" | "createdAt" | "updatedAt" | "aliases" | "usageCount"> & { aliases?: string[]; usageCount?: number }) => {
+    const name = entity.name;
+    catalog.push({
+      ...entity, name,
+      norm: normalizeName(name),
+      aliases: entity.aliases ?? [],
+      usageCount: entity.usageCount ?? 0,
+      createdAt: iso(now), updatedAt: iso(now),
+    });
+    return catalog[catalog.length - 1];
+  };
+
+  // brands (ours + the ones we do not carry)
+  for (const brand of MARKET_BRANDS) {
+    pushEntity({
+      id: `cat-brand-${normalizeName(brand.name).slice(0, 18) || catalog.length}`,
+      kind: "brand", name: brand.name, category: brand.category, owner: brand.owner ?? null,
+      productId: null, source: "seed", demo: true, createdBy: null,
+    });
+  }
+  // categories as catalog entities too (so free-text categories converge)
+  for (const category of [...new Set([...CUSTOMER_CATEGORIES, ...PRODUCT_DEFS.map(p => p.category), ...MARKET_ONLY_PRODUCTS.map(p => p.category)])]) {
+    pushEntity({ id: `cat-category-${normalizeName(category).slice(0, 18) || catalog.length}`, kind: "category", name: category, productId: null, source: "seed", demo: true, createdBy: null });
+  }
+  // our own products
+  for (const product of products) {
+    const brandEntity = catalog.find(entity => entity.kind === "brand" && normalizeName(entity.name) === normalizeName(product.brand));
+    pushEntity({
+      id: `cat-product-${product.id}`, kind: "product", name: product.name,
+      category: product.category, brand: product.brand, unit: product.unit,
+      productId: product.id, source: "product", demo: true, createdBy: null,
+      aliases: brandEntity ? [] : [],
+    });
+  }
+  // goods the market sells that we do not stock
+  MARKET_ONLY_PRODUCTS.forEach((product, index) => {
+    pushEntity({
+      id: `cat-product-market-${pad(index + 1, 2)}`, kind: "product", name: product.name,
+      category: product.category, brand: product.brand, unit: product.unit,
+      productId: null, source: "seed", demo: true, createdBy: null,
+    });
+  });
+
+  // ─── «سبد برند و کالا» per customer: what each shop actually sells ───
+  const brandEntities = catalog.filter(entity => entity.kind === "brand");
+  const productEntities = catalog.filter(entity => entity.kind === "product");
+  const LINE_NOTES = ["قفسهٔ پر", "تازه وارد شده", "فقط سفارشی", "پرفروش محله", "قیمت رقابتی", ""];
+  for (const customer of customers) {
+    if (rnd() < 0.12) continue; // ~12% not surveyed yet — the report must show gaps
+    const brandCount = 1 + Math.floor(rnd() * 5); // 1..5 brand rows
+    const chosenBrands = new Set<string>();
+    // Weight the demo market so the report is readable: two top brands dominate,
+    // long-tail brands appear everywhere — not a uniform random sprinkle.
+    const rndBrand = () => {
+      const roll = rnd();
+      if (roll < 0.26) return brandEntities.find(entity => entity.name === "پارس‌سهیلیک") ?? pick(rnd, brandEntities);
+      if (roll < 0.48) return brandEntities.find(entity => entity.name === "فیلوکس") ?? pick(rnd, brandEntities);
+      if (roll < 0.62) return brandEntities.find(entity => entity.name === "اوپل") ?? pick(rnd, brandEntities);
+      return pick(rnd, brandEntities);
+    };
+    const lines: CustomerMarketLine[] = [];
+    for (let b = 0; b < brandCount; b++) {
+      const brand = rndBrand();
+      if (chosenBrands.has(brand.id)) continue;
+      chosenBrands.add(brand.id);
+      const variants = productEntities.filter(product => product.brand === brand.name);
+      const variantCount = 1 + Math.floor(rnd() * 3); // 1..3 goods under that brand
+      for (let v = 0; v < variantCount; v++) {
+        const product = variants.length ? variants[Math.floor(rnd() * variants.length)] : null;
+        const monthlyQty = Math.floor(rnd() * 40) + 2;
+        lines.push({
+          id: `ml-${customer.id}-${lines.length + 1}`,
+          brandId: brand.id, brandName: brand.name,
+          productId: product?.id ?? null,
+          productName: product ? product.name : `${brand.category} ${pick(rnd, ["۱۰ وات", "۱۲ وات", "متفرقه", "سری اقتصادی"])}`,
+          variant: product?.unit ?? pick(rnd, ["۱۰ وات", "۱۲ وات", "سری اقتصادی"]),
+          monthlyQty,
+          price: (product ? products.find(row => row.id === product.productId)?.price : null) ?? Math.floor(rnd() * 60) * 10000 + 50000,
+          presence: 1 + Math.floor(rnd() * 5),
+          note: pick(rnd, LINE_NOTES),
+          updatedAt: iso(daysAgo(now, Math.floor(rnd() * 60) + 1, 10 + Math.floor(rnd() * 7))),
+          updatedBy: customer.assignedVisitorId ?? "user-vis-01",
+        });
+      }
+    }
+    customer.marketLines = lines;
+    customer.marketUpdatedAt = lines.length ? lines.map(line => line.updatedAt).sort().at(-1) ?? null : null;
+    customer.marketUpdatedBy = customer.assignedVisitorId ?? null;
+    // popularity signal: one bump per shop mentioning the entity
+    for (const id of new Set(lines.flatMap(line => [line.brandId, line.productId]))) {
+      const entity = id ? catalog.find(candidate => candidate.id === id) : undefined;
+      if (entity) entity.usageCount += 1;
+    }
+  }
 
   // ─── Visits ───
   const visits: Visit[] = [];
@@ -517,6 +618,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     attendance, notifications, activities, locations,
     customerFieldGroups: CUSTOMER_FIELD_GROUPS,
     customerFieldDefinitions: CUSTOMER_FIELD_DEFINITIONS,
+    catalog,
     promotions: PROMOTIONS,
     automationRules,
     visitFormDefinitions,

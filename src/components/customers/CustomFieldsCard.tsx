@@ -9,6 +9,7 @@ import { Card, Badge, Button, Input, Textarea, Select, Label, useToast } from "@
 import { cn, toFaDigits } from "@/lib/format";
 import { validateCustomValues, filledFieldCount, isFieldVisible, effectiveRequired } from "@/lib/field-defs";
 import { CUSTOM_FIELD_TYPE_LABELS, type CustomFieldDefinition, type CustomFieldGroup, type CustomFieldValue } from "@/lib/types";
+import { CatalogMultiPicker } from "@/components/customers/CatalogMultiPicker";
 
 interface FieldsResponse { groups: CustomFieldGroup[]; fields: CustomFieldDefinition[] }
 
@@ -82,7 +83,23 @@ export function CustomFieldsCard({ customerId, initialValues, history }: { custo
             <span className={cn("h-5 w-5 rounded-full bg-white shadow transition-transform", v === true ? "translate-x-5" : "translate-x-0")} />
           </button>
         );
-      case "select": case "brand": case "productCategory":
+      case "brand":
+        // The brand vocabulary is the shared market catalog (unlimited, deduplicated) —
+        // values stay plain strings so existing data and CSV exports are unaffected.
+        return (
+          <CatalogMultiPicker kind="brand" multiple={false} disabled={disabled}
+            value={typeof v === "string" ? [v] : Array.isArray(v) ? (v as string[]) : []}
+            options={def.options}
+            onChange={next => setValue(def.key, next[0] ?? null)} className={common} />
+        );
+      case "product":
+        return (
+          <CatalogMultiPicker kind="product" multiple={false} disabled={disabled}
+            value={typeof v === "string" ? [v] : Array.isArray(v) ? (v as string[]) : []}
+            options={def.options}
+            onChange={next => setValue(def.key, next[0] ?? null)} className={common} />
+        );
+      case "select": case "productCategory":
         return (
           <Select disabled={disabled} value={(v as string) ?? ""} onChange={e => setValue(def.key, e.target.value || null)} className={common}>
             <option value="">— انتخاب نشده —</option>
@@ -91,6 +108,11 @@ export function CustomFieldsCard({ customerId, initialValues, history }: { custo
         );
       case "multiSelect": {
         const cur = Array.isArray(v) ? (v as string[]) : [];
+        // A brand vocabulary field is a multi-select over the live catalog
+        if (def.key === "brandsHandled" || def.key === "keyBrands") {
+          return <CatalogMultiPicker kind="brand" multiple disabled={disabled} value={cur} options={def.options}
+            onChange={next => setValue(def.key, next)} className={common} />;
+        }
         return (
           <div className="mt-1 flex flex-wrap gap-1.5">
             {def.options.map(o => {

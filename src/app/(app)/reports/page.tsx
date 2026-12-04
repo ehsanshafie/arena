@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowLeftRight, BarChart3, Boxes, CalendarClock, Copy, FileSpreadsheet, Flame, Layers,
   LineChart as LineChartIcon, PackageSearch, Percent, PieChart, Printer, Radar as RadarIcon,
-  Table2, Target, Trophy, Users, Wallet, Wand2,
+  Table2, Target, Trophy, Users, Wallet, Wand2, Store,
 } from "lucide-react";
 import { cn, formatJalali, formatToman, toFaDigits } from "@/lib/format";
 import { Avatar, Button, EmptyState, Skeleton, useToast } from "@/components/ui";
@@ -17,6 +17,7 @@ import {
 } from "@/components/analytics/charts";
 import { FilterBar, useAnalyticsFilters, ORDER_STATUS_LABELS, PAYMENT_LABELS, PRICE_TIER_LABELS, type FilterOptions } from "@/components/analytics/FilterBar";
 import { useAnalyticsQuery } from "@/components/analytics/useAnalyticsQuery";
+import { MarketReport } from "@/components/analytics/MarketReport";
 import { REPORT_DIMENSIONS } from "@/lib/analytics-service";
 
 type Row = { key: string; label: string; sales: number; orders: number; qty: number; aov: number; visits: number; completedVisits: number; conversionRate: number; share: number; extra?: string | null };
@@ -44,7 +45,7 @@ type Payload = {
   hourBest: { label: string; orders: number } | null;
 };
 
-type TabKey = "overview" | "pivot" | "team" | "customers" | "products" | "matrix";
+type TabKey = "overview" | "pivot" | "team" | "customers" | "products" | "matrix" | "market";
 const TABS: Array<{ key: TabKey; label: string; icon: typeof BarChart3 }> = [
   { key: "overview", label: "مرور کل", icon: BarChart3 },
   { key: "pivot", label: "جدول محوری", icon: Table2 },
@@ -52,6 +53,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof BarChart3 }> = [
   { key: "customers", label: "هوش مشتری", icon: Trophy },
   { key: "products", label: "هوش کالا", icon: PackageSearch },
   { key: "matrix", label: "ماتریس دوبعدی", icon: Layers },
+  { key: "market", label: "بازار و برندها", icon: Store },
 ];
 
 const HEALTH_LABELS: Record<CustomerRow["health"], { label: string; tone: string }> = {
@@ -571,6 +573,8 @@ function ReportsWorkspace() {
           </ChartCard>
         </>
       )}
+
+      {tab === "market" && <MarketReport />}
 
       {tab === "matrix" && (
         <>

@@ -441,7 +441,7 @@ export function ChartNote({ children }: { children: React.ReactNode }) {
 }
 
 /** Sortable, printable data table shared by report tabs. */
-export function DataTableMini<T extends Record<string, unknown>>({
+export function DataTableMini<T extends object>({
   rows, columns, initialSort, emptyText = "داده‌ای برای این فیلترها وجود ندارد", rowKey,
 }: {
   rows: T[];

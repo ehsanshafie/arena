@@ -69,6 +69,7 @@ export const ACCESS_MODULES: AccessModule[] = [
       { key: "customer_ledger", label: "مانده‌حساب و سقف اعتبار", description: "اطلاعات مالی مشتری — پیش‌فرض ویزیتور: بدون دسترسی", action: true, sensitive: true },
       { key: "customer_create", label: "ثبت مشتری جدید", description: "افزودن مشتری به قلمرو", action: true },
       { key: "customer_edit", label: "ویرایش و غیرفعال‌سازی مشتری", description: "تغییر پرونده، واگذاری ویزیتور و آرشیو", action: true },
+      { key: "customer_market", label: "سبد برند و کالای فروشگاه", description: "ثبت برندها و کالاهایی که فروشگاه می‌فروشد (پایهٔ گزارش بازار)", action: true },
     ],
   },
   {
@@ -134,7 +135,7 @@ export const ROLE_DEFAULT_LEVELS: RoleAccessLevels = {
   operations_manager: {
     operations_dashboard: "edit", my_day: "none", live_map: "edit",
     customers_list: "view", customer_profile: "view", customer_contacts: "view", customer_ledger: "none",
-    customer_create: "none", customer_edit: "none",
+    customer_create: "none", customer_edit: "none", customer_market: "view",
     visits: "view", visit_planner: "view", visit_reports: "view",
     orders: "view", order_create: "none", order_approve: "none", order_fulfill: "edit",
     routes: "edit", territories: "edit", products: "edit",
@@ -146,7 +147,7 @@ export const ROLE_DEFAULT_LEVELS: RoleAccessLevels = {
   sales_supervisor: {
     operations_dashboard: "view", my_day: "none", live_map: "view",
     customers_list: "view", customer_profile: "view", customer_contacts: "view", customer_ledger: "view",
-    customer_create: "edit", customer_edit: "edit",
+    customer_create: "edit", customer_edit: "edit", customer_market: "edit",
     visits: "edit", visit_planner: "edit", visit_reports: "edit",
     orders: "view", order_create: "edit", order_approve: "edit", order_fulfill: "edit",
     routes: "view", territories: "none", products: "view",
@@ -158,7 +159,7 @@ export const ROLE_DEFAULT_LEVELS: RoleAccessLevels = {
   visitor: {
     operations_dashboard: "none", my_day: "view", live_map: "view",
     customers_list: "view", customer_profile: "view", customer_contacts: "view", customer_ledger: "none",
-    customer_create: "none", customer_edit: "none",
+    customer_create: "none", customer_edit: "none", customer_market: "edit",
     visits: "edit", visit_planner: "view", visit_reports: "edit",
     orders: "view", order_create: "edit", order_approve: "none", order_fulfill: "none",
     routes: "view", territories: "none", products: "view",
@@ -341,7 +342,7 @@ export const ACCESS_PRESETS: Array<{ key: AccessPresetKey; label: string; hint: 
 ];
 
 const FIELD_FEATURES = new Set([
-  "my_day", "live_map", "customers_list", "customer_profile", "customer_contacts", "visits",
+  "my_day", "live_map", "customers_list", "customer_profile", "customer_contacts", "customer_market", "visits",
   "visit_planner", "visit_reports", "orders", "order_create", "routes", "attendance", "tasks", "notifications",
 ]);
 

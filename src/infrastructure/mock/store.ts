@@ -30,7 +30,7 @@ function isSaneDataset(v: unknown): v is DemoDataset {
   const arrays: (keyof DemoDataset)[] = [
     "users", "territories", "customers", "products", "visits", "orders", "routes", "tasks",
     "attendance", "notifications", "activities", "locations", "customerFieldGroups",
-    "customerFieldDefinitions", "promotions", "automationRules", "visitFormDefinitions", "visitFormResponses", "stopReviews", "reportTemplates",
+    "customerFieldDefinitions", "catalog", "promotions", "automationRules", "visitFormDefinitions", "visitFormResponses", "stopReviews", "reportTemplates",
   ];
   return arrays.every(k => Array.isArray(d[k])) && d.seedVersion === SEED_VERSION;
 }
@@ -57,7 +57,12 @@ function normalizeAccessControl(ds: DemoDataset): DemoDataset {
   return ds;
 }
 
-/** Versioned migration hook: returns null when migration is impossible (caller re-seeds). */
+/**
+ * Versioned migration hook: returns null when migration is impossible (caller re-seeds).
+ * v11 → v12: the market catalog + per-customer baskets were introduced. An older snapshot has
+ * no `catalog`; we re-seed rather than run a half-migration, because the seed *is* the vocabulary
+ * and a customer basket cannot be inferred from orders (it describes goods we never sold).
+ */
 function migrateSnapshot(raw: unknown): DemoDataset | null {
   if (isSaneDataset(raw)) return normalizeAccessControl(raw);
   return null;

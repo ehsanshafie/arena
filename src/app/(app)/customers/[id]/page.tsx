@@ -22,6 +22,7 @@ import {
 } from "@/lib/types";
 import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
 import { VisitorCustomerProfile } from "@/components/customers/VisitorCustomerProfile";
+import { MarketBasketCard } from "@/components/customers/MarketBasketCard";
 import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 import { shiftDateKey, todayKey } from "@/lib/jalali";
 
@@ -205,6 +206,7 @@ export default function CustomerProfilePage() {
               </Card>
             ))}
           </div>
+          <MarketBasketCard customerId={c.id} lines={c.marketLines ?? []} updatedAt={c.marketUpdatedAt} updatedBy={c.marketUpdatedBy} canEdit={canManageCustomer} />
           <CustomFieldsCard customerId={c.id} initialValues={c.customValues ?? {}} history={c.customValuesHistory ?? []} />
                     <Card className="p-4">
             <div className="flex items-center gap-2 text-[12px] font-extrabold text-slate-700"><CalendarClock size={15} />برنامه و آخرین تعامل</div>
