@@ -13,7 +13,7 @@ import type { AppNotification } from "@/lib/types";
 
 const CRUMBS: Record<string, string> = {
   dashboard: "داشبورد مدیریتی", "my-route": "مسیر امروز من", map: "نقشه ۳۶۰ درجه", visitors: "ویزیتورها", customers: "مشتریان",
-  visits: "ویزیت‌ها و فعالیت‌ها", "visit-planner": "تقویم و برنامهٔ ویزیت", orders: "سفارشات", routes: "برنامه‌ریزی مسیر", territories: "قلمروهای فروش",
+  visits: "ویزیت‌ها و فعالیت‌ها", "visit-planner": "تقویم جامع و برنامه‌ریزی", orders: "سفارشات", routes: "برنامه‌ریزی مسیر", territories: "قلمروهای فروش",
   attendance: "حضور و غیاب", tasks: "وظایف و پیگیری‌ها", reports: "گزارش‌ها و تحلیل", notifications: "مرکز اعلان‌ها", settings: "تنظیمات", products: "کالاها و موجودی",
 };
 

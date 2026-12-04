@@ -1,7 +1,7 @@
 "use client";
-import { VisitPlanner } from "@/components/visit-planner/VisitPlanner";
+import { ProjectCalendar } from "@/components/calendar/ProjectCalendar";
 import { useAuth } from "@/lib/store/auth";
-export default function VisitPlannerPage() {
+export default function CalendarPage() {
   const user = useAuth(s => s.user);
-  return user ? <VisitPlanner key={user.id} user={user} /> : null;
+  return user ? <ProjectCalendar key={user.id} user={user} /> : null;
 }

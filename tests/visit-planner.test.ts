@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { demoStore } from "@/infrastructure/mock/store";
 import { GET, POST } from "@/app/api/v1/visit-planner/route";
+import { GET as getProjectCalendar } from "@/app/api/v1/calendar/route";
 import { PATCH as patchAccess } from "@/app/api/v1/visitors/[id]/planning-access/route";
 import { PATCH as patchRoute } from "@/app/api/v1/routes/[id]/route";
 import { POST as createLegacyVisit } from "@/app/api/v1/visits/route";
@@ -60,6 +61,9 @@ describe("Persian calendar and visit planning", () => {
     const calendar = await (await GET(request(`/visit-planner?from=${date}&to=${date}`, visitorId))).json();
     expect(calendar.data.events.filter((event: { type: string }) => event.type === "visit")).toHaveLength(2);
     expect(calendar.data.events.filter((event: { type: string }) => event.type === "route")).toHaveLength(1);
+    const overview = await (await getProjectCalendar(request(`/calendar?from=${date}&to=${date}`, visitorId))).json();
+    expect(overview.data.events.filter((event: { id: string }) => firstBody.data.visits.some((v: {id:string}) => event.id === `visit-plan-${v.id}`))).toHaveLength(2);
+    expect(overview.data.events.some((event: { id: string }) => event.id === `route-${firstBody.data.routeId}`)).toBe(true);
   });
   it("rejects invalid order, time conflicts and selecting another visitor", async () => {
     const [a, b] = demoStore.data.customers, key = unique(); createdKeys.push(key);

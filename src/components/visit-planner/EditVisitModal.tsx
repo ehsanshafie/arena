@@ -25,7 +25,7 @@ export function EditVisitModal({ visit, timezone, onClose }: { visit: EditableVi
   const qc = useQueryClient(), toast = useToast();
   const mutation = useMutation({
     mutationFn: (change: Change) => api.patch(`/visit-planner/visits/${visit.visitId}`, change),
-    onSuccess: (_, change) => { pending.current = null; setUncertain(false); ["visit-planner", "visits-all", "visit", "visitor-dashboard", "routes-all", "customer"].forEach(key => void qc.invalidateQueries({ queryKey: [key] })); toast(change.action === "cancel" ? "ویزیت لغو شد" : "برنامهٔ مراجعه تغییر کرد", "success"); onClose(); },
+    onSuccess: (_, change) => { pending.current = null; setUncertain(false); ["calendar-overview", "visit-planner", "visits-all", "visit", "visitor-dashboard", "routes-all", "customer"].forEach(key => void qc.invalidateQueries({ queryKey: [key] })); toast(change.action === "cancel" ? "ویزیت لغو شد" : "برنامهٔ مراجعه تغییر کرد", "success"); onClose(); },
     onError: e => { const ambiguous = !(e instanceof ApiError) || e.status === 0 || e.status >= 500; setUncertain(ambiguous); if (!ambiguous) pending.current = null; setError(e instanceof Error ? e.message : "ثبت تغییرات ممکن نشد"); },
   });
   const locked = mutation.isPending || uncertain;
