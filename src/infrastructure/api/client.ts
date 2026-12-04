@@ -13,8 +13,18 @@ export class ApiError extends Error {
 }
 
 const DEMO_AUTH_KEY = "cheraghestan-demo-auth";
+type DemoAuthWindow = Window & { __cheraghestanDemoToken?: string | null };
+
+/** Store the just-issued token on window so separate Next client chunks see it immediately. */
+export function setDemoAuthToken(token: string | null) {
+  if (typeof window !== "undefined") (window as DemoAuthWindow).__cheraghestanDemoToken = token;
+}
 
 function readDemoToken(): string | null {
+  if (typeof window !== "undefined") {
+    const runtimeToken = (window as DemoAuthWindow).__cheraghestanDemoToken;
+    if (runtimeToken) return runtimeToken;
+  }
   const inMemoryToken = useAuth.getState().token;
   if (inMemoryToken) return inMemoryToken;
   if (typeof window === "undefined") return null;
@@ -35,6 +45,7 @@ let sessionExpiryRedirecting = false;
 function recoverExpiredSession() {
   if (typeof window === "undefined" || window.location.pathname === "/login" || sessionExpiryRedirecting) return;
   sessionExpiryRedirecting = true;
+  setDemoAuthToken(null);
   useAuth.getState().logout();
   window.location.replace("/login?session=expired");
 }

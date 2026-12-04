@@ -39,19 +39,17 @@ export function issueDemoToken(userId: string): string {
   return `${TOKEN_PREFIX}${payload}.${sign(payload)}`;
 }
 
-function demoAuthCookieOptions(req: NextRequest) {
-  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim();
-  const secure = process.env.NODE_ENV === "production" || req.nextUrl.protocol === "https:" || forwardedProto === "https";
-  return { httpOnly: true, sameSite: secure ? "none" as const : "lax" as const, secure, path: "/" };
-}
+// Arena exposes port previews over HTTPS, though its proxy can make the request look like HTTP to Next.js.
+// Always use a cross-site-compatible cookie; Bearer auth remains available for plain local clients.
+const demoAuthCookieOptions = { httpOnly: true, sameSite: "none" as const, secure: true, path: "/" };
 
-export function setDemoAuthCookie(response: NextResponse, token: string, req: NextRequest): NextResponse {
-  response.cookies.set(DEMO_AUTH_COOKIE, token, { ...demoAuthCookieOptions(req), maxAge: DEMO_TOKEN_TTL_SECONDS });
+export function setDemoAuthCookie(response: NextResponse, token: string): NextResponse {
+  response.cookies.set(DEMO_AUTH_COOKIE, token, { ...demoAuthCookieOptions, maxAge: DEMO_TOKEN_TTL_SECONDS });
   return response;
 }
 
-export function clearDemoAuthCookie(response: NextResponse, req: NextRequest): NextResponse {
-  response.cookies.set(DEMO_AUTH_COOKIE, "", { ...demoAuthCookieOptions(req), maxAge: 0 });
+export function clearDemoAuthCookie(response: NextResponse): NextResponse {
+  response.cookies.set(DEMO_AUTH_COOKIE, "", { ...demoAuthCookieOptions, maxAge: 0 });
   return response;
 }
 

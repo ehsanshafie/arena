@@ -116,8 +116,8 @@ describe("role-specific dashboards", () => {
     expect(cookieDashboard.status).toBe(200);
   });
 
-  it("sets a secure SameSite=None session cookie for HTTPS preview origins", async () => {
-    const response = await loginDemo(new NextRequest("https://preview.example/api/v1/auth/login", {
+  it("sets a Secure SameSite=None cookie even when an HTTPS preview reaches Next as internal HTTP", async () => {
+    const response = await loginDemo(new NextRequest("http://localhost/api/v1/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ username: "gm@cheraghestan.ir", password: "demo1234" }),

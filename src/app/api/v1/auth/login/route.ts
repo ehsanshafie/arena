@@ -30,5 +30,5 @@ export const POST = withErrors(async (req: NextRequest) => {
     token,
     demo: true,
   });
-  return setDemoAuthCookie(response, token, req);
+  return setDemoAuthCookie(response, token);
 });
