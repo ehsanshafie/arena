@@ -32,8 +32,10 @@ export function TargetRing({ achievedPct, size = 132, label, sublabel, compact =
   compact?: boolean;
 }) {
   const ratio = Math.max(0, Math.min(1, (achievedPct ?? 0) / 100));
-  const thickness = compact ? 9 : 11;
-  const maxWidth = compact ? 96 : 132;
+  // The box must follow `size`; before, a small ring (size 54 in the grade summary) still
+  // reserved 132px and pushed the number next to it out of the card.
+  const maxWidth = Math.min(size, compact ? 96 : 132);
+  const thickness = Math.max(6, Math.round(maxWidth / 12));
   const color = achievedPct == null ? "#94a3b8" : achievedPct >= 100 ? "#059669" : achievedPct >= 70 ? "#c97f10" : "#e11d48";
   // One responsive <svg> instead of two renders: the px size is only a max-width hint, the
   // viewBox scales the ring down inside narrow flex rows without overflowing the card.
@@ -172,15 +174,17 @@ export function GradeMix({ rows, height = 26 }: { rows: Array<{ key: string; lab
             style={{ width: `${total > 0 ? (row.commission / total) * 100 : 1 / rows.length * 100}%`, backgroundColor: palette[index % palette.length] }} />
         ))}
       </div>
-      <ul className="mt-2 space-y-1.5">
+      <ul className="mt-2 divide-y divide-slate-50">
         {rows.map((row, index) => (
-          <li key={row.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]">
-            <span className="flex min-w-0 flex-1 basis-[9rem] items-center gap-1.5">
+          /* name on the right, money on the left, rate badge next to the name — one row per
+             grade with no wrap, so the amount never jumps under the label. */
+          <li key={row.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-1 text-[10px]">
+            <span className="flex min-w-0 items-center gap-1.5">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: palette[index % palette.length] }} />
-              <span className="min-w-0 truncate text-slate-600">{row.label}</span>
+              <span className="min-w-0 truncate text-slate-600" title={row.label}>{row.label}</span>
               <span className="shrink-0 rounded bg-slate-100 px-1 text-[8.5px] font-bold text-slate-500 font-num">{toFaDigits(row.ratePct)}٪</span>
             </span>
-            <span className="shrink-0 font-num font-extrabold text-slate-700">{money(row.commission)}</span>
+            <span className="shrink-0 whitespace-nowrap font-num font-extrabold text-slate-700">{money(row.commission)}</span>
           </li>
         ))}
       </ul>
@@ -195,15 +199,15 @@ export function MiniBars({ rows, format = "toman" }: { rows: Array<{ key: string
     <ul className="space-y-1.5">
       {rows.map(row => (
         <li key={row.key} className="min-w-0">
-          <div className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="min-w-0 flex-1 truncate font-bold text-slate-700">{row.label}</span>
-            <span className="shrink-0 whitespace-nowrap font-num text-[9.5px] font-extrabold text-slate-800">{format === "toman" ? money(row.value) : toFaDigits(row.value)}</span>
+          <div className="flex items-baseline justify-between gap-2 text-[10px]">
+            <span className="min-w-0 flex-1 truncate font-bold text-slate-700" title={row.label}>{row.label}</span>
+            <span className="shrink-0 whitespace-nowrap font-num text-[10px] font-extrabold text-slate-800">{format === "toman" ? money(row.value) : toFaDigits(row.value)}</span>
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5">
-            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+          <div className="mt-1 flex items-center gap-1.5">
+            <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100">
               <span className="block h-full rounded-full" style={{ width: `${Math.max(2, (row.value / max) * 100)}%`, backgroundColor: row.tone ?? "#276e54" }} />
             </span>
-            {row.secondary && <span className="w-16 shrink-0 text-left text-[8.5px] text-slate-400">{row.secondary}</span>}
+            {row.secondary && <span className="w-9 shrink-0 text-left text-[8.5px] text-slate-400 font-num">{row.secondary}</span>}
           </div>
         </li>
       ))}

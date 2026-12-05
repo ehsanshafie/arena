@@ -127,7 +127,7 @@ export function TargetsManager({ data, customers, canEdit, period, onPeriodChang
             </Button>
           ) : undefined}
         />
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
           <div className="flex shrink-0 rounded-xl border border-slate-200 p-0.5">
             <button type="button" onClick={() => setMode("visitor")}
               className={cn("flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold", mode === "visitor" ? "bg-brand-600 text-white" : "text-slate-500")}>
@@ -150,7 +150,7 @@ export function TargetsManager({ data, customers, canEdit, period, onPeriodChang
           </Select>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="mt-2 grid grid-cols-2 gap-2 px-3 pb-3 lg:grid-cols-4">
           <MiniStat label="تارگت ویزیتورها" value={formatToman(data.summary.visitorAmount, true)} />
           <MiniStat label="تارگت مغازه‌ها" value={formatToman(data.summary.customerAmount, true)} />
           <MiniStat label="ویزیتورهای رسیده" value={`${toFaDigits(data.summary.achievedVisitors)} نفر`} />

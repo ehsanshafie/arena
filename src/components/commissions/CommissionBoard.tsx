@@ -38,16 +38,21 @@ export function CommissionBoard({ board, canSeeAll, onFocus }: {
       </Card>
       <Card>
         <CardHeader title="نرخ مؤثر و تحقق تارگت" icon={Award} subtitle="نسبت پورسانت به فروش، در کنار درصد رسیدن به تارگت" />
-        <ul className="space-y-2">
+        <ul className="divide-y divide-slate-50 px-3 py-1">
           {rows.slice(0, 10).map(row => (
-            <li key={row.visitorId}>
-              <div className="flex items-center justify-between gap-2 text-[10px]">
-                <button type="button" className="min-w-0 truncate font-bold text-slate-700 hover:text-brand-700" onClick={() => onFocus?.(row.visitorId)}>{row.name}</button>
-                <span className="shrink-0 font-num text-[9.5px] text-slate-500">
-                  نرخ {toFaDigits(row.ratePct)}٪ · تارگت {row.targetAchievedPct == null ? "—" : `${toFaDigits(Math.round(row.targetAchievedPct))}٪`}
+            <li key={row.visitorId} className="py-2">
+              <button type="button" className="flex w-full items-baseline justify-between gap-2 text-right text-[10.5px] font-bold text-slate-700 hover:text-brand-700"
+                onClick={() => onFocus?.(row.visitorId)}>
+                <span className="min-w-0 truncate">{row.name}</span>
+                <span className="shrink-0 whitespace-nowrap font-num text-[9.5px] font-normal text-slate-500">
+                  نرخ {toFaDigits(row.ratePct)}٪
                 </span>
+              </button>
+              <div className="mt-1.5"><TargetBar sales={row.sales} target={row.targetAmount} compact /></div>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[9px] text-slate-500">
+                <span className="font-num">{formatToman(row.sales, true)}</span>
+                <span className="shrink-0 font-num">تحقق تارگت: <b className="text-slate-700">{row.targetAchievedPct == null ? "—" : `${toFaDigits(Math.round(row.targetAchievedPct))}٪`}</b></span>
               </div>
-              <div className="mt-1"><TargetBar sales={row.sales} target={row.targetAmount} compact /></div>
             </li>
           ))}
         </ul>

@@ -139,8 +139,8 @@ export function VisitorDashboard() {
           <CardHeader title="تارگت و پورسانت ماه" icon={Coins}
             subtitle={`${data.commission.periodLabel} · هر فروش تأییدشده در همین ماه`}
             action={<Link href="/commissions" className="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand-700 hover:underline">جزئیات<ArrowLeft size={14} /></Link>} />
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-start sm:gap-4">
-            <TargetRing achievedPct={data.commission.targetAchievedPct} label="تحقق تارگت" />
+          <div className="flex flex-wrap items-center justify-center gap-3 p-3 sm:flex-nowrap sm:justify-start sm:gap-4">
+            <TargetRing achievedPct={data.commission.targetAchievedPct} size={104} label="تحقق" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <Row label="فروش تأییدشده" value={formatToman(data.commission.sales)} />
               <Row label="پورسانت محاسبه‌شده" value={formatToman(data.commission.commission)} tone="emerald" />
@@ -150,7 +150,7 @@ export function VisitorDashboard() {
               {data.commission.bonus.earned > 0 && <Row label="پاداش تارگت" value={formatToman(data.commission.bonus.earned)} tone="emerald" />}
             </div>
           </div>
-          <div className="mt-3 border-t border-slate-100 pt-2.5">
+          <div className="border-t border-slate-100 px-3 py-2.5">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9px] text-slate-400">
               <span className="min-w-0">سهم گریدها از پورسانت</span>
               <span className="shrink-0 whitespace-nowrap font-num">نرخ پایه {toFaDigits(data.commission.baseRatePct)}٪</span>
@@ -163,10 +163,10 @@ export function VisitorDashboard() {
           <CardHeader title="طرح مغازه‌های من" icon={Store}
             subtitle={`${toFaDigits(data.commission.shopPlan.length)} مغازه با تارگت در ${data.commission.periodLabel}`} />
           {data.commission.shopPlan.length === 0
-            ? <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-[10px] text-slate-400">برای مغازه‌های شما این ماه طرح فروشی تعیین نشده است.</p>
-            : <ul className="space-y-2">
+            ? <p className="m-3 rounded-xl border border-dashed border-slate-200 py-6 text-center text-[10px] text-slate-400">برای مغازه‌های شما این ماه طرح فروشی تعیین نشده است.</p>
+            : <ul className="space-y-2 p-3">
               {data.commission.shopPlan.map(shop => (
-                <li key={shop.customerId} className="min-w-0 rounded-xl border border-slate-200 px-2.5 py-2">
+                <li key={shop.customerId} className="min-w-0 rounded-xl border border-slate-200 px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <Link href={`/customers/${shop.customerId}`} className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 hover:text-brand-700">{shop.customerName}</Link>
                     <span className={cn("shrink-0 rounded-full px-1.5 text-[9px] font-extrabold font-num",

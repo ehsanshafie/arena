@@ -21,7 +21,6 @@ import { CommissionGradeManager, type CompensationRow, type PolicyOptions } from
 import { TargetsManager, type CustomerOption, type TargetsPayload } from "@/components/commissions/TargetsManager";
 import { CommissionBoard } from "@/components/commissions/CommissionBoard";
 import { CommissionDashboard, type DashboardPayload } from "@/components/commissions/CommissionDashboard";
-import { TargetRing } from "@/components/commissions/CommissionCharts";
 
 type TabKey = "dashboard" | "targets" | "grades" | "board";
 
@@ -130,23 +129,22 @@ export default function CommissionsPage() {
         ? <Loading />
         : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-              <Card className="flex items-center gap-2 py-2.5">
-                <TargetRing achievedPct={null} size={54} />
-                <div>
-                  <div className="text-[9px] text-slate-400">تعداد گریدها</div>
-                  <div className="font-num text-[13px] font-extrabold text-slate-800">{toFaDigits(gradeSummary.total)}</div>
-                </div>
+            {/* Four equal cards, same internal padding: a decorative ring in the first one
+                made it wider than the rest and squeezed its own label. */}
+            <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
+              <Card className="p-3">
+                <div className="text-[9px] text-slate-400">تعداد گریدها</div>
+                <div className="font-num text-[15px] font-extrabold text-slate-800">{toFaDigits(gradeSummary.total)}</div>
               </Card>
-              <Card className="py-2.5">
-                <div className="text-[9px] text-slate-400">گریدهای با پورسانت صفر</div>
-                <div className="font-num text-[13px] font-extrabold text-rose-600">{toFaDigits(gradeSummary.zero)}</div>
-                <p className="text-[8.5px] text-slate-400">در تارگت حساب می‌شوند، پورسانت ندارند</p>
+              <Card className="p-3">
+                <div className="text-[9px] text-slate-400">با پورسانت صفر</div>
+                <div className="font-num text-[15px] font-extrabold text-rose-600">{toFaDigits(gradeSummary.zero)}</div>
+                <p className="text-[8.5px] leading-4 text-slate-400">در تارگت حساب می‌شوند، پورسانت ندارند</p>
               </Card>
               {gradeSummary.byScope.map(row => (
-                <Card key={row.scope} className="py-2.5">
+                <Card key={row.scope} className="p-3">
                   <div className="text-[9px] text-slate-400">گریدهای {COMMISSION_SCOPE_LABELS[row.scope]}</div>
-                  <div className="font-num text-[13px] font-extrabold text-slate-800">{toFaDigits(row.count)}</div>
+                  <div className="font-num text-[15px] font-extrabold text-slate-800">{toFaDigits(row.count)}</div>
                 </Card>
               ))}
             </div>

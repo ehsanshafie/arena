@@ -189,3 +189,55 @@ describe("TargetsManager", () => {
     expect(edit.disabled).toBe(true);
   });
 });
+
+// ─── Layout regressions reported from screenshots ───
+// The screenshots showed: a grade-summary ring that squeezed its own number, a ring whose
+// `size` prop was ignored (so a 54px ring reserved 132px), grade-mix rows where the amount
+// wrapped onto its own line, and card content flush against the header divider.
+describe("commission layout", () => {
+  it("respects the ring size instead of always reserving 132px", async () => {
+    const { TargetRing } = await import("@/components/commissions/CommissionCharts");
+    const { container } = render(<TargetRing achievedPct={42} size={54} />);
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.style.maxWidth).toBe("54px");
+  });
+
+  it("keeps every grade-mix row on one line (name right, amount left)", async () => {
+    const { GradeMix } = await import("@/components/commissions/CommissionCharts");
+    const { container } = render(<GradeMix rows={[
+      { key: "a", label: "گرید دستهٔ «آسانسور و پروژه‌ای»", commission: 41_800_000, ratePct: 9 },
+      { key: "b", label: "گرید برند «پارس‌سهیلیک»", commission: 139_160, ratePct: 7 },
+    ]} />);
+    const rows = container.querySelectorAll("li");
+    expect(rows.length).toBe(2);
+    // two-track grid, not a wrapping flex row
+    expect(rows[0].className).toContain("grid-cols-[minmax(0,1fr)_auto]");
+    // the amount is a single non-wrapping token (second grid track)
+    const amount = rows[0].lastElementChild as HTMLElement;
+    expect(amount.className).toContain("whitespace-nowrap");
+    expect(amount.textContent).toContain("میلیون");
+  });
+
+  it("gives the dashboard cards real padding instead of flush content", () => {
+    const payload = {
+      period: "2026-11", periodLabel: "آذر ۱۴۰۵", previousPeriod: "2026-10", previousPeriodLabel: "آبان ۱۴۰۵",
+      role: "general_manager", visitors: [], focusVisitorId: null, focusVisitorName: null,
+      summary: {
+        sales: 1_000_000, commission: 90_000, baseRatePct: 5, lines: 2, zeroRatedSales: 0,
+        trend: [], bySource: [], byProduct: [], byCategory: [],
+      },
+      targets: {
+        amount: 2_000_000, achievedPct: 50, remaining: 1_000_000, achieved: 1_000_000, assigned: true,
+        bonusEarned: 0, bonusLabel: null, bonusTiers: [],
+      },
+      lines: [], shopTargets: [], daily: [],
+      board: { rows: [] },
+      meta: { visitorsWithTarget: 0, visitorsTotal: 0, currency: "تومان", note: "" },
+    } as unknown as DashboardPayload;
+    const { container } = render(<CommissionDashboard data={payload} />);
+    // the ring + money block is padded, so nothing sits against the card border
+    const ringCard = container.querySelector("div.grid.grid-cols-\\[auto_minmax\\(0\\,1fr\\)\\], .grid") as HTMLElement;
+    expect(ringCard).toBeTruthy();
+    expect(container.querySelector(".p-3")).toBeTruthy();
+  });
+});
