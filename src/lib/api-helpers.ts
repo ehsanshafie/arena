@@ -31,6 +31,8 @@ export interface ListQuery<T> {
 export function listQuery<T extends Record<string, unknown>>(
   all: T[], sp: URLSearchParams, opts: {
     searchFields?: (keyof T & string)[];
+    /** extra searchable text per item — for fields that are not plain strings (e.g. phone lists) */
+    searchExtra?: (item: T, q: string) => boolean;
     filter?: (item: T, sp: URLSearchParams) => boolean;
     sortDefault?: string;
     perPageDefault?: number;
@@ -38,9 +40,10 @@ export function listQuery<T extends Record<string, unknown>>(
 ): ListQuery<T> {
   const q = normalizeSearch(sp.get("q") ?? sp.get("search") ?? "");
   let items = all.filter(it => (opts.filter ? opts.filter(it, sp) : true));
-  if (q && opts.searchFields?.length) {
+  if (q && (opts.searchFields?.length || opts.searchExtra)) {
     items = items.filter(it =>
-      opts.searchFields!.some(f => normalizeSearch(String(it[f] ?? "")).includes(q)));
+      opts.searchFields?.some(f => normalizeSearch(String(it[f] ?? "")).includes(q))
+      || Boolean(opts.searchExtra?.(it, q)));
   }
   const sort = sp.get("sort") ?? opts.sortDefault ?? "id";
   const dir = (sp.get("dir") ?? "desc") === "asc" ? "asc" : "desc";

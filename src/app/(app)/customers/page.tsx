@@ -2,15 +2,17 @@
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Building2, UserPlus, Search, FileDown, MapPin, Phone, AlertTriangle } from "lucide-react";
-import { api, ApiError } from "@/infrastructure/api/client";
+import { Building2, UserPlus, Search, FileDown, MapPin, Phone } from "lucide-react";
+import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
-import { Button, Card, CardHeader, Badge, Select, Input, Modal, Label, DemoBadge, useToast } from "@/components/ui";
+import { Button, Card, CardHeader, Badge, Select, Input, DemoBadge, useToast } from "@/components/ui";
+import { FindOrCreateCustomer } from "@/components/customers/FindOrCreateCustomer";
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
 import { CUSTOMER_CATEGORIES } from "@/infrastructure/mock/reference-data";
 import type { Customer, Territory, User } from "@/lib/types";
+import { normalizePhone } from "@/lib/customer-match";
 import { useAccess } from "@/lib/use-access";
 import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 
@@ -32,12 +34,10 @@ function CustomersPageInner() {
   const [status, setStatus] = useState("");
   const access = useAccess();
   const canCreate = access.canEdit("customer_create");
+  const canLink = access.canEdit("customer_edit");
+  const [targetCustomer, setTargetCustomer] = useState<Customer | null>(null);
+  /** the same find-or-create flow used on the map — no second, divergent form */
   const [createOpen, setCreateOpen] = useState(false);
-  const [dupWarning, setDupWarning] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    name: "", category: CUSTOMER_CATEGORIES[0], contactPerson: "", phone: "", address: "",
-    territoryId: "", assignedVisitorId: "", lat: "", lng: "",
-  });
 
   const { data: customers = [], isLoading } = useQuery({ queryKey: ["customers-all"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
   const { data: territories = [] } = useQuery({ queryKey: ["territories"], queryFn: () => api.get<Territory[]>("/territories").then(r => r.data) });
@@ -51,25 +51,14 @@ function CustomersPageInner() {
     if (q.trim()) {
       const nq = q.trim();
       const hay = `${c.name} ${c.contactPerson} ${c.address} ${c.phones.join(" ")}`;
-      if (!hay.includes(nq)) return false;
+      if (hay.includes(nq)) return true;
+      // phone search tolerant to Persian digits / spaces / +98 — matches the server behaviour
+      const digits = normalizePhone(nq).replace(/\D/g, "");
+      if (digits.length >= 4) return c.phones.some(phone => normalizePhone(phone).replace(/\D/g, "").includes(digits));
+      return false;
     }
     return true;
   }), [customers, category, territoryId, visitorId, status, q]);
-
-  const createMutation = useMutation({
-    mutationFn: (bypassDuplicateCheck: boolean) => api.post<Customer>("/customers", {
-      name: form.name, category: form.category, contactPerson: form.contactPerson,
-      phones: [form.phone], address: form.address,
-      lat: form.lat ? Number(form.lat) : null, lng: form.lng ? Number(form.lng) : null,
-      territoryId: form.territoryId || null, assignedVisitorId: form.assignedVisitorId || null,
-      bypassDuplicateCheck,
-    }),
-    onSuccess: (res) => { toast("مشتری با موفقیت ثبت شد", "success"); setCreateOpen(false); setDupWarning(null); qc.invalidateQueries({ queryKey: ["customers-all"] }); router.push(`/customers/${res.data.id}`); },
-    onError: (e) => {
-      if (e instanceof ApiError && e.code === "DUPLICATE_PHONE") setDupWarning(e.message);
-      else toast(e instanceof Error ? e.message : "خطا در ثبت مشتری", "error");
-    },
-  });
 
   const exportCsv = () => {
     const header = "نام,دسته‌بندی,شخص رابط,تلفن,آدرس,قلمرو,وضعیت,مانده‌حساب (تومان),خرید کل (تومان)";
@@ -108,6 +97,13 @@ function CustomersPageInner() {
     { accessorKey: "status", header: "وضعیت", cell: ({ row }) => { const s = STATUS_LABEL[row.original.status]; return <Badge tone={s.tone}>{s.label}</Badge>; } },
     { accessorKey: "lastVisitAt", header: ({ column }) => <SortableHeader label="آخرین ویزیت" column={column} />,
       cell: ({ row }) => <span className="text-[10px] text-slate-500 font-num">{row.original.lastVisitAt ? formatJalali(row.original.lastVisitAt) : "—"}</span> },
+    { id: "location", header: "نقشه", cell: ({ row }) => {
+      const hasLocation = row.original.lat != null && row.original.lng != null;
+      return hasLocation
+        ? <Badge tone="sky">دارد</Badge>
+        : <button type="button" onClick={() => { setTargetCustomer(row.original); setCreateOpen(true); }}
+            className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-800 hover:bg-amber-100">بدون موقعیت · ثبت</button>;
+    } },
     { id: "actions", header: "", cell: ({ row }) => <Link href={`/customers/${row.original.id}`}><Button size="sm" variant="secondary">پرونده</Button></Link> },
   ], [territories]);
 
@@ -122,7 +118,7 @@ function CustomersPageInner() {
         <div className="flex items-center gap-2">
           <Link href="/map"><Button variant="secondary"><MapPin size={15} />نمای نقشه</Button></Link>
           <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
-          {canCreate && <Button onClick={() => setCreateOpen(true)}><UserPlus size={15} />مشتری جدید</Button>}
+          {canCreate && <Button onClick={() => { setTargetCustomer(null); setCreateOpen(true); }}><UserPlus size={15} />مشتری جدید</Button>}
         </div>
       </div>
 
@@ -158,33 +154,21 @@ function CustomersPageInner() {
         />
       </Card>
 
-      {/* Create modal */}
-      <Modal open={createOpen} onClose={() => { setCreateOpen(false); setDupWarning(null); }} title="ثبت مشتری جدید" size="lg"
-        footer={<>
-          <Button variant="secondary" onClick={() => setCreateOpen(false)}>انصراف</Button>
-          <Button onClick={() => createMutation.mutate(Boolean(dupWarning))} disabled={createMutation.isPending || !form.name || !form.phone}>
-            {dupWarning ? "ثبت با وجود مشابهت" : "ثبت مشتری"}
-          </Button>
-        </>}>
-        {dupWarning && (
-          <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] text-amber-800">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-            <span>{dupWarning}<br />در صورت اطمینان، دکمه «ثبت با وجود مشابهت» را بزنید.</span>
-          </div>
-        )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2"><Label>نام مشتری *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="مثال: فروشگاه برق رفیعی" /></div>
-          <div><Label>دسته‌بندی</Label><Select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>{CUSTOMER_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}</Select></div>
-          <div><Label>شخص رابط *</Label><Input value={form.contactPerson} onChange={e => setForm(f => ({ ...f, contactPerson: e.target.value }))} placeholder="نام شخص رابط" /></div>
-          <div><Label>شماره موبایل *</Label><Input dir="ltr" className="text-left" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="0912xxxxxxx" /></div>
-          <div><Label>قلمرو</Label><Select value={form.territoryId} onChange={e => setForm(f => ({ ...f, territoryId: e.target.value }))}><option value="">بدون قلمرو</option>{territories.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></div>
-          <div><Label>ویزیتور اختصاصی</Label><Select value={form.assignedVisitorId} onChange={e => setForm(f => ({ ...f, assignedVisitorId: e.target.value }))}><option value="">بدون ویزیتور</option>{visitors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</Select></div>
-          <div className="sm:col-span-2"><Label>آدرس *</Label><Input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder="اصفهان، ..." /></div>
-          <div><Label>عرض جغرافیایی (lat)</Label><Input dir="ltr" className="text-left font-num" value={form.lat} onChange={e => setForm(f => ({ ...f, lat: e.target.value }))} placeholder="32.6546" inputMode="decimal" /></div>
-          <div><Label>طول جغرافیایی (lng)</Label><Input dir="ltr" className="text-left font-num" value={form.lng} onChange={e => setForm(f => ({ ...f, lng: e.target.value }))} placeholder="51.6680" inputMode="decimal" /></div>
-          <p className="sm:col-span-2 text-[9px] text-slate-400">اگر موقعیت ثبت نشود، مشتری در نقشه نمایش داده نمی‌شود تا مختصات آن توسط ویزیتور ثبت شود.</p>
-        </div>
-      </Modal>
+      {/* One shared flow for "link this location to an existing customer" and "create a new one" */}
+      {(canCreate || canLink) && (
+        <FindOrCreateCustomer
+          open={createOpen}
+          onClose={() => { setCreateOpen(false); setTargetCustomer(null); }}
+          intent={targetCustomer ? "profile" : "location"}
+          initialPin={targetCustomer?.lat != null && targetCustomer.lng != null ? { lat: targetCustomer.lat, lng: targetCustomer.lng } : null}
+          initialQuery={targetCustomer?.name ?? q}
+          initialDraft={targetCustomer ? undefined : { name: q, category }}
+          excludeCustomerId={targetCustomer?.id}
+          contextPins={customers.filter(customer => customer.lat != null && customer.lng != null).map(customer => ({ id: customer.id, name: customer.name, lat: customer.lat, lng: customer.lng }))}
+          onLinked={(customerId) => { qc.invalidateQueries({ queryKey: ["customers-all"] }); router.push(`/customers/${customerId}`); }}
+          onCreated={(customerId) => { qc.invalidateQueries({ queryKey: ["customers-all"] }); router.push(`/customers/${customerId}`); }}
+        />
+      )}
     </div>
   );
 }

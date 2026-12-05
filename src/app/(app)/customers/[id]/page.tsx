@@ -4,14 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound, Wallet, Receipt, CalendarClock, Save, Pencil, Lock } from "lucide-react";
+import { ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound, Wallet, Receipt, CalendarClock, Lock, LocateFixed, Pencil, Search } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
 import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { can } from "@/lib/permissions";
 import { outbox } from "@/lib/offline-outbox";
-import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea } from "@/components/ui";
+import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea, Modal } from "@/components/ui";
+import { PinPicker } from "@/components/customers/PinPicker";
+import { FindOrCreateCustomer } from "@/components/customers/FindOrCreateCustomer";
 import { cn, formatToman, formatJalali, toFaDigits } from "@/lib/format";
 import { VISIT_STATUS_LABELS, ORDER_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, type Customer, type Visit, type Order, type Task, type Territory, type User } from "@/lib/types";
 import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
@@ -44,8 +46,14 @@ export default function CustomerProfilePage() {
   const toast = useToast();
   const [tab, setTab] = useState("overview");
   const [note, setNote] = useState("");
-  const [editCoords, setEditCoords] = useState(false);
-  const [lat, setLat] = useState(""); const [lng, setLng] = useState("");
+  const [pickLocation, setPickLocation] = useState(false);
+  const [pinDraft, setPinDraft] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateNote, setLocateNote] = useState<string | null>(null);
+  const [contactEdit, setContactEdit] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [phonesDraft, setPhonesDraft] = useState("");
+  const [addressDraft, setAddressDraft] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskPriority, setTaskPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
   const [taskDue, setTaskDue] = useState(() => shiftDateKey(todayKey(), 2));
@@ -56,7 +64,12 @@ export default function CustomerProfilePage() {
 
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.patch(`/customers/${id}`, body),
-    onSuccess: () => { toast("ذخیره شد", "success"); setEditCoords(false); setNote(""); qc.invalidateQueries({ queryKey: ["customer", id] }); },
+    onSuccess: () => {
+      toast("ذخیره شد", "success"); setNote(""); setContactEdit(false);
+      qc.invalidateQueries({ queryKey: ["customer", id] });
+      qc.invalidateQueries({ queryKey: ["map-customers"] });
+      qc.invalidateQueries({ queryKey: ["customers-all"] });
+    },
     onError: (e, vars) => {
       // Network blip + addNote → durable queue instead of losing the note
       const isNetwork = (e instanceof ApiError && e.status === 0)
@@ -74,9 +87,31 @@ export default function CustomerProfilePage() {
         })();
         return;
       }
-      toast("خطا در ذخیره تغییرات", "error");
+      if (e instanceof ApiError && e.status === 409) { toast(e.message, "error"); return; }
+      toast(e instanceof Error && e.message ? e.message : "خطا در ذخیره تغییرات", "error");
     },
   });
+
+  /** Save a pin chosen on the mini map — the single write path for the profile page. */
+  const savePin = (lat: number, lng: number) => { setPinDraft({ lat, lng }); patch.mutate({ lat, lng }); };
+
+  /** One-tap GPS: capture the phone's position and attach it to this customer. */
+  const locateAndSave = () => {
+    setLocateNote(null);
+    if (typeof navigator === "undefined" || !navigator.geolocation) { setLocateNote("این مرورگر موقعیت مکانی نمی‌دهد؛ از انتخاب روی نقشه استفاده کنید."); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      position => { setLocating(false); patch.mutate({ lat: position.coords.latitude, lng: position.coords.longitude }); setLocateNote("موقعیت فعلی ثبت شد."); },
+      () => { setLocating(false); setLocateNote("دسترسی به موقعیت ممکن نشد؛ نقطه را روی نقشه انتخاب کنید."); },
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+  };
+
+  /** Save the contact box (all phone numbers + address) with duplicate protection. */
+  const saveContacts = (bypass = false) => {
+    const phones = phonesDraft.split(/[,،\s/]+/).map(value => value.trim()).filter(Boolean);
+    patch.mutate({ phones, address: addressDraft.trim(), ...(bypass ? { bypassDuplicateCheck: true } : {}) });
+  };
 
   const createTask = useMutation({
     mutationFn: () => api.post("/tasks", { title: taskTitle, visitorId: c?.assignedVisitorId ?? visitors[0]?.id, customerId: id, priority: taskPriority, dueDate: taskDue }),
@@ -123,6 +158,12 @@ export default function CustomerProfilePage() {
             <p className="mt-0.5 text-[11px] text-slate-500">{c.category} · شخص رابط: <b>{c.contactPerson}</b></p>
             <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[10px] text-slate-500">
               {contactsVisible && c.phones.map(p => <a key={p} href={`tel:${p}`} className="flex items-center gap-1 hover:text-brand-700 font-num" dir="ltr"><Phone size={11} />{p}</a>)}
+              {contactsVisible && canManageCustomer && (
+                <button type="button" onClick={() => { setPhonesDraft(c.phones.join("، ")); setAddressDraft(c.address ?? ""); setContactEdit(true); }}
+                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-slate-500 hover:border-brand-300 hover:text-brand-700">
+                  <Pencil size={10} />ویرایش تماس و نشانی
+                </button>
+              )}
               {!contactsVisible && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">اطلاعات تماس محدود شده است</span>}
               <span className="flex items-center gap-1"><MapPin size={11} />{c.lat != null ? <span className="font-num" dir="ltr">{c.lat.toFixed(4)}, {c.lng?.toFixed(4)}</span> : "بدون موقعیت ثبت‌شده"}</span>
             </div>
@@ -166,20 +207,89 @@ export default function CustomerProfilePage() {
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <h3 className="text-[12px] font-extrabold text-slate-700">موقعیت جغرافیایی مشتری</h3>
-            {editCoords
-              ? <div className="flex gap-1.5"><Button size="sm" onClick={() => patch.mutate({ lat: Number(lat), lng: Number(lng) })}><Save size={12} />ذخیره</Button><Button size="sm" variant="ghost" onClick={() => setEditCoords(false)}>لغو</Button></div>
-              : <Button size="sm" variant="secondary" onClick={() => { setLat(String(c.lat ?? "")); setLng(String(c.lng ?? "")); setEditCoords(true); }}><Pencil size={12} />ویرایش مختصات</Button>}
+            <Button size="sm" variant={c.lat != null ? "secondary" : "primary"} onClick={() => setPickLocation(true)}>
+              <MapPin size={12} />{c.lat != null ? "اصلاح موقعیت روی نقشه" : "ثبت موقعیت روی نقشه"}
+            </Button>
           </div>
-          {editCoords ? (
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Input dir="ltr" inputMode="decimal" placeholder="lat 32.65" value={lat} onChange={e => setLat(e.target.value)} className="text-left font-num" />
-              <Input dir="ltr" inputMode="decimal" placeholder="lng 51.67" value={lng} onChange={e => setLng(e.target.value)} className="text-left font-num" />
-            </div>
+          {c.lat != null && c.lng != null ? (
+            <>
+              <PinPicker lat={pinDraft?.lat ?? c.lat} lng={pinDraft?.lng ?? c.lng} onChange={savePin} height={160} compact />
+              <p className="mt-1 text-[9.5px] text-slate-500">برای جابه‌جایی نشانگر را بکشید یا روی نقشه بزنید؛ تغییر بلافاصله ذخیره می‌شود.</p>
+            </>
           ) : (
-            <p className="mt-2 text-[11px] text-slate-500">{c.lat != null ? <>مختصات ثبت‌شده: <span dir="ltr" className="font-num font-bold text-slate-700">{c.lat.toFixed(5)}, {c.lng?.toFixed(5)}</span></> : "موقعیتی ثبت نشده است. ویزیتور می‌تواند در مراجعه حضوری موقعیت را ثبت کند."}</p>
+            <div className="mt-2 rounded-xl border border-dashed border-amber-200 bg-amber-50/70 px-3 py-3 text-[10.5px] leading-5 text-amber-800">
+              <b>این مشتری روی نقشه نیست.</b> با انتخاب نقطهٔ فروشگاه، نشانگر آن روی نقشهٔ عملیات و مسیر ویزیتورها نمایش داده می‌شود.
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Button size="sm" onClick={() => setPickLocation(true)}><MapPin size={12} />انتخاب روی نقشه / GPS</Button>
+                <Button size="sm" variant="secondary" onClick={locateAndSave} disabled={locating}><LocateFixed size={12} />{locating ? "در حال دریافت…" : "موقعیت فعلی من (GPS)"}</Button>
+              </div>
+              {locateNote && <p className="mt-1 text-[9.5px] text-amber-700">{locateNote}</p>}
+            </div>
           )}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <Link href={`/map?customer=${c.id}`} className="inline-flex items-center gap-1 text-[10px] font-bold text-brand-700 hover:underline"><MapPin size={11} />دیدن روی نقشهٔ عملیات</Link>
+            <button type="button" onClick={() => setMergeOpen(true)} className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-amber-700"><Search size={11} />این فروشگاه قبلاً با پروندهٔ دیگری ثبت شده؟</button>
+          </div>
         </Card>
       </div>}
+
+      {/* ── choose the pin on a map (same picker as the operations map) ── */}
+      {canManageCustomer && (
+        <Modal open={pickLocation} onClose={() => setPickLocation(false)} title={`موقعیت فروشگاه «${c.name}»`} size="lg"
+          footer={
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setPickLocation(false)}>بستن</Button>
+              <Button disabled={!pinDraft || patch.isPending} onClick={() => { if (pinDraft) { savePin(pinDraft.lat, pinDraft.lng); setPickLocation(false); } }}>
+                <MapPin size={13} />ذخیرهٔ موقعیت
+              </Button>
+            </div>
+          }>
+          <p className="mb-2 text-[10.5px] leading-5 text-slate-500">نقطهٔ دقیق فروشگاه را روی نقشه بزنید یا نشانگر را بکشید؛ با دکمهٔ GPS هم می‌توانید موقعیت فعلی خود را ثبت کنید.</p>
+          <PinPicker lat={pinDraft?.lat ?? c.lat} lng={pinDraft?.lng ?? c.lng} onChange={(lat, lng) => setPinDraft({ lat, lng })} height={320} />
+        </Modal>
+      )}
+
+      {/* ── the same find-or-create flow, here for de-duplicating an old record ── */}
+      {canManageCustomer && (
+        <FindOrCreateCustomer
+          open={mergeOpen}
+          onClose={() => setMergeOpen(false)}
+          intent="profile"
+          initialPin={c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : pinDraft}
+          initialQuery={c.name}
+          excludeCustomerId={c.id}
+          onLinked={(customerId) => { setMergeOpen(false); toast("موقعیت و اطلاعات تازه به پروندهٔ انتخاب‌شده منتقل شد", "success"); router.push(`/customers/${customerId}`); }}
+        />
+      )}
+
+      {/* ── all phone numbers + address in one box ── */}
+      {canManageCustomer && (
+        <Modal open={contactEdit} onClose={() => setContactEdit(false)} title="شماره‌های تماس و نشانی"
+          footer={
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setContactEdit(false)}>انصراف</Button>
+              <Button onClick={() => saveContacts(false)} disabled={patch.isPending}>ذخیره</Button>
+            </div>
+          }>
+          <div className="space-y-2">
+            <div>
+              <Label>شماره‌های تماس (هر تعداد، با کاما جدا کنید)</Label>
+              <Input dir="ltr" className="text-left font-num" value={phonesDraft} onChange={e => setPhonesDraft(e.target.value)} placeholder="0913…، 0313…" />
+              <p className="mt-1 text-[9px] text-slate-400">با فاصله، خط تیره یا پیش‌شمارهٔ +98 هم می‌توانید وارد کنید؛ خودکار یکسان‌سازی می‌شود.</p>
+            </div>
+            <div>
+              <Label>نشانی</Label>
+              <Textarea value={addressDraft} onChange={e => setAddressDraft(e.target.value)} rows={3} />
+            </div>
+            {patch.isError && patch.error instanceof ApiError && patch.error.status === 409 && patch.error.code === "DUPLICATE_PHONE" && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] text-amber-800">
+                {patch.error.message}
+                <button type="button" onClick={() => saveContacts(true)} className="mr-1 font-extrabold underline">با این وجود ذخیره کن</button>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
 
       <RelatedDocuments kind="customer" id={id} />
       <Tabs tabs={tabs} active={tab} onChange={setTab} />

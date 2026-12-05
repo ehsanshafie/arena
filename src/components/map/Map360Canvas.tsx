@@ -9,11 +9,16 @@ import type { Map360Data, MapCustomer, MapMetric } from "@/lib/map-360";
 const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const tileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export type MapLayers = { points: boolean; heat: boolean; territories: boolean; tracks: boolean; stops: boolean; routes: boolean; live: boolean };
-export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSignal, selected, territoryFilter, liveMarkers, selectedLive, onSelectLive }: { data: Map360Data; customers: MapCustomer[]; metric: MapMetric; layers: MapLayers; onSelect: (id: string) => void; fitSignal: number; selected: string | null; territoryFilter: string; liveMarkers: MapLiveMarker[]; selectedLive: string | null; onSelectLive: (id: string) => void }) {
+export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSignal, selected, territoryFilter, liveMarkers, selectedLive, onSelectLive, pinMode = false, pin = null, onMapClick }: { data: Map360Data; customers: MapCustomer[]; metric: MapMetric; layers: MapLayers; onSelect: (id: string) => void; fitSignal: number; selected: string | null; territoryFilter: string; liveMarkers: MapLiveMarker[]; selectedLive: string | null; onSelectLive: (id: string) => void; pinMode?: boolean; pin?: { lat: number; lng: number } | null; onMapClick?: (lat: number, lng: number) => void }) {
   const ref = useRef<HTMLDivElement>(null), mapRef = useRef<maplibregl.Map | null>(null), selectRef = useRef(onSelect);
   useEffect(() => { selectRef.current = onSelect; }, [onSelect]);
   const selectLiveRef = useRef(onSelectLive);
   useEffect(() => { selectLiveRef.current = onSelectLive; }, [onSelectLive]);
+  // Pin-placement mode («ثبت موقعیت»): the next canvas click reports its coordinates upward.
+  const pinModeRef = useRef(pinMode), mapClickRef = useRef(onMapClick), pinRef = useRef(pin);
+  useEffect(() => { pinModeRef.current = pinMode; }, [pinMode]);
+  useEffect(() => { mapClickRef.current = onMapClick; }, [onMapClick]);
+  useEffect(() => { pinRef.current = pin; }, [pin]);
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [tileFailed, setTileFailed] = useState(false);
   useEffect(() => {
     if (!ref.current) return;
@@ -60,7 +65,8 @@ export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSig
         content.textContent = `توقف تخمینی ${p.name} · ${toFaDigits(Math.round(Number(p.duration) / 60))} دقیقه · ${clock(p.start)} تا ${clock(p.end)} · اطمینان ${p.confidence === "high" ? "بالا" : p.confidence === "medium" ? "متوسط" : "کم"}`;
         new maplibregl.Popup({ offset: 12 }).setLngLat(f.geometry.coordinates as [number,number]).setDOMContent(content).addTo(map);
       });
-      map.on("click", "customer-dot", e => { const id = e.features?.[0]?.properties?.id; if (id) selectRef.current(String(id)); });
+      map.on("click", "customer-dot", e => { if (pinModeRef.current) return; const id = e.features?.[0]?.properties?.id; if (id) selectRef.current(String(id)); });
+      map.on("click", e => { if (pinModeRef.current) mapClickRef.current?.(e.lngLat.lat, e.lngLat.lng); });
       for (const id of ["cluster", "customer-dot", "stops-circles", "live-visitors-dot"]) { map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; }); }
       setReady(true);
     });
@@ -93,5 +99,18 @@ export function Map360Canvas({ data, customers, metric, layers, onSelect, fitSig
   useEffect(() => { customersRef.current = customers; }, [customers]);
   useEffect(() => { const map = mapRef.current; if (!ready || !map || !fitSignal) return; const points = customersRef.current.filter(c => c.lat != null && c.lng != null && Number.isFinite(c.lat) && Number.isFinite(c.lng) && Math.abs(c.lat) <= 90 && Math.abs(c.lng) <= 180); if (!points.length) return; const bounds = new maplibregl.LngLatBounds(); points.forEach(c => bounds.extend([c.lng!, c.lat!])); map.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 500 }); }, [fitSignal, ready]);
   useEffect(() => { const map = mapRef.current; if (!ready || !map || !selected) return; const c = customersRef.current.find(x => x.id === selected); if (c && c.lat != null && c.lng != null && Number.isFinite(c.lat) && Number.isFinite(c.lng) && Math.abs(c.lat) <= 90 && Math.abs(c.lng) <= 180) map.easeTo({ center: [c.lng, c.lat], zoom: Math.max(map.getZoom(), 14), duration: 500 }); }, [selected, ready]);
+  /* Draggable marker for the pin being placed (only while the flow is open). */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    if (!pin) { map.getCanvas().style.cursor = pinMode ? "crosshair" : ""; return; }
+    const element = document.createElement("div");
+    element.className = "flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-white shadow-pop ring-2 ring-white";
+    element.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21s7-5.686 7-11a7 7 0 1 0-14 0c0 5.314 7 11 7 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>';
+    const marker = new maplibregl.Marker({ element, anchor: "bottom", draggable: true }).setLngLat([pin.lng, pin.lat]).addTo(map);
+    marker.on("dragend", () => { const at = marker.getLngLat(); mapClickRef.current?.(at.lat, at.lng); });
+    map.getCanvas().style.cursor = pinMode ? "crosshair" : "";
+    return () => { marker.remove(); map.getCanvas().style.cursor = ""; };
+  }, [ready, pin, pinMode]);
   return <><div className="absolute inset-0"><div ref={ref} className="h-full w-full" aria-label="نقشه مشتریان و فعالیت‌ها" /></div>{failed && <div className="absolute inset-0 grid place-items-center bg-slate-100 p-6 text-center text-sm text-slate-600">نقشه در این دستگاه در دسترس نیست؛ از فهرست زیر استفاده کنید.</div>}{tileFailed && !failed && <div role="status" className="absolute bottom-3 left-3 max-w-64 rounded-lg bg-white/95 px-3 py-2 text-xs text-amber-800 shadow">زمینهٔ نقشه دریافت نشد؛ داده‌ها در فهرست پایین نیز در دسترس‌اند.</div>}</>;
 }

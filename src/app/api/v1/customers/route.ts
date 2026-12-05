@@ -4,6 +4,10 @@ import { z } from "zod";
 import { requireAuth, customersViewGate, featureEditGate } from "@/lib/server-auth";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, notFound } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
+import { normalizePhone } from "@/lib/customer-match";
+
+/** Comparable digits of a phone-ish query: Persian digits, spaces, dashes and +98 all collapse. */
+const phoneDigits = (value: string) => normalizePhone(value).replace(/\D/g, "");
 
 export const GET = withErrors(async (req: NextRequest) => {
   const gate = customersViewGate(req); if (gate) return gate;
@@ -21,9 +25,15 @@ export const GET = withErrors(async (req: NextRequest) => {
       return true;
     },
     searchFields: ["name", "contactPerson", "address", "category"],
+    // Phones are searched server-side too, tolerant of Persian digits, spaces, dashes and
+    // +98/0098 prefixes — «۰۹۱۳ ۱۲۳ ۴۵۶۷» must find the customer whose phone is 09131234567.
+    searchExtra: (c, q) => {
+      const needle = phoneDigits(q);
+      if (needle.length < 4) return false;
+      return ((c as unknown as { phones: string[] }).phones ?? []).some(phone => phoneDigits(phone).includes(needle));
+    },
     sortDefault: "createdAt", perPageDefault: 20,
   });
-  // Include phone search match too
   return ok(l.items, apiMeta(l));
 });
 
@@ -31,7 +41,11 @@ const createSchema = z.object({
   name: z.string().min(2),
   category: z.string().min(2),
   contactPerson: z.string().min(2),
-  phones: z.array(z.string().regex(/^0\d{9,10}$/, "شماره تماس نامعتبر است")).min(1),
+  // accepts Persian digits, spaces/dashes and +98/0098 — normalised before validation
+  phones: z.array(z.string())
+    .min(1, "حداقل یک شمارهٔ تماس لازم است")
+    .transform(list => list.map(normalizePhone))
+    .refine(list => list.every(phone => /^0\d{9,10}$/.test(phone)), "شماره تماس نامعتبر است"),
   address: z.string().min(5),
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional(),
@@ -52,7 +66,8 @@ export const POST = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
   const scope = documentScope(ds, auth.session);
   if (d.assignedVisitorId && !scope.visitor(ds.users.find(u => u.id === d.assignedVisitorId))) return notFound("ویزیتور");
-  const dup = ds.customers.find(c => c.phones.some(p => d.phones.includes(p)));
+  const normalizedPhones = new Set(d.phones.map(normalizePhone));
+  const dup = ds.customers.find(c => c.phones.some(p => normalizedPhones.has(normalizePhone(p))));
   if (dup && !d.bypassDuplicateCheck) {
     return new Response(JSON.stringify({ success: false, error: { code: "DUPLICATE_PHONE", message: scope.customer(dup) ? `مشتری مشابهی با این شماره ثبت شده است: ${dup.name}` : "مشتری مشابهی با این شماره ثبت شده است", ...(scope.customer(dup) ? { details: { existingId: dup.id } } : {}) } }), { status: 409, headers: { "content-type": "application/json" } });
   }

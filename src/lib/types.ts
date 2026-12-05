@@ -496,7 +496,7 @@ export interface AppNotification {
 
 export type ActivityType =
   | "visitor.moving" | "visitor.arrived" | "visit.started" | "visit.completed" | "visit.missed"
-  | "order.created" | "customer.created" | "visitor.offline" | "visitor.online"
+  | "order.created" | "customer.created" | "customer.location" | "customer.linked" | "visitor.offline" | "visitor.online"
   | "geofence.entered" | "route.deviation" | "attendance.checkin" | "attendance.checkout" | "task.completed" | "order.approved" | "order.rejected" | "order.processing" | "order.completed" | "order.cancelled" | "shift.completed" | "route.created" | "access.updated";
 
 export interface ActivityEvent {
