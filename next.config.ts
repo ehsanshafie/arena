@@ -1,5 +1,18 @@
 import type { NextConfig } from "next";
+import { execSync } from "node:child_process";
+
+// A build stamp so a bug report can name the exact code the browser is running. Without it,
+// "the menu entry is missing" is impossible to confirm or refute from the outside.
+const gitSha = (() => {
+  try { return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); }
+  catch { return "unknown"; }
+})();
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_BUILD_SHA: gitSha,
+    NEXT_PUBLIC_BUILD_HAS_GRADE_PAGE: "1",
+  },
   reactStrictMode: true,
   typescript: { ignoreBuildErrors: false },
   // Allow the Arena preview proxy (e2b.app) to request dev assets; keeps the

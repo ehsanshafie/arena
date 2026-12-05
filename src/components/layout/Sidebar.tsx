@@ -149,6 +149,8 @@ export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobil
           <div className="mb-2 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3 py-2">
             <div className="text-[10px] font-extrabold text-amber-300">حالت نمایشی (DEMO MODE)</div>
             <div className="mt-0.5 text-[9px] leading-4 text-amber-100/60">داده‌های نمونه نمایشی‌اند؛ ثبت حضور با موقعیت دستگاه انجام می‌شود.</div>
+            {/* Which build is this browser running? Makes a stale page obvious at a glance. */}
+            <div className="mt-1 font-num text-[8.5px] text-amber-100/45" dir="ltr">build {process.env.NEXT_PUBLIC_BUILD_SHA}</div>
           </div>
         )}
         <button onClick={toggle} aria-label={collapsed ? "باز کردن منو" : "جمع کردن منو"}
