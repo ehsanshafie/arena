@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   buildAttendanceDaily, buildAttendancePeople, buildAttendanceRows, buildAttendanceTotals,
-  countWorkingDays, detectAttendanceIssues, enumerateDays, forecastAttendance, minutesToClock,
+  countAbsenceDays, countWorkingDays, detectAttendanceIssues, enumerateDays, forecastAttendance,
+  minutesToClock, weekdayKeyOf,
 } from "@/lib/attendance-report";
-import { attendanceSettingsOf, getAttendanceTargets } from "@/lib/attendance";
+import { attendanceSettingsOf, getAttendanceShift, getAttendanceTargets } from "@/lib/attendance";
 import { defaultAttendanceSettings } from "@/lib/attendance";
 import type { Attendance, DemoDataset } from "@/lib/types";
 
@@ -158,10 +159,47 @@ describe("attendance report — helpers", () => {
     const days = enumerateDays("2026-11-06", "2026-11-12");
     expect(days).toHaveLength(7);
     expect(countWorkingDays(days)).toBe(6);        // 2026-11-06 is a Friday
+    expect(weekdayKeyOf("2026-11-06")).toBe("Fri");
+  });
+
+  it("honours a configured weekend (e.g. Thu+Fri) instead of assuming Friday", () => {
+    const days = enumerateDays("2026-11-05", "2026-11-12"); // Thu … Thu
+    expect(countWorkingDays(days, ["Fri", "Thu"])).toBe(countWorkingDays(days) - 2);
+  });
+
+  it("never counts a Sunday-vs-Friday shift of the weekend as the same week", () => {
+    expect(countWorkingDays(["2026-11-06"], ["Fri"])).toBe(0);
+    expect(countWorkingDays(["2026-11-06"], ["Thu"])).toBe(1);
   });
 
   it("formats minutes as a clock", () => {
     expect(minutesToClock(545)).toBe("09:05");
+  });
+});
+
+describe("attendance report — absence policy", () => {
+  const workingDayKeys = ["2026-11-07", "2026-11-08", "2026-11-09", "2026-11-10"];
+  const firstSeen = new Map([["u1", "2026-11-07"], ["u2", "2026-11-07"], ["u3", "2026-11-07"]]);
+
+  it("counts a working day with no punch at all as an absence", () => {
+    // u1 punched 2 of 4 days (one explicit absent row), u2 2 of 4, u3 1 of 4
+    const absences = countAbsenceDays(rows, workingDayKeys, { todayKey: "2026-11-12", firstSeen, settings });
+    expect(absences).toBeGreaterThanOrEqual(5);
+  });
+
+  it("never counts future days or days before a person joined", () => {
+    const future = countAbsenceDays(rows, workingDayKeys, { todayKey: "2026-11-08", firstSeen, settings });
+    const laterJoiner = countAbsenceDays(rows, workingDayKeys, {
+      todayKey: "2026-11-12", settings, firstSeen: new Map([["u1", "2026-11-09"], ["u2", "2026-11-09"], ["u3", "2026-11-09"]]),
+    });
+    expect(future).toBeLessThanOrEqual(countAbsenceDays(rows, workingDayKeys, { todayKey: "2026-11-12", firstSeen, settings }));
+    // everyone joined on 09, so only 09 and 10 can be absent → 2 days × 3 people
+    expect(laterJoiner).toBe(6);
+  });
+
+  it("falls back to explicit absence rows when the rule is switched off", () => {
+    const off = { ...settings, absenceCountsWhenNoPunch: false };
+    expect(countAbsenceDays(rows, workingDayKeys, { todayKey: "2026-11-12", firstSeen, settings: off })).toBe(1);
   });
 });
 
@@ -177,6 +215,30 @@ describe("attendance targets — every shop of the day, plus the office", () => 
   it("marks each target with its own radius from the policy", () => {
     const targets = getAttendanceTargets(dataset, dataset.users[2], "check_in", "2026-11-08");
     expect(targets.every(target => target.radiusM === settings.visitRadiusM || target.radiusM === settings.officeRadiusM)).toBe(true);
+  });
+
+  it("uses the configured shift clock and grace for each staff type", () => {
+    const custom = {
+      ...dataset,
+      attendanceSettings: {
+        ...defaultAttendanceSettings(),
+        shifts: {
+          fixed_staff: { workingDay: true, start: "09:00", end: "18:00", graceMinutes: 5 },
+          route_visitor: { workingDay: true, start: "07:30", end: "16:00", graceMinutes: 30 },
+        },
+        weekendDays: ["Fri", "Thu"],
+      },
+    } as unknown as DemoDataset;
+    const saturday = new Date("2026-11-07T06:00:00Z");   // Saturday 09:30 Tehran
+    const staffShift = getAttendanceShift(saturday, "fixed_staff", attendanceSettingsOf(custom));
+    expect(staffShift).toMatchObject({ start: "09:00", end: "18:00", graceMinutes: 5, source: "settings", workingDay: true });
+    const visitorShift = getAttendanceShift(saturday, "route_visitor", attendanceSettingsOf(custom));
+    expect(visitorShift).toMatchObject({ start: "07:30", graceMinutes: 30 });
+    // Thursday becomes a weekend, and the reason is explainable in the UI
+    const thursday = new Date("2026-11-05T06:00:00Z");
+    const closed = getAttendanceShift(thursday, "fixed_staff", attendanceSettingsOf(custom));
+    expect(closed.workingDay).toBe(false);
+    expect(closed.closedReason).toContain("پنجشنبه");
   });
 
   it("gives fixed staff the office even without a route", () => {

@@ -5,8 +5,7 @@ import { canPlanCustomer } from "@/lib/visit-planning";
 import { requireAuth, sessionCanView } from "@/lib/server-auth";
 import { OPEN_STATUSES } from "@/lib/order-workflow";
 import {
-  attendanceModeFor, getAttendanceShift, getAttendanceTarget, tehranDateKey,
-  ATTENDANCE_GEOFENCE_RADIUS_M, ATTENDANCE_MAX_GPS_ACCURACY_M,
+  attendanceModeFor, attendanceSettingsOf, getAttendanceShift, getAttendanceTargets, tehranDateKey,
 } from "@/lib/attendance";
 import type { AttendanceSelfState, VisitStatus } from "@/lib/types";
 import { buildCommissionSummary, buildGradeCoverage, buildCustomerTargets, currentPeriodKey, periodLabel, shiftPeriod } from "@/lib/commissions";
@@ -72,18 +71,32 @@ export const GET = withErrors(async (req: NextRequest) => {
     .slice(0, 6)
     .map(order => ({ ...order, customerName: ds.customers.find(customer => customer.id === order.customerId)?.name ?? "مشتری حذف‌شده" }));
 
+  const settings = attendanceSettingsOf(ds);
   const mode = attendanceModeFor(visitor);
-  const shift = getAttendanceShift(now, mode);
+  // Same rules as /attendance: every planned shop of the day plus every company location,
+  // each with its own radius, so the dashboard card cannot disagree with the real API.
+  const checkInTargets = getAttendanceTargets(ds, visitor, "check_in", date);
+  const checkOutTargets = getAttendanceTargets(ds, visitor, "check_out", date);
+  const shift = getAttendanceShift(now, mode, settings);
   const attendanceRecord = ds.attendance.find(record => record.userId === visitor.id && record.date === date) ?? null;
   const self: AttendanceSelfState = {
     mode,
     modeLabel: "ویزیتور مسیرمحور",
-    checkInTarget: getAttendanceTarget(ds, visitor, "check_in", date),
-    checkOutTarget: getAttendanceTarget(ds, visitor, "check_out", date),
-    radiusM: ATTENDANCE_GEOFENCE_RADIUS_M,
-    maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
+    checkInTarget: checkInTargets[0] ?? null,
+    checkOutTarget: checkOutTargets[0] ?? null,
+    checkInTargets,
+    checkOutTargets,
+    radiusM: settings.visitRadiusM,
+    maxAccuracyM: settings.maxAccuracyM,
     shift,
     record: attendanceRecord,
+    settings: {
+      allowVisitPunch: settings.allowVisitPunch,
+      allowOfficePunch: settings.allowOfficePunch,
+      allowWithoutGps: settings.allowWithoutGps,
+      overtimeAfterMinutes: settings.overtimeAfterMinutes,
+      standardDailyMinutes: settings.standardDailyMinutes,
+    },
   };
 
   const ownTodayOrders = ds.orders.filter(order => order.visitorId === visitor.id && canSeeCustomer(order.customerId) && tehranDateKey(new Date(order.createdAt)) === date);

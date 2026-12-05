@@ -94,6 +94,72 @@ for (const [label, path] of [
   ok("manual attendance corrections are manager-only", manual.status === 403);
 }
 
+// ─── مکان شرکت: ایجاد از روی نقشه، ثبت در هر مکان، و شیفت قابل تنظیم ───
+{
+  const created = await fetch(`${BASE}/api/v1/attendance/settings`, {
+    method: "POST", headers: H,
+    body: JSON.stringify({ action: "saveLocation", location: {
+      // deliberately far from every seeded location so the nearest-target match is unambiguous
+      name: `smoke-branch-${Date.now()}`, address: "smoke", lat: 32.7050, lng: 51.4200,
+      radiusM: 180, active: true, visitorIds: [], note: "smoke",
+    } }),
+  });
+  const createdBody = await j(created);
+  const branch = createdBody?.data;
+  ok("a company location can be created with coordinates", created.status === 200 && !!branch?.id, branch?.name);
+
+  const self = await j(await fetch(`${BASE}/api/v1/attendance?per_page=1`, { headers: { ...H, "x-demo-user-id": "user-vis-01" } }));
+  const branches = (self?.data?.self?.checkInTargets ?? []).filter(target => target.kind === "office");
+  ok("a second company location is offered as a punch target too", branches.length >= 2, `${branches.length} offices`);
+
+  // A punch at the branch must resolve against that location rather than be refused as
+  // out-of-range. The demo store persists, so a person may already have a record today
+  // (409) — that still proves the geofence accepted the point; only 422 would be a failure.
+  let punchStatus = 0;
+  let punched = null;
+  for (const who of ["user-vis-01", "user-vis-02", "user-vis-04", "user-vis-06"]) {
+    const response = await fetch(`${BASE}/api/v1/attendance`, {
+      method: "POST", headers: { ...H, "x-demo-user-id": who, "content-type": "application/json" },
+      body: JSON.stringify({ action: "check_in", location: { lat: 32.70505, lng: 51.42005, accuracy: 20 } }),
+    });
+    punchStatus = response.status;
+    punched = await j(response);
+    if (punchStatus !== 409) break;
+  }
+  ok("a punch at the newly created branch is not rejected as out-of-range",
+    punchStatus !== 422 && (punched?.data?.checkInTarget?.label === branch?.name || punchStatus === 409),
+    `${punchStatus} ${punched?.data?.checkInTarget?.label ?? punched?.error?.code}`);
+
+  const settingsBody = (await j(await fetch(`${BASE}/api/v1/attendance/settings`, { headers: H })))?.data?.settings;
+  const shifted = await fetch(`${BASE}/api/v1/attendance/settings`, {
+    method: "POST", headers: H,
+    body: JSON.stringify({ action: "saveSettings", settings: {
+      ...settingsBody,
+      shifts: { ...settingsBody.shifts, route_visitor: { ...settingsBody.shifts.route_visitor, graceMinutes: 0, start: "00:01" } },
+      weekendDays: ["Fri", "Thu"],
+    } }),
+  });
+  ok("shift clock, grace and weekend days are configurable", shifted.status === 200);
+
+  const selfAfter = await j(await fetch(`${BASE}/api/v1/attendance?per_page=1`, { headers: { ...H, "x-demo-user-id": "user-vis-03" } }));
+  ok("the configured shift is what the visitor sees", selfAfter?.data?.self?.shift?.source === "settings"
+    && selfAfter?.data?.self?.shift?.graceMinutes === 0, `${selfAfter?.data?.self?.shift?.start} grace ${selfAfter?.data?.self?.shift?.graceMinutes}`);
+
+  // a shift whose end precedes its start is refused
+  const bad = await fetch(`${BASE}/api/v1/attendance/settings`, {
+    method: "POST", headers: H,
+    body: JSON.stringify({ action: "saveSettings", settings: {
+      ...settingsBody,
+      shifts: { ...settingsBody.shifts, fixed_staff: { ...settingsBody.shifts.fixed_staff, start: "18:00", end: "09:00" } },
+    } }),
+  });
+  ok("an impossible shift (end before start) is refused", bad.status === 422);
+
+  // restore so the demo keeps its baseline
+  await fetch(`${BASE}/api/v1/attendance/settings`, { method: "POST", headers: H, body: JSON.stringify({ action: "saveSettings", settings: settingsBody }) });
+  await fetch(`${BASE}/api/v1/attendance/settings`, { method: "POST", headers: H, body: JSON.stringify({ action: "deleteLocation", id: branch.id }) });
+}
+
 // custom report: rows carry both orders and value; window is respected by construction
 const rep = await fetch(`${BASE}/api/v1/reports/custom`, { method: "POST", headers: H, body: JSON.stringify({ metric: "sales", dimension: "day", days: 7 }) });
 const repBody = await j(rep);

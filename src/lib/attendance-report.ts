@@ -186,7 +186,45 @@ export interface AttendanceTotals {
   lateMinutes: number;
 }
 
-export function buildAttendanceTotals(rows: AttendanceRow[], daily: AttendanceDayBucket[], people: number, workingDays: number, settings: AttendanceSettings): AttendanceTotals {
+/**
+ * Absences are counted per person and per *elapsed working day* without a punch — a day with
+ * no record at all produces no row, so the row list alone cannot express the absence.
+ *
+ * Three guards keep this honest (all three were violated by the first implementation, which
+ * reported 409 absences for a 17-person month):
+ *   • future days are never absent,
+ *   • a day before the person's first ever punch is not counted (they had not joined),
+ *   • only people who appear in the window are considered.
+ */
+export function countAbsenceDays(
+  rows: AttendanceRow[],
+  workingDayKeys: string[],
+  options: { todayKey: string; firstSeen: Map<string, string>; settings: AttendanceSettings },
+): number {
+  const { todayKey, firstSeen, settings } = options;
+  const elapsed = workingDayKeys.filter(day => day <= todayKey);
+  if (!settings.absenceCountsWhenNoPunch || elapsed.length === 0) {
+    return rows.filter(row => !row.record.checkIn).length;
+  }
+  const presentByUser = new Map<string, Set<string>>();
+  for (const row of rows) {
+    if (!row.record.checkIn) continue;
+    const set = presentByUser.get(row.userId) ?? new Set<string>();
+    set.add(row.record.date);
+    presentByUser.set(row.userId, set);
+  }
+  let absences = 0;
+  for (const [userId, presentDays] of presentByUser) {
+    const joined = firstSeen.get(userId) ?? "";
+    for (const day of elapsed) {
+      if (day < joined) continue;
+      if (!presentDays.has(day)) absences += 1;
+    }
+  }
+  return absences;
+}
+
+export function buildAttendanceTotals(rows: AttendanceRow[], daily: AttendanceDayBucket[], people: number, workingDays: number, settings: AttendanceSettings, absenceDays?: number): AttendanceTotals {
   const minutes = rows.reduce((sum, row) => sum + (row.workedMinutes ?? 0), 0);
   const openMinutes = rows.reduce((sum, row) => sum + (row.openMinutes ?? 0), 0);
   const closedDays = rows.filter(row => row.record.checkIn).length;
@@ -200,7 +238,7 @@ export function buildAttendanceTotals(rows: AttendanceRow[], daily: AttendanceDa
     overtimeMinutes: rows.reduce((sum, row) => sum + row.overtimeMinutes, 0),
     lateDays: rows.filter(row => row.lateMinutes > 0).length,
     earlyDays: rows.filter(row => row.record.status === "early_departure").length,
-    absentDays: rows.filter(row => !row.record.checkIn).length,
+    absentDays: absenceDays ?? rows.filter(row => !row.record.checkIn).length,
     avgMinutesPerDay: closedDays > 0 ? Math.round(minutes / closedDays) : null,
     expectedMinutes,
     coveragePct: expectedMinutes > 0 ? Number(((minutes / expectedMinutes) * 100).toFixed(1)) : null,
@@ -225,7 +263,8 @@ export interface AttendanceIssue {
  * an unusually long or short day, repeated lateness, a person with no record at all.
  */
 export function detectAttendanceIssues(
-  ds: DemoDataset, rows: AttendanceRow[], options: { workingDays: number; fromKey: string; toKey: string; now?: Date },
+  ds: DemoDataset, rows: AttendanceRow[],
+  options: { workingDays: number; fromKey: string; toKey: string; now?: Date },
 ): AttendanceIssue[] {
   const settings = attendanceSettingsOf(ds);
   const now = options.now ?? new Date();
@@ -257,7 +296,9 @@ export function detectAttendanceIssues(
         minutes: row.workedMinutes,
       });
     }
-    if (row.workedMinutes != null && row.workedMinutes > 0 && row.workedMinutes < settings.standardDailyMinutes - 120) {
+    if (row.workedMinutes != null && row.workedMinutes > 0
+      && row.workedMinutes < settings.standardDailyMinutes - 120
+      && row.workedMinutes < settings.minWorkMinutesForPresent) {
       issues.push({
         kind: "short_day", severity: "info", userId: row.userId, userName: row.userName, date: row.record.date,
         title: "روز کاری کوتاه", detail: `کمتر از ${Math.round(settings.standardDailyMinutes / 60)} ساعت استاندارد`,
@@ -325,8 +366,8 @@ export function forecastAttendance(
 
   const todayInMonth = inMonth(todayKey);
   const elapsedUntil = todayInMonth ? todayKey : monthEnd < todayKey ? monthEnd : monthStart;
-  const elapsedWorkingDays = countWorkingDays(enumerateDays(monthStart, elapsedUntil));
-  const totalWorkingDays = countWorkingDays(enumerateDays(monthStart, monthEnd));
+  const elapsedWorkingDays = countWorkingDays(enumerateDays(monthStart, elapsedUntil), settings.weekendDays);
+  const totalWorkingDays = countWorkingDays(enumerateDays(monthStart, monthEnd), settings.weekendDays);
   const expectedToDateMinutes = people * elapsedWorkingDays * settings.standardDailyMinutes;
   const expectedMinutes = people * totalWorkingDays * settings.standardDailyMinutes;
 
@@ -364,13 +405,14 @@ export function enumerateDays(fromKey: string, toKey: string): string[] {
   return days;
 }
 
-/** Working days of the window (Sat–Thu by default, Friday off) via the Tehran calendar. */
-export function countWorkingDays(days: string[]): number {
-  return days.filter(day => {
-    const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
-    return weekday !== "Fri";
-  }).length;
+/** Working days of the window: everything except the configured weekend (Fri by default). */
+export function countWorkingDays(days: string[], weekendDays: string[] = ["Fri"]): number {
+  return days.filter(day => !weekendDays.includes(weekdayKeyOf(day))).length;
 }
+
+/** `Sat` … `Fri` for a `YYYY-MM-DD` key (UTC noon avoids DST edges). */
+export const weekdayKeyOf = (day: string): string =>
+  new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 /** Minutes of an ISO timestamp in the Tehran business day (for charts / heat rows). */
 export const minutesOfDayTehran = (iso: string): number => tehranMinutesOfDay(new Date(iso));

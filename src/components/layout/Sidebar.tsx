@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon, Package,
   Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift, X, BadgePercent,
@@ -25,18 +25,29 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; fe
   { href: "/routes", label: "برنامه‌ریزی مسیر", icon: RouteIcon, feature: "routes", section: "operations" },
   { href: "/territories", label: "قلمروهای فروش", icon: Shapes, feature: "territories", section: "operations" },
   { href: "/attendance", label: "حضور و غیاب", icon: CalendarCheck2, feature: "attendance", section: "operations" },
+  { href: "/settings?section=attendance", label: "مکان شرکت و شیفت‌ها", icon: Building2, feature: "settings", section: "operations" },
   { href: "/tasks", label: "وظایف و پیگیری‌ها", icon: ListTodo, feature: "tasks", section: "operations" },
   { href: "/reports", label: "گزارش‌ها و تحلیل", icon: BarChart3, feature: "reports", section: "analysis" },
   { href: "/commissions", label: "پورسانت، تارگت و طرح", icon: BadgePercent, feature: "commissions", section: "analysis" },
   { href: "/promotions", label: "هدایا و پروموشن‌ها", icon: Gift, feature: "promotions", section: "analysis" },
-  { href: "/notifications", label: "مرکز اعلان‌ها", icon: Bell, feature: "notifications", section: "analysis" },
-  { href: "/settings", label: "تنظیمات و سطوح دسترسی", icon: Settings, feature: "settings", section: "analysis" },
+  { href: "/notifications", label: "مرکز اعلان‌ها", icon: Bell, feature: "notifications", section: "overview" },
+  { href: "/settings", label: "تنظیمات و سطوح دسترسی", icon: Settings, feature: "settings", section: "people" },
 ];
 
-const SECTION_LABEL: Record<string, string> = { overview: "نمای کلی", operations: "عملیات میدانی", analysis: "تحلیل و مدیریت" };
+// The old «تحلیل و مدیریت» group held twelve links, so it only appeared after scrolling past
+// sixteen others — the general manager reported it as "missing". Split by intent and order the
+// group the manager opens daily first.
+const SECTION_LABEL: Record<string, string> = {
+  overview: "نمای کلی",
+  operations: "عملیات میدانی",
+  analysis: "تحلیل و مدیریت",
+  people: "پیکربندی سامانه",
+};
+const SECTION_ORDER = ["overview", "analysis", "operations", "people"];
 
 export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobileOpen: boolean; onCloseMobile: () => void }) {
   const pathname = usePathname();
+  const search = useSearchParams().toString();
   const { collapsed, toggle } = useSidebar();
   const access = useAccess();
   const canViewApprovalQueue = access.canEdit("order_approve");
@@ -53,7 +64,7 @@ export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobil
     && (!n.visitorOnly || role === "visitor")
     && (!n.managerOnly || role !== "visitor"),
   );
-  const sections = ["overview", "operations", "analysis"];
+  const sections = SECTION_ORDER;
 
   return (
     <aside aria-label="ناوبری اصلی" className={cn(
@@ -83,7 +94,14 @@ export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobil
               {(!collapsed || mobileOpen) && <div className="mb-1 px-2 text-[9px] font-extrabold uppercase tracking-widest text-emerald-200/40">{SECTION_LABEL[section]}</div>}
               <ul className="space-y-0.5">
                 {items.map(item => {
-                  const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                  const [itemPath, itemQuery] = item.href.split("?");
+                  const pathMatches = pathname === itemPath || pathname.startsWith(itemPath + "/");
+                  // Two entries share /settings (the block deep link and the section root);
+                  // the query decides which one is highlighted.
+                  const queryMatches = itemQuery
+                    ? search.includes(itemQuery)
+                    : !(itemPath === "/settings" && search.includes("section="));
+                  const active = pathMatches && (!itemQuery || queryMatches) && (itemQuery ? true : queryMatches);
                   const badge = item.badgeKey === "orders" && pendingOrders > 0 ? pendingOrders : null;
                   return (
                     <li key={item.href}>

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, BadgeCheck, CalendarDays, ClipboardList, Clock3, FileSpreadsheet, Fingerprint,
-  PencilLine, Printer, ShieldQuestion, TrendingUp, Users, Wallet,
+  MapPin, PencilLine, Printer, ShieldQuestion, TrendingUp, Users, Wallet,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Badge, Button, Card, CardHeader, Input, Modal, Select, Skeleton, Tabs, Textarea, useToast } from "@/components/ui";
@@ -211,13 +211,16 @@ export function AttendanceReport({ canManage }: { canManage: boolean }) {
           {canManage && <Button size="sm" variant="secondary" onClick={() => setManualOpen(true)}><PencilLine size={12} />ثبت دستی</Button>}
           <Button size="sm" variant="secondary" onClick={exportRows}><FileSpreadsheet size={12} />CSV</Button>
           <Button size="sm" variant="secondary" onClick={() => window.print()}><Printer size={12} />چاپ</Button>
+          <Link href="/settings?section=attendance" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2 text-[10px] font-bold text-slate-600 hover:bg-slate-50"><MapPin size={12} />مکان شرکت و شیفت‌ها</Link>
           <Link href="/attendance" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2 text-[10px] font-bold text-slate-600 hover:bg-slate-50"><Fingerprint size={12} />ثبت حضور</Link>
         </div>
       </div>
 
       <p className="text-[10px] text-slate-500">
         {formatJalali(fromKey)} تا {formatJalali(toKey)} · {toFaDigits(data.range.workingDays)} روز کاری از {toFaDigits(data.range.days)} روز ·
-        ساعت استاندارد روزانه {hoursLabel(data.settings.standardDailyMinutes)} · اضافه‌کاری از {hoursLabel(data.settings.overtimeAfterMinutes)} به بعد
+        ساعت استاندارد روزانه {hoursLabel(data.settings.standardDailyMinutes)} · اضافه‌کاری از {hoursLabel(data.settings.overtimeAfterMinutes)} به بعد ·
+        شیفت ویزیتور {toFaDigits(data.settings.shifts?.route_visitor?.start ?? data.settings.shiftStart)}–{toFaDigits(data.settings.shifts?.route_visitor?.end ?? data.settings.shiftEnd)}
+        · شیفت پرسنل ثابت {toFaDigits(data.settings.shifts?.fixed_staff?.start ?? data.settings.shiftStart)}–{toFaDigits(data.settings.shifts?.fixed_staff?.end ?? data.settings.shiftEnd)}
       </p>
 
       <Tabs

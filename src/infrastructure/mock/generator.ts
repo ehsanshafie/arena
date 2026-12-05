@@ -570,6 +570,13 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     standardDailyMinutes: 8 * 60,
     shiftStart: "08:30",
     shiftEnd: "17:00",
+    minWorkMinutesForPresent: 180,
+    absenceCountsWhenNoPunch: true,
+    weekendDays: ["Fri"],
+    shifts: {
+      fixed_staff: { workingDay: true, start: "08:00", end: "17:00", graceMinutes: 15 },
+      route_visitor: { workingDay: true, start: "08:30", end: "17:00", graceMinutes: 15 },
+    },
     updatedAt: iso(new Date(now.getTime() - 9 * 86400000)),
     updatedBy: "user-gm-01",
   };

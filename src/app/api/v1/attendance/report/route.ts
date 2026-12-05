@@ -10,7 +10,7 @@ import { documentScope } from "@/lib/document-scope";
 import { attendanceRecordUserId, attendanceSettingsOf, tehranDateKey } from "@/lib/attendance";
 import {
   buildAttendanceDaily, buildAttendancePeople, buildAttendanceRows, buildAttendanceTotals,
-  countWorkingDays, detectAttendanceIssues, enumerateDays, forecastAttendance,
+  countAbsenceDays, countWorkingDays, detectAttendanceIssues, enumerateDays, forecastAttendance, weekdayKeyOf,
 } from "@/lib/attendance-report";
 
 export const GET = withErrors(async (req: NextRequest) => {
@@ -46,11 +46,20 @@ export const GET = withErrors(async (req: NextRequest) => {
   });
   const rows = buildAttendanceRows(ds, scoped, { fromKey, toKey, userId, mode, now });
   const days = enumerateDays(fromKey, toKey);
-  const workingDays = countWorkingDays(days);
+  const workingDays = countWorkingDays(days, settings.weekendDays);
   const daily = buildAttendanceDaily(rows, fromKey, toKey);
   const distinctPeople = new Set(rows.map(row => row.userId)).size;
   const people = buildAttendancePeople(rows, workingDays);
-  const totals = buildAttendanceTotals(rows, daily, distinctPeople, workingDays, settings);
+  // A person can only be absent on days after their very first punch in the demo data.
+  const firstSeen = new Map<string, string>();
+  for (const record of ds.attendance) {
+    const owner = attendanceRecordUserId(record);
+    const current = firstSeen.get(owner);
+    if (!current || record.date < current) firstSeen.set(owner, record.date);
+  }
+  const workingDayKeys = days.filter(day => !(settings.weekendDays ?? ["Fri"]).includes(weekdayKeyOf(day)));
+  const absenceDays = countAbsenceDays(rows, workingDayKeys, { todayKey, firstSeen, settings });
+  const totals = buildAttendanceTotals(rows, daily, distinctPeople, workingDays, settings, absenceDays);
   const issues = detectAttendanceIssues(ds, rows, { workingDays, fromKey, toKey, now });
   const forecast = forecastAttendance(rows, distinctPeople, monthKey, todayKey, settings);
 

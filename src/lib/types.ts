@@ -432,6 +432,16 @@ export interface WorkLocation {
   note: string; demo?: boolean;
 }
 
+/** شیفت یک نوع پرسنل (پرسنل ثابت یا ویزیتور) — قابل ویرایش توسط مدیر. */
+export interface AttendanceShiftRule {
+  /** روز کاری است یا تعطیل (روزهای تعطیل، شیفت ندارد) */
+  workingDay: boolean;
+  start: string;
+  end: string;
+  /** آستانهٔ تأخیر برای همین نوع پرسنل */
+  graceMinutes: number;
+}
+
 /** Self-service attendance policy, editable by the general manager only. */
 export interface AttendanceSettings {
   /** visitors may punch at any of their planned shops of the day */
@@ -445,7 +455,7 @@ export interface AttendanceSettings {
   /** geofence radius for an office punch */
   officeRadiusM: number;
   maxAccuracyM: number;
-  /** arrivals up to this many minutes after the shift start are not «late» */
+  /** آستانهٔ تأخیر پیش‌فرض؛ اگر شیفت اختصاصی هر نوع تعریف شده باشد، آن مقدم است */
   graceMinutes: number;
   /** a punch with no GPS fix may be stored, but is flagged as unverified */
   allowWithoutGps: boolean;
@@ -453,11 +463,24 @@ export interface AttendanceSettings {
   overtimeAfterMinutes: number;
   /** standard working minutes per day, for the month's expected-hours denominator */
   standardDailyMinutes: number;
+  /** ساعت پیش‌فرض شیفت (مبنای سازگاری با نسخه‌های قبل) */
   shiftStart: string; shiftEnd: string;
+  /** کمتر از این مدت کار در روز، «حضور مؤثر» حساب نمی‌شود (پیش‌فرض ۱۸۰ دقیقه) */
+  minWorkMinutesForPresent: number;
+  /** روز کاری بدون هیچ ثبت = غیبت */
+  absenceCountsWhenNoPunch: boolean;
+  /** روزهای تعطیل هفته (کلید انگلیسی سه‌حرفی: Fri …) — مبنای روزهای کاری گزارش */
+  weekendDays: string[];
+  /** شیفت اختصاصی هر نوع پرسنل؛ null = استفاده از پیش‌فرض‌ها */
+  shifts: { fixed_staff: AttendanceShiftRule; route_visitor: AttendanceShiftRule } | null;
   updatedAt: string | null; updatedBy: string | null;
 }
 export interface AttendanceShift {
   start: string; end: string; workingDay: boolean; graceMinutes: number; timezone: string;
+  /** مبنای شیفت: تنظیمات مدیر یا پیش‌فرض محیطی */
+  source?: "settings" | "default";
+  /** اگر روز کاری نیست، دلیلش برای نمایش در کارت ثبت */
+  closedReason?: string | null;
 }
 export interface AttendanceSelfState {
   mode: AttendanceMode;

@@ -58,21 +58,57 @@ export function defaultAttendanceSettings(): AttendanceSettings {
     standardDailyMinutes: 8 * 60,
     shiftStart: VISITOR_SHIFT_START,
     shiftEnd: VISITOR_SHIFT_END,
+    minWorkMinutesForPresent: 180,
+    absenceCountsWhenNoPunch: true,
+    weekendDays: ["Fri"],
+    // Each staff type gets its own clock and grace window; both are editable in Settings.
+    shifts: {
+      fixed_staff: { workingDay: true, start: FIXED_SHIFT_START, end: FIXED_SHIFT_END, graceMinutes: ATTENDANCE_GRACE_MINUTES },
+      route_visitor: { workingDay: true, start: VISITOR_SHIFT_START, end: VISITOR_SHIFT_END, graceMinutes: ATTENDANCE_GRACE_MINUTES },
+    },
     updatedAt: null, updatedBy: null,
   };
 }
 
-/** Settings of a dataset, falling back to defaults for datasets seeded before the field existed. */
-export const attendanceSettingsOf = (ds: Pick<DemoDataset, "attendanceSettings">): AttendanceSettings =>
-  ({ ...defaultAttendanceSettings(), ...(ds.attendanceSettings ?? {}) });
+/**
+ * Settings of a dataset, merged over the defaults *per field and per shift* so a snapshot
+ * written before a field existed never yields `undefined` — and a partially stored
+ * `shifts` object keeps the default clock for the missing side.
+ */
+export function attendanceSettingsOf(ds: Pick<DemoDataset, "attendanceSettings">): AttendanceSettings {
+  const defaults = defaultAttendanceSettings();
+  const stored = ds.attendanceSettings as Partial<AttendanceSettings> | undefined;
+  if (!stored) return defaults;
+  const shifts = stored.shifts;
+  return {
+    ...defaults,
+    ...stored,
+    weekendDays: Array.isArray(stored.weekendDays) && stored.weekendDays.length ? stored.weekendDays : defaults.weekendDays,
+    shifts: shifts
+      ? {
+        fixed_staff: { ...defaults.shifts!.fixed_staff, ...(shifts.fixed_staff ?? {}) },
+        route_visitor: { ...defaults.shifts!.route_visitor, ...(shifts.route_visitor ?? {}) },
+      }
+      : defaults.shifts,
+  };
+}
 
-/** The office/warehouse a person may punch from (first active location they are allowed to use). */
-export function officeLocationFor(ds: DemoDataset, user: User): WorkLocation | null {
+/**
+ * Every active company location this person may punch from.
+ * The first version returned only `.find(...)` — a single place — so a second or third
+ * location the manager created was never offered and its geofence refused every punch.
+ */
+export function officeLocationsFor(ds: DemoDataset, user: User): WorkLocation[] {
   const settings = attendanceSettingsOf(ds);
-  if (user.role === "visitor" ? !settings.allowOfficePunch : !settings.fixedStaffUseOffice) return null;
-  return (ds.workLocations ?? []).find(location =>
+  if (user.role === "visitor" ? !settings.allowOfficePunch : !settings.fixedStaffUseOffice) return [];
+  return (ds.workLocations ?? []).filter(location =>
     location.active && (!location.visitorIds?.length || location.visitorIds.includes(user.id)),
-  ) ?? null;
+  );
+}
+
+/** Primary company location (kept for callers that only need one, e.g. defaults in UI). */
+export function officeLocationFor(ds: DemoDataset, user: User): WorkLocation | null {
+  return officeLocationsFor(ds, user)[0] ?? null;
 }
 
 export const ATTENDANCE_FIXED_HQ: AttendanceTarget = {
@@ -111,24 +147,46 @@ export function getAttendanceShift(
   settings: AttendanceSettings = defaultAttendanceSettings(),
 ): AttendanceShift {
   const weekday = weekdayFormatter.format(now);
-  if (mode === "route_visitor" && settings.shiftStart && settings.shiftEnd) {
+  const rule = settings.shifts?.[mode];
+  const weekend = (settings.weekendDays ?? ["Fri"]).includes(weekday);
+
+  if (rule) {
+    // The manager's rule wins: clock, grace and whether this weekday is a working day.
+    const workingDay = rule.workingDay && !weekend;
     return {
-      start: settings.shiftStart, end: settings.shiftEnd, workingDay: true,
-      graceMinutes: settings.graceMinutes, timezone: ATTENDANCE_TIMEZONE,
+      start: rule.start, end: rule.end, workingDay,
+      graceMinutes: rule.graceMinutes ?? settings.graceMinutes,
+      timezone: ATTENDANCE_TIMEZONE, source: "settings",
+      closedReason: workingDay ? null
+        : weekend ? `${WEEKDAY_LABELS[weekday] ?? weekday} تعطیل است (تنظیمات هفتهٔ کاری)`
+          : "این نوع پرسنل در تنظیمات، روز کاری ندارد",
     };
   }
+
+  // Legacy defaults (no explicit rule stored).
   if (mode === "route_visitor") {
-    return { start: VISITOR_SHIFT_START, end: VISITOR_SHIFT_END, workingDay: true, graceMinutes: ATTENDANCE_GRACE_MINUTES, timezone: ATTENDANCE_TIMEZONE };
+    return {
+      start: VISITOR_SHIFT_START, end: VISITOR_SHIFT_END, workingDay: !weekend,
+      graceMinutes: settings.graceMinutes, timezone: ATTENDANCE_TIMEZONE, source: "default",
+      closedReason: weekend ? `${WEEKDAY_LABELS[weekday] ?? weekday} تعطیل است` : null,
+    };
   }
-  const workingDay = FIXED_WORKING_DAYS.has(weekday);
+  const workingDay = FIXED_WORKING_DAYS.has(weekday) && !weekend;
   return {
     start: FIXED_SHIFT_START,
     end: weekday === FIXED_SHORT_DAY ? FIXED_SHORT_DAY_END : FIXED_SHIFT_END,
     workingDay,
-    graceMinutes: ATTENDANCE_GRACE_MINUTES,
-    timezone: ATTENDANCE_TIMEZONE,
+    graceMinutes: settings.graceMinutes,
+    timezone: ATTENDANCE_TIMEZONE, source: "default",
+    closedReason: workingDay ? null : `${WEEKDAY_LABELS[weekday] ?? weekday} تعطیل است`,
   };
 }
+
+/** نام فارسی روزهای هفته برای پیام «امروز تعطیل است». */
+export const WEEKDAY_LABELS: Record<string, string> = {
+  Sat: "شنبه", Sun: "یکشنبه", Mon: "دوشنبه", Tue: "سه‌شنبه",
+  Wed: "چهارشنبه", Thu: "پنجشنبه", Fri: "جمعه",
+};
 
 const asMinutes = (hhmm: string) => {
   const [hours, minutes] = hhmm.split(":").map(Number);
@@ -207,11 +265,10 @@ export function getAttendanceTargets(
     }
   }
 
-  const office = officeLocationFor(ds, user);
-  if (office) {
+  for (const office of officeLocationsFor(ds, user)) {
     targets.push({
       kind: "office", customerId: null, radiusM: office.radiusM || settings.officeRadiusM,
-      label: `دفتر / محل ثابت: ${office.name}`, lat: office.lat, lng: office.lng,
+      label: `${office.name}`, lat: office.lat, lng: office.lng,
     });
   }
 

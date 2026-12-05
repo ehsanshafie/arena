@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database, Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload, Tags, Fingerprint } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
@@ -89,11 +90,26 @@ export default function SettingsPage() {
   const toast = useToast();
   const { user } = useAuth();
   const access = useAccess();
-  const [section, setSection] = useState<SectionKey>("company");
+  // Deep link: /settings?section=attendance opens that block directly (the sidebar entry
+  // for «حضور و غیاب و مکان‌های ثبت» and the report page both link here). The section lives
+  // in the URL so a shell remount (the sidebar links to /settings) doesn't reset it.
+  // The URL is the source of truth, so a shell remount (e.g. clicking the sidebar's
+  // «تنظیمات») restores the same block instead of jumping back to «اطلاعات شرکت».
+  const requestedSection = useSearchParams().get("section") as SectionKey | null;
+  const [section, setSectionState] = useState<SectionKey>(requestedSection ?? "company");
+  const setSection = (next: SectionKey) => {
+    setSectionState(next);
+    const params = new URLSearchParams(window.location.search);
+    params.set("section", next);
+    // history (not router) so switching a settings tab never remounts the shell
+    window.history.replaceState(null, "", `/settings?${params.toString()}`);
+  };
   const [showMatrix, setShowMatrix] = useState(false);
 
   const visibleSections = SECTIONS.filter(s => access.canView(s.feature));
-  const activeSection = visibleSections.find(s => s.key === section) ?? visibleSections[0];
+  const activeSection = visibleSections.find(s => s.key === section)
+    ?? visibleSections.find(s => s.key === requestedSection)
+    ?? visibleSections[0];
   const sectionLevel: AccessLevel = activeSection ? access.level(activeSection.feature) : "none";
   const readOnly = sectionLevel === "view";
 

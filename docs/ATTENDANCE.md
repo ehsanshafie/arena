@@ -5,7 +5,9 @@
 - موتور محاسبهٔ گزارش: `src/lib/attendance-report.ts` (خالص و تست‌شده)
 - قواعد مکان‌ها/شیفت: `src/lib/attendance.ts`
 - API: `src/app/api/v1/attendance/route.ts` (ثبت و فهرست)، `.../attendance/report/route.ts`، `.../attendance/settings/route.ts`
-- رابط کاربری: `/attendance` (دو تب «ثبت و سوابق من» و «گزارش مدیریتی») و «تنظیمات ← حضور و غیاب و مکان‌های ثبت»
+- رابط کاربری: `/attendance` (دو تب «ثبت و سوابق من» و «گزارش مدیریتی»)،
+  «تنظیمات ← حضور و غیاب و مکان‌های ثبت» و لینک مستقیم `/settings?section=attendance`
+  (از سایدبار: «مکان شرکت و شیفت‌ها» و از بالای صفحهٔ حضور: «مکان‌های شرکت، شیفت و قوانین»)
 
 ## ۱) مسئله
 
@@ -19,11 +21,19 @@
 ## ۲) مدل داده
 
 ```ts
+AttendanceShiftRule {          // شیفت هر نوع پرسنل، مستقل
+  workingDay; start; end; graceMinutes;
+}
+
 AttendanceSettings {           // یک سند، در demoStore قابل ویرایش
   allowVisitPunch; allowOfficePunch; fixedStaffUseOffice;
   visitRadiusM; officeRadiusM; maxAccuracyM; graceMinutes;
   allowWithoutGps; overtimeAfterMinutes; standardDailyMinutes;
-  shiftStart; shiftEnd;         // "HH:mm" — پیش‌فرض شیفت
+  shiftStart; shiftEnd;         // "HH:mm" — پیش‌فرض/سازگاری
+  minWorkMinutesForPresent;     // حداقل کار مفید روز
+  absenceCountsWhenNoPunch;     // روز کاری بدون ثبت = غیبت
+  weekendDays;                  // ["Fri"] — روزهای تعطیل هفته
+  shifts: { fixed_staff; route_visitor };   // ساعت و مهلت تأخیر جدا
   updatedAt; updatedBy;
 }
 
@@ -51,8 +61,10 @@ AttendanceTarget {             // «مکان مجاز ثبت» — خروجی م
 
 1. **همهٔ فروشگاه‌های برنامهٔ همان روز** (از مسیر، یا اگر مسیر نبود از ویزیت‌های برنامه‌ریزی‌شده)
    با شعاع `visitRadiusM` — نه فقط اولین/آخرین.
-2. **مکان‌های ثابت فعال** (`workLocations`) که برای این کاربر مجازند، با شعاع خودشان —
-   در صورتی که `allowOfficePunch` روشن باشد.
+2. **همهٔ مکان‌های ثابت فعال** (`workLocations`) که برای این کاربر مجازند، هر یک با شعاع خودش —
+   در صورتی که `allowOfficePunch` / `fixedStaffUseOffice` روشن باشد.
+   (نسخهٔ اول فقط `find(...)` اولی را برمی‌گرداند؛ مکان دوم و سومِ ساختهٔ مدیر هرگز پیشنهاد
+   نمی‌شد و ثبت در آن‌ها رد می‌شد. اکنون همه برمی‌گردند.)
 
 سرور نقطهٔ ارسالی دستگاه را با `nearestAttendanceTarget` به نزدیک‌ترین مکان مجاز تطبیق می‌دهد و
 فقط اگر فاصله از **شعاع همان مکان** بیشتر باشد رد می‌کند (خطای ۴۲۲ به‌همراه فهرست نزدیک‌ترین
@@ -97,7 +109,30 @@ overtime       = max(0, workedMinutes − overtimeAfterMinutes)
 نمای `/attendance` پنج تب دارد: مرور کل (KPI + روند روزانه + پیش‌بینی + بیشترین ساعت + احتمالات)،
 روز به روز، به تفکیک فرد، ریز ثبت‌ها، احتمالات — با خروجی CSV (BOM برای اکسل فارسی) و چاپ.
 
-## ۶) تنظیمات
+## ۶) شیفت و قوانین قابل تنظیم
+
+| تنظیم | اثر واقعی |
+| --- | --- |
+| `shifts.fixed_staff` / `shifts.route_visitor` (شروع، پایان، مهلت تأخیر) | همان شیفتی که کارت ثبت نشان می‌دهد و همان مبنای محاسبهٔ تأخیر/خروج زودتر است |
+| `weekendDays` | مبنای روزهای کاری گزارش، ساعت موظفی و پیش‌بینی ماه؛ شیفت روز تعطیل غیرفعال می‌شود |
+| `standardDailyMinutes` | مخرج «ساعت مورد انتظار» روزانه و ماهانه |
+| `overtimeAfterMinutes` | مرز محاسبهٔ اضافه‌کاری |
+| `minWorkMinutesForPresent` | زیر این مدت، روز «کوتاه/ناقص» علامت می‌خورد |
+| `absenceCountsWhenNoPunch` | روز کاری بدون هیچ ثبت، غایب شمرده شود یا فقط «ثبت ناقص» |
+
+غیبت فقط برای **روزهای کاری سپری‌شده** و **بعد از اولین ثبت هر نفر** شمرده می‌شود؛ روزهای آینده
+و روزهای قبل از شروع همکاری او غایب حساب نمی‌شوند.
+
+## ۷) مکان‌های شرکت (نقشه)
+
+«افزودن مکان» در همان صفحه، یک نقشهٔ تعاملی باز می‌کند (`LocationPickerMap`):
+
+- کلیک روی نقشه یا جابه‌جایی نشانگر ⇒ همان نقطه ذخیره می‌شود،
+- «موقعیت فعلی من» ⇒ مختصات دستگاه با GPS مرورگر،
+- ورود دستی lat/lng برای وقتی که مختصات از جای دیگری کپی می‌شود،
+- دایرهٔ شعاع مجاز روی نقشه رسم می‌شود تا پیش از ذخیره معلوم باشد کجا معتبر است.
+
+## ۸) تنظیمات
 
 «تنظیمات ← حضور و غیاب و مکان‌های ثبت» سیاست و مکان‌ها را ویرایش می‌کند
 (`POST /api/v1/attendance/settings` با `action: saveSettings | saveLocation | deleteLocation`).
@@ -105,10 +140,12 @@ overtime       = max(0, workedMinutes − overtimeAfterMinutes)
 ارقام فارسی) و ماه گزارشی با فهرست ماه‌های جلالی انتخاب می‌شود — هیچ ورودی تاریخ/ساعت بومی
 مرورگر در این صفحه نیست.
 
-## ۷) تست‌ها
+## ۹) تست‌ها
 
 - `tests/attendance-report.test.ts` — ساعات، شیفت باز، اضافه‌کاری، غیبت، مغایرت‌ها، پیش‌بینی، مکان‌ها
 - `tests/attendance-report-ui.test.tsx` — نمایش «ساعت و دقیقه»، تب‌ها، ثبت دستی فقط برای مدیر
 - `tests/attendance-access.test.tsx` — گروه «تحلیل و مدیریت» در سایدبار + حق ثبت بدون نیاز به edit
 - `tests/attendance.test.ts` — شیفت، تأخیر، مکان‌های مجاز
+- `tests/attendance-settings-ui.test.tsx` — ساخت مکان از نقشه، ویرایش شیفت‌ها، قوانین تأخیر/غیبت/اضافه‌کاری، حالت فقط‌خواندنی
+- `tests/settings-deeplink.test.tsx` — `/settings?section=attendance` همان بلوک را باز می‌کند
 - `scripts/smoke.mjs` — گزارش، مکان‌های متعدد، رد ثبت خارج از محدوده، ممنوعیت ثبت دستی برای ویزیتور

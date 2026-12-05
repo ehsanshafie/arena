@@ -15,11 +15,19 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+/** Set by each test before rendering; the sidebar reads it through useAuth. */
+let currentRole: "general_manager" | "visitor" = "general_manager";
 vi.mock("@/lib/store/auth", () => ({
   // one module holds both stores; the sidebar needs the collapsed flag from it
   useSidebar: () => ({ collapsed: false, toggle: vi.fn(), mobileOpen: false, setMobileOpen: vi.fn() }),
   useAuth: (selector?: (state: { user: unknown }) => unknown) => {
-    const state = { user: { id: "user-gm-01", name: "مدیر", role: "general_manager", initials: "م", avatarColor: "#000" } };
+    const state = {
+      user: {
+        id: currentRole === "visitor" ? "user-vis-01" : "user-gm-01",
+        name: currentRole === "visitor" ? "ویزیتور" : "مدیر",
+        role: currentRole, initials: "م", avatarColor: "#000",
+      },
+    };
     return selector ? selector(state) : state;
   },
 }));
@@ -32,8 +40,14 @@ const levels = Object.fromEntries(
     "commissions", "settings", "settings_access", "settings_rules", "settings_forms", "settings_fields",
     "settings_sync", "data_reset"].map(key => [key, "edit"]),
 );
+// The real visitor baseline has `settings: "none"`, so the configuration link must vanish.
+const visitorLevels = { ...levels, settings: "none", settings_access: "none", reports: "none", visitors: "none", territories: "none", operations_dashboard: "none" };
 vi.mock("@/infrastructure/api/client", () => ({
-  api: { get: vi.fn(async () => ({ data: { self: levels, canManage: true, matrix: {} } })) },
+  api: {
+    get: vi.fn(async () => ({
+      data: { self: currentRole === "visitor" ? visitorLevels : levels, canManage: currentRole !== "visitor", matrix: {} },
+    })),
+  },
 }));
 
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -42,19 +56,34 @@ import { Sidebar } from "@/components/layout/Sidebar";
 const render = (ui: React.ReactElement) =>
   rtlRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); currentRole = "general_manager"; });
 
 describe("sidebar navigation", () => {
-  it("shows the «تحلیل و مدیریت» group to the general manager", () => {
+  it("shows the «تحلیل و مدیریت» group with commissions and targets to the manager", () => {
     render(<Sidebar role="general_manager" mobileOpen={false} onCloseMobile={() => {}} />);
     expect(screen.getByText("تحلیل و مدیریت")).toBeTruthy();
     expect(screen.getByText("پورسانت، تارگت و طرح")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /پورسانت، تارگت و طرح/ }).getAttribute("href")).toBe("/commissions");
   });
 
-  it("keeps attendance reachable in the field-operations group", () => {
+  it("puts the analysis group before the long operations list, so it is not below the fold", () => {
     render(<Sidebar role="general_manager" mobileOpen={false} onCloseMobile={() => {}} />);
-    expect(screen.getByText("عملیات میدانی")).toBeTruthy();
+    const html = document.body.innerHTML;
+    expect(html.indexOf("تحلیل و مدیریت")).toBeLessThan(html.indexOf("عملیات میدانی"));
+  });
+
+  it("keeps attendance and the company-location/settings entries reachable", () => {
+    render(<Sidebar role="general_manager" mobileOpen={false} onCloseMobile={() => {}} />);
     expect(screen.getByText("حضور و غیاب")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /مکان شرکت و شیفت‌ها/ }).getAttribute("href")).toBe("/settings?section=attendance");
+    expect(screen.getByText("پیکربندی سامانه")).toBeTruthy();
+  });
+
+  it("hides configuration links from a visitor", () => {
+    currentRole = "visitor";
+    render(<Sidebar role="visitor" mobileOpen={false} onCloseMobile={() => {}} />);
+    expect(screen.queryByRole("link", { name: /مکان شرکت و شیفت‌ها/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /پورسانت، تارگت و طرح/ })).toBeTruthy(); // visitors see their own commission tab
   });
 });
 

@@ -15,6 +15,13 @@ import type { WorkLocation } from "@/lib/types";
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "ساعت باید به شکل HH:mm باشد");
 
+const shiftRuleSchema = z.object({
+  workingDay: z.boolean(),
+  start: clock,
+  end: clock,
+  graceMinutes: z.number().int().min(0).max(120),
+});
+
 const settingsSchema = z.object({
   allowVisitPunch: z.boolean(),
   allowOfficePunch: z.boolean(),
@@ -28,6 +35,18 @@ const settingsSchema = z.object({
   standardDailyMinutes: z.number().int().min(240).max(12 * 60),
   shiftStart: clock,
   shiftEnd: clock,
+  minWorkMinutesForPresent: z.number().int().min(30).max(12 * 60),
+  absenceCountsWhenNoPunch: z.boolean(),
+  weekendDays: z.array(z.enum(["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"])).max(3),
+  shifts: z.object({ fixed_staff: shiftRuleSchema, route_visitor: shiftRuleSchema }).nullable(),
+}).superRefine((value, ctx) => {
+  // A shift whose end is not after its start would make every punch «late» and every
+  // worked minute negative; reject it at the edge instead of storing nonsense.
+  for (const [mode, rule] of Object.entries(value.shifts ?? { fixed_staff: value, route_visitor: value })) {
+    if (rule.start >= rule.end) {
+      ctx.addIssue({ code: "custom", path: ["shifts", mode], message: `ساعت پایان شیفت ${mode === "fixed_staff" ? "پرسنل ثابت" : "ویزیتور"} باید بعد از شروع باشد` });
+    }
+  }
 });
 
 const locationSchema = z.object({
@@ -78,9 +97,6 @@ export const POST = withErrors(async (req: NextRequest) => {
   const ds = demoStore.data;
 
   if (body.action === "saveSettings") {
-    if (body.settings.shiftStart >= body.settings.shiftEnd) {
-      return fail(422, "INVALID_SHIFT", "ساعت پایان شیفت باید بعد از ساعت شروع باشد");
-    }
     const saved = demoStore.mutate(data => {
       data.attendanceSettings = { ...body.settings, updatedAt: now, updatedBy: auth.session.userId };
       return data.attendanceSettings;

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { BriefcaseBusiness, CalendarCheck2, Clock3, Coffee, FileDown, LogIn, LogOut, MapPin, Route, UserCheck } from "lucide-react";
+import { BriefcaseBusiness, CalendarCheck2, Clock3, Coffee, FileDown, LogIn, LogOut, MapPin, Route, Settings2, UserCheck } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Badge, Button, Card, CardHeader, DemoBadge, Select, useToast } from "@/components/ui";
@@ -63,8 +63,8 @@ function SelfAttendanceCard({ self, name, canPunch = true }: { self: AttendanceS
     onError: error => toast(error instanceof Error ? error.message : "ثبت حضور و غیاب انجام نشد", "error"),
   });
   const shiftText = self.shift.workingDay
-    ? `${self.shift.start} تا ${self.shift.end} · مهلت تأخیر ${toFaDigits(self.shift.graceMinutes)} دقیقه`
-    : "امروز طبق برنامه، تعطیل است";
+    ? `${toFaDigits(self.shift.start)} تا ${toFaDigits(self.shift.end)} · مهلت تأخیر ${toFaDigits(self.shift.graceMinutes)} دقیقه${self.shift.source === "settings" ? " (طبق تنظیمات مدیر)" : ""}`
+    : self.shift.closedReason ?? "امروز طبق برنامه، تعطیل است";
 
   return (
     <Card className="overflow-hidden border-brand-100">
@@ -204,7 +204,15 @@ export default function AttendancePage() {
           <p className="mt-0.5 text-[11px] text-slate-500">پرسنل ثابت در محل‌های تعریف‌شده؛ ویزیتورها در هر یک از فروشگاه‌های برنامهٔ روز یا دفتر · <DemoBadge className="mr-1" /></p>
           <ReadOnlyNotice feature="attendance" className="mt-2" />
         </div>
-        <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
+        <div className="flex flex-wrap items-center gap-1">
+          {access.canView("settings") && (
+            <Link href="/settings?section=attendance"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-[10.5px] font-bold text-brand-800 hover:bg-brand-100">
+              <Settings2 size={13} />مکان‌های شرکت، شیفت و قوانین
+            </Link>
+          )}
+          <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
+        </div>
       </div>
 
       {canSeeReport && (
