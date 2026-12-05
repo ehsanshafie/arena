@@ -45,7 +45,6 @@ export function JalaliDatePicker({
   const inputId = id ?? `jalali-${autoId.replace(/[:]/g, "")}`;
   const [open, setOpen] = useState(false);
   // The calendar is portalled so it is never clipped by a scrolling form or a modal.
-  const [mounted, setMounted] = useState(false);
   const [placement, setPlacement] = useState<{ left: number; top: number; width: number; openUp: boolean } | null>(null);
   const [typed, setTyped] = useState("");
   const [editing, setEditing] = useState(false);
@@ -78,13 +77,12 @@ export function JalaliDatePicker({
   const close = useCallback((focusBack = true) => {
     setOpen(false);
     setBrowsed(null);
+    setPlacement(null);
     if (focusBack) buttonRef.current?.focus();
   }, []);
 
-  useEffect(() => setMounted(true), []);
-
   useEffect(() => {
-    if (!open) { setPlacement(null); return; }
+    if (!open) return;
     const position = () => {
       const trigger = buttonRef.current;
       if (!trigger) return;
@@ -123,7 +121,7 @@ export function JalaliDatePicker({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, close]);
+  }, [open, close, inputId]);
 
   const viewYear = view.jy, viewMonth = view.jm;
   const grid = useMemo(() => jalaliMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
@@ -222,7 +220,7 @@ export function JalaliDatePicker({
       {hint && !error && <p className="mt-1 text-[10px] text-slate-400">{hint}</p>}
       {error && <p className="mt-1 text-[10px] font-bold text-rose-600">{error}</p>}
 
-      {open && mounted && createPortal(
+      {open && typeof document !== "undefined" && createPortal(
         <div
           role="dialog"
           aria-modal="false"

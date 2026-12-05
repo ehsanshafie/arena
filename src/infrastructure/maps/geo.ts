@@ -38,7 +38,6 @@ export const buildCurvedPath = (waypoints: LngLat[], segmentsPerLeg = 14): LngLa
   for (let i = 1; i < waypoints.length; i++) {
     const [x0, y0] = waypoints[i - 1], [x1, y1] = waypoints[i];
     const dx = x1 - x0, dy = y1 - y0;
-    const len = Math.hypot(dx, dy);
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     // perpendicular bow, deterministic by leg index
     const bow = Math.sin(i * 12.9898) * 0.18 + 0.12 * (i % 2 ? 1 : -1);

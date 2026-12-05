@@ -4,10 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound,
-  Wallet, Receipt, CalendarClock, Save, Building2, Pencil, Lock,
-} from "lucide-react";
+import { ArrowRight, Phone, MapPin, ShoppingCart, ClipboardCheck, ListTodo, StickyNote, UserRound, Wallet, Receipt, CalendarClock, Save, Pencil, Lock } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
@@ -16,10 +13,7 @@ import { can } from "@/lib/permissions";
 import { outbox } from "@/lib/offline-outbox";
 import { Card, CardHeader, Badge, Button, Tabs, Spinner, DemoBadge, useToast, Input, Select, Label, Textarea } from "@/components/ui";
 import { cn, formatToman, formatJalali, toFaDigits } from "@/lib/format";
-import {
-  VISIT_STATUS_LABELS, ORDER_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS,
-  type Customer, type Visit, type Order, type Task, type Territory, type User,
-} from "@/lib/types";
+import { VISIT_STATUS_LABELS, ORDER_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, type Customer, type Visit, type Order, type Task, type Territory, type User } from "@/lib/types";
 import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
 import { VisitorCustomerProfile } from "@/components/customers/VisitorCustomerProfile";
 import { MarketBasketCard } from "@/components/customers/MarketBasketCard";

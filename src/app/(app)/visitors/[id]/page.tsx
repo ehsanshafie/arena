@@ -1,22 +1,16 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowRight, Phone, Mail, Target, Users, Route as RouteIcon, ClipboardCheck, ShoppingCart,
-  CalendarCheck2, Activity, BarChart3, ListTodo, CheckCircle2, XCircle, Wallet, Radio, MapPin, Pencil,
-} from "lucide-react";
+import { ArrowRight, Phone, Mail, Target, Users, Route as RouteIcon, ClipboardCheck, ShoppingCart, CalendarCheck2, Activity, BarChart3, ListTodo, CheckCircle2, XCircle, Wallet, Radio, MapPin, Pencil } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { useSimulation } from "@/lib/store/simulation";
 import { PlaybackPanel } from "@/components/map/PlaybackPanel";
 import { Card, CardHeader, Badge, Button, Tabs, Avatar, Spinner, DemoBadge, useToast } from "@/components/ui";
 import { cn, formatToman, formatJalali, toFaDigits, timeAgoFa } from "@/lib/format";
-import {
-  VISITOR_STATUS_LABELS, VISIT_STATUS_LABELS, ORDER_STATUS_LABELS, TASK_STATUS_LABELS, ATTENDANCE_STATUS_LABELS,
-  type User, type Visit, type Order, type SalesRoute, type Task, type Attendance, type ActivityEvent,
-} from "@/lib/types";
+import { VISITOR_STATUS_LABELS, VISIT_STATUS_LABELS, ORDER_STATUS_LABELS, TASK_STATUS_LABELS, ATTENDANCE_STATUS_LABELS, type User, type Visit, type Order, type SalesRoute, type Task, type Attendance, type ActivityEvent } from "@/lib/types";
 
 interface VisitorDetail extends User {
   stats: { totalVisits: number; completedVisits: number; missedVisits: number; conversionRate: number; totalOrders: number; totalSales: number; avgOrderValue: number; newCustomers: number };
@@ -49,7 +43,6 @@ export default function VisitorProfilePage() {
     onError: () => toast("خطا در ذخیره", "error"),
   });
 
-  const customerNames = useMemo(() => new Map<string, string>(), []);
 
   if (isLoading) return <Spinner label="در حال بارگذاری پرونده ویزیتور…" />;
   if (isError || !v) return <Card className="p-8 text-center text-slate-500">ویزیتور یافت نشد یا خطا در دریافت اطلاعات.</Card>;

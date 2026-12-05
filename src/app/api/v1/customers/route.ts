@@ -1,7 +1,7 @@
 import { documentScope } from "@/lib/document-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireAuth, requirePermission, customersViewGate, featureEditGate } from "@/lib/server-auth";
+import { requireAuth, customersViewGate, featureEditGate } from "@/lib/server-auth";
 import { ok, created, withErrors, listQuery, apiMeta, parseBody, notFound } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 

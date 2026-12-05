@@ -18,7 +18,7 @@ import {
   type Order, type OrderPaymentMethod, type OrderStatus, type PaymentDocument, type PaymentDocumentKind,
   type ShippingMethod,
 } from "@/lib/types";
-import { computeSettlement } from "@/lib/order-fulfilment";
+import { canMarkDelivered, computeSettlement } from "@/lib/order-fulfilment";
 
 export interface FulfilmentPermissions {
   canAccounting: boolean;
@@ -38,6 +38,9 @@ type DetailOrder = Omit<Order, "gifts"> & {
 };
 
 const QUOTE_PRESETS = [3, 5, 7, 10, 14, 21, 30];
+
+/** stages at which the finance desk card still matters (it shows its own stamp) */
+const ACCOUNTING_VISIBLE: OrderStatus[] = ["approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "completed"];
 
 export function OrderFulfilmentPanel({ order, permissions, onChange }: { order: DetailOrder; permissions: FulfilmentPermissions; onChange: () => void }) {
   const qc = useQueryClient();
@@ -143,7 +146,7 @@ export function OrderFulfilmentPanel({ order, permissions, onChange }: { order: 
       </Card>
 
       {/* ── Accounting ── */}
-      {(status === "approved" || order.accountingApprovedAt) && (
+      {(ACCOUNTING_VISIBLE.includes(status) || order.accountingApprovedAt) && (
         <Card className={cn("p-4", status === "approved" && "border-brand-200 bg-brand-50/40")}>
           <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold text-slate-700"><Banknote size={14} />حسابداری و اعتبار</h3>
           {order.accountingApprovedAt ? (
@@ -228,9 +231,21 @@ export function OrderFulfilmentPanel({ order, permissions, onChange }: { order: 
                   تحویل شد — {formatJalali(order.shipment.deliveredAt, true)}{order.shipment.deliveredTo ? ` · تحویل‌گیرنده: ${order.shipment.deliveredTo}` : ""}
                 </p>
               )}
-              {!order.shipment.deliveredAt && permissions.canWarehouse && status === "shipped" && (
-                <Button size="sm" variant="success" className="mt-1 w-full" onClick={() => setConfirmOpen("deliver")}><PackageCheck size={12} />ثبت تحویل</Button>
-              )}
+              {!order.shipment.deliveredAt && permissions.canWarehouse && status === "shipped" && (() => {
+                const gate = canMarkDelivered(order as Order);
+                return (
+                  <>
+                    <Button size="sm" variant="success" className="mt-1 w-full" disabled={!gate.ok} onClick={() => setConfirmOpen("deliver")}>
+                      <PackageCheck size={12} />ثبت تحویل به مشتری
+                    </Button>
+                    {!gate.ok && (
+                      <p className="rounded bg-amber-50 px-1.5 py-1 text-[9.5px] leading-5 text-amber-800">
+                        {gate.reason}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           ) : (
             <>

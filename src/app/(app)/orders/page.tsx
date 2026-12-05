@@ -1,10 +1,10 @@
 "use client";
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ShoppingCart, Plus, CheckCircle2, XCircle, Clock3, FileDown } from "lucide-react";
+import { ShoppingCart, Plus, CheckCircle2, Clock3 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, DemoBadge, useToast } from "@/components/ui";
@@ -19,7 +19,6 @@ import { can } from "@/lib/permissions";
 import { tehranDateKey } from "@/lib/attendance";
 
 function OrdersPageInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const toast = useToast();

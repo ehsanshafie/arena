@@ -38,7 +38,7 @@ export const POST = withErrors(async (req: NextRequest) => {
   const parsed = await parseBody(req, schema);
   if ("response" in parsed) return parsed.response;
   const d = parsed.data;
-  const fields: VisitFormField[] = d.fields.map((f, i) => ({
+  const fields: VisitFormField[] = d.fields.map(f => ({
     ...f, id: f.id ?? `vff-${crypto.randomUUID()}`, section: f.section.trim() || "سایر", maxRows: f.maxRows ?? null, placeholder: f.placeholder ?? "",
   }));
   const err = validateFormDefinition(d.name, fields);

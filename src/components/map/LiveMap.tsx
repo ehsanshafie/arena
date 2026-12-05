@@ -7,16 +7,13 @@ import type { Map as MlMap, Marker } from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Plus, Minus, Maximize2, MapPin, Building2, Layers, Radio, Play, Pause, RotateCcw, Square,
-  X, Phone, UserRound, ClipboardPlus, ShoppingCart, ChevronDown, Navigation, LocateFixed,
-} from "lucide-react";
+import { Plus, Minus, Maximize2, MapPin, Building2, Layers, Radio, Play, Pause, RotateCcw, Square, X, Phone, UserRound, ClipboardPlus, ShoppingCart, ChevronDown, Navigation, LocateFixed } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { useSimulation } from "@/lib/store/simulation";
 import { buildCurvedPath, boundsOf, type LngLat } from "@/infrastructure/maps/geo";
 import { HQ } from "@/infrastructure/mock/reference-data";
-import { Badge, Button, Card, DemoBadge, useToast } from "@/components/ui";
-import { cn, formatNumber, formatToman, timeAgoFa, toFaDigits } from "@/lib/format";
+import { Badge, DemoBadge, useToast } from "@/components/ui";
+import { cn, formatToman, timeAgoFa, toFaDigits } from "@/lib/format";
 import { VISITOR_STATUS_LABELS, type Customer, type Territory, type User, type VisitorStatus } from "@/lib/types";
 import { formatJalali } from "@/lib/format";
 
@@ -55,7 +52,6 @@ export function LiveMap() {
   const simEvents = useSimulation(s => s.events);
   const simStatus = useSimulation(s => s.status);
   const simSpeed = useSimulation(s => s.speed);
-  const simTick = useSimulation(s => s.tick);
 
   const { data: customers = [] } = useQuery({ queryKey: ["map-customers"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200, has_location: 1 }).then(r => r.data) });
   const { data: territories = [] } = useQuery({ queryKey: ["map-territories"], queryFn: () => api.get<Territory[]>("/territories").then(r => r.data) });
@@ -237,7 +233,6 @@ export function LiveMap() {
         && (!statusFilter || v.status === statusFilter)
         && (!territoryFilter || v.territoryId === territoryFilter);
       let marker = markersRef.current.get(v.id);
-      const existed = !!marker;
       if (!marker) {
         const el = document.createElement("button");
         el.className = `visitor-marker ${v.status}`;

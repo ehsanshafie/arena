@@ -32,7 +32,6 @@ function CustomersPageInner() {
   const [status, setStatus] = useState("");
   const access = useAccess();
   const canCreate = access.canEdit("customer_create");
-  const showLedger = access.canView("customer_ledger");
   const [createOpen, setCreateOpen] = useState(false);
   const [dupWarning, setDupWarning] = useState<string | null>(null);
   const [form, setForm] = useState({

@@ -4,9 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  ClipboardCheck, Search, CalendarDays, Table2, Plus, PlayCircle, CheckCircle2, XCircle, MapPin, FileText,
-} from "lucide-react";
+import { ClipboardCheck, Search, CalendarDays, Table2, Plus, PlayCircle, CheckCircle2, XCircle, MapPin, FileText } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
@@ -30,7 +28,6 @@ function VisitsPageInner() {
   const user = useAuth(s => s.user);
   const access = useAccess();
   const canEditVisits = access.canEdit("visits");
-  const canReportVisit = access.canEdit("visit_reports");
   const isVisitor = user?.role === "visitor";
   const qc = useQueryClient();
   const toast = useToast();

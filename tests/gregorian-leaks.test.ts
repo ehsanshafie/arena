@@ -63,6 +63,7 @@ describe("no Gregorian dates reach the UI", () => {
       "src/app/(app)/visits/page.tsx",
       "src/components/analytics/FilterBar.tsx",
       "src/components/map/Map360.tsx",
+      "src/components/customers/CustomFieldsCard.tsx",
     ];
     for (const file of screens) expect(code(file)).toContain("JalaliDatePicker");
   });

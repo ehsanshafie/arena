@@ -17,6 +17,9 @@ const CONDITION_OPS = [["equals", "برابر است"], ["not_equals", "مخال
 interface FieldsResponse { groups: CustomFieldGroup[]; fields: CustomFieldDefinition[] }
 
 const emptyCondition = { key: "", op: "equals" as FieldCondition["op"], value: "" };
+/** Field keys only need to be unique and human-typable; generated at module scope keeps render pure. */
+const newFieldKey = () => `f_${Math.random().toString(36).slice(2, 8)}`;
+
 const emptyForm = {
   groupId: "", key: "", label: "", description: "", placeholder: "",
   type: "text" as CustomFieldType, required: false,
@@ -68,7 +71,7 @@ export function FieldBuilder() {
 
   const openCreate = (groupId: string) => {
     setEditing(null);
-    setForm({ ...emptyForm, groupId, key: `f_${Date.now().toString(36)}` });
+    setForm({ ...emptyForm, groupId, key: newFieldKey() });
     setModalOpen(true);
   };
   const openEdit = (f: CustomFieldDefinition) => {

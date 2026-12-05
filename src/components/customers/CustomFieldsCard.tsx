@@ -1,14 +1,15 @@
 "use client";
 // Renders + edits admin-defined custom fields on the customer profile.
 // Progressive disclosure: collapsed groups show filled-count badges.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ClipboardList, Pencil, X, Loader2 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Card, Badge, Button, Input, Textarea, Select, Label, useToast } from "@/components/ui";
 import { cn, toFaDigits } from "@/lib/format";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 import { validateCustomValues, filledFieldCount, isFieldVisible, effectiveRequired } from "@/lib/field-defs";
-import { CUSTOM_FIELD_TYPE_LABELS, type CustomFieldDefinition, type CustomFieldGroup, type CustomFieldValue } from "@/lib/types";
+import { type CustomFieldDefinition, type CustomFieldGroup, type CustomFieldValue } from "@/lib/types";
 import { CatalogMultiPicker } from "@/components/customers/CatalogMultiPicker";
 
 interface FieldsResponse { groups: CustomFieldGroup[]; fields: CustomFieldDefinition[] }
@@ -31,12 +32,11 @@ export function CustomFieldsCard({ customerId, initialValues, history }: { custo
   const fieldsOf = (gid: string) => visibleFields.filter(f => f.groupId === gid).sort((a, b) => a.displayOrder - b.displayOrder);
   const totalFilled = filledFieldCount(activeFields, editing ? values : initialValues);
 
-  // First group expanded by default
-  useEffect(() => {
-    if (groups.length && Object.keys(openGroups).length === 0) {
-      const first = [...groups].sort((a, b) => a.displayOrder - b.displayOrder)[0];
-      setOpenGroups({ [first.id]: true });
-    }
+  // First group expanded by default — derived, so no extra render/mount effect.
+  const effectiveOpenGroups = useMemo(() => {
+    if (Object.keys(openGroups).length) return openGroups;
+    const first = groups[0];
+    return first ? { [first.id]: true } : openGroups;
   }, [groups, openGroups]);
 
   const save = useMutation({
@@ -164,8 +164,19 @@ export function CustomFieldsCard({ customerId, initialValues, history }: { custo
           </div>
         );
       }
-      case "date": case "datetime":
-        return <Input disabled={disabled} type={def.type === "date" ? "date" : "datetime-local"} dir="ltr" className={cn(common, "text-left font-num")} value={(v as string) ?? ""} onChange={e => setValue(def.key, e.target.value || null)} />;
+      case "date":
+      case "datetime":
+        // Jalali everywhere: no native Gregorian date input leaks into the UI.
+        return (
+          <JalaliDatePicker
+            value={(v as string) ?? ""}
+            onChange={next => setValue(def.key, next || null)}
+            withTime={def.type === "datetime"}
+            disabled={disabled}
+            placeholder={def.placeholder || "انتخاب تاریخ"}
+            presets={false}
+          />
+        );
       case "phone":
         return <Input disabled={disabled} dir="ltr" inputMode="tel" className={cn(common, "text-left font-num")} value={(v as string) ?? ""} onChange={e => setValue(def.key, e.target.value)} placeholder="09…" />;
       default:
@@ -199,7 +210,7 @@ export function CustomFieldsCard({ customerId, initialValues, history }: { custo
           const list = fieldsOf(g.id);
           if (!list.length) return null;
           const filled = filledFieldCount(list, editing ? values : initialValues);
-          const open = !!openGroups[g.id];
+          const open = !!effectiveOpenGroups[g.id];
           return (
             <div key={g.id} className="overflow-hidden rounded-xl border border-slate-100">
               <button type="button" onClick={() => setOpenGroups(o => ({ ...o, [g.id]: !o[g.id] }))} aria-expanded={open}

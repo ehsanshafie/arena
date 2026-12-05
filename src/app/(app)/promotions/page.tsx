@@ -10,7 +10,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Gift, Plus, Pencil, Copy, Trash2, Power, PowerOff, Eye, X } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, CardHeader, Badge, Modal, Input, Select, Label, Textarea, Spinner, useToast, DemoBadge, EmptyState } from "@/components/ui";
-import { cn, toFaDigits, formatJalali } from "@/lib/format";
+import { toFaDigits, formatJalali } from "@/lib/format";
 import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
 import { ReadOnlyNotice } from "@/components/access/AccessGuard";
@@ -25,7 +25,6 @@ const KIND_LABELS: Record<PromotionKind, string> = {
   category_gift: "هدیه بر اساس رده کالا",
   brand_gift: "هدیه بر اساس برند",
 };
-const RIYAL = (n: number) => `${toFaDigits(Math.round(n).toLocaleString("fa-IR"))} ریال`;
 
 interface TierRow { minQty: string; minValue: string; giftQty: string }
 interface FormState {
@@ -175,11 +174,17 @@ export default function PromotionsPage() {
     return evaluatePromotions([line], promosToUse, productById);
   }, [previewOpen, preview, promos, productById, brands, form]);
 
+  // "Now" for the status badges is sampled once and only re-read from a timer, so render
+  // stays pure and a campaign whose window just opened/closed flips without a reload.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const statusOf = (p: Promotion) => {
-    const now = Date.now();
     if (!p.active) return { label: "غیرفعال", tone: "slate" as const };
-    if (p.startsAt && Date.parse(p.startsAt) > now) return { label: "زمان‌بندی‌شده", tone: "sky" as const };
-    if (p.endsAt && Date.parse(p.endsAt) < now) return { label: "منقضی", tone: "rose" as const };
+    if (p.startsAt && Date.parse(p.startsAt) > nowMs) return { label: "زمان‌بندی‌شده", tone: "sky" as const };
+    if (p.endsAt && Date.parse(p.endsAt) < nowMs) return { label: "منقضی", tone: "rose" as const };
     return { label: "فعال", tone: "green" as const };
   };
 

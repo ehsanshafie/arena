@@ -2,7 +2,7 @@ import { requirePermission, settingsViewGate } from "@/lib/server-auth";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import crypto from "node:crypto";
-import { ok, created, withErrors, parseBody, fail, listQuery, apiMeta } from "@/lib/api-helpers";
+import { ok, created, withErrors, parseBody, listQuery, apiMeta } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 import { settingsManageGate } from "@/lib/server-auth";
 import { RULE_TRIGGER_LABELS, type AutomationRule } from "@/lib/types";

@@ -384,10 +384,25 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       else if (roll < 0.46) st = "shipped";
     }
     // Approvals happen during business hours, so a 22:30 visit doesn't produce a 23:30 order.
-    const approvalTime = new Date(Math.min(created.getTime() + 3600_000, daysAgo(now, daysBack, 18, 0).getTime()));
+    // Never before the order itself: a 21:00 order is approved later that night, not at 18:00.
+    const approvalTime = new Date(Math.max(
+      created.getTime() + 20 * 60_000,
+      Math.min(created.getTime() + 3600_000, daysAgo(now, daysBack, 18, 0).getTime()),
+    ));
     const approvedAt = ["approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "completed"].includes(st) ? iso(approvalTime) : null;
     const firstStatus: OrderStatus = st === "submitted" ? "submitted" : "pending_approval";
     const statusHistory: OrderStatusHistoryEntry[] = [{ status: firstStatus, at: createdAt, userId: visitorId, userName: "ویزیتور" }];
+    const refused = st === "rejected" || st === "cancelled";
+    if (refused) {
+      // declined at the sales desk: history stops there, nothing was ever shipped or paid
+      const refusalAt = new Date(created.getTime() + 30 * 60_000);
+      statusHistory.push({
+        status: st, at: iso(refusalAt),
+        userId: st === "cancelled" ? visitorId : "user-gm-01",
+        userName: st === "cancelled" ? "ویزیتور" : "مدیر عامل",
+        note: st === "cancelled" ? "انصراف مشتری پیش از تأیید" : "موجودی انبار کافی نیست",
+      });
+    }
 
     let cursor = approvalTime.getTime();
     const step = (status: OrderStatus, minutes: number, userId: string, userName: string, note?: string | null) => {
@@ -467,17 +482,17 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       gifts: [],
       paymentMethod: pick(rnd, ["cash", "card", "transfer", "credit", "transfer", "card"] as const),
       clientRequestId: null, statusHistory,
-      approvedAt, rejectedReason: null,
+      approvedAt, rejectedReason: st === "rejected" ? "موجودی انبار کافی نیست" : null,
       accountingApprovedAt: financeDone ? statusHistory.find(entry => entry.status === "accounting_approved")?.at ?? null : null,
       accountingApprovedBy: financeDone ? "user-gm-01" : null,
       accountingNote: financeDone ? "بررسی مالی انجام شد" : null,
       warehouseApprovedAt: warehouseDone ? statusHistory.find(entry => entry.status === "warehouse_approved")?.at ?? null : null,
       warehouseApprovedBy: warehouseDone ? "user-ops-01" : null,
       warehouseNote: null,
-      shipment,
-      payments,
-      quotation,
-      isQuotation: !!quotation,
+      shipment: refused ? null : shipment,
+      payments: refused ? [] : payments,
+      quotation: refused ? null : quotation,
+      isQuotation: !refused && !!quotation,
     };
   };
   // Orders derived from completed visits across the whole history (~90 days) so that
@@ -490,28 +505,13 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     v.orderId = orders[orders.length - 1].id;
   }
   // Today's queue: one order parked at each desk so every screen has live work.
-  const deskStatuses: OrderStatus[] = ["pending_approval", "approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "approved"];
+  const deskStatuses: OrderStatus[] = ["pending_approval", "approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "rejected", "cancelled"];
   deskStatuses.forEach((status, i) => {
     const v = visitors[(i * 2) % visitors.length];
     const myCustomers = customers.filter(c => c.assignedVisitorId === v.id);
     const c = myCustomers[Math.floor(rnd() * myCustomers.length)] ?? customers[0];
     orders.push(mkOrder(v.id, c.id, null, 0, 9 + Math.floor(rnd() * 8), status));
   });
-  // A couple of rejected/cancelled examples for the lifecycle timeline.
-  if (orders.length > 6) {
-    const rejected = orders[2];
-    rejected.status = "rejected"; rejected.approvedAt = null; rejected.rejectedReason = "موجودی انبار کافی نیست";
-    rejected.statusHistory = [
-      { status: "pending_approval", at: rejected.createdAt, userId: rejected.visitorId, userName: "ویزیتور" },
-      { status: "rejected", at: iso(new Date(new Date(rejected.createdAt).getTime() + 30 * 60_000)), userId: "user-gm-01", userName: "مدیر عامل", note: rejected.rejectedReason },
-    ];
-    const cancelled = orders[5];
-    cancelled.status = "cancelled"; cancelled.approvedAt = null;
-    cancelled.statusHistory = [
-      { status: "pending_approval", at: cancelled.createdAt, userId: cancelled.visitorId, userName: "ویزیتور" },
-      { status: "cancelled", at: iso(new Date(new Date(cancelled.createdAt).getTime() + 20 * 60_000)), userId: cancelled.visitorId, userName: "ویزیتور" },
-    ];
-  }
 
   const routes: SalesRoute[] = visitors.map((v, i) => {
     const myCustomers = customers.filter(c => c.assignedVisitorId === v.id && c.lat != null);
@@ -689,6 +689,22 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     quietHours: null, cooldownMin: r.cooldownMin,
     createdAt: iso(now), updatedAt: iso(now), demo: true,
   }));
+
+  // Stock must never go negative: every approved-or-later order holds its goods, so the
+  // seeded warehouse has to physically contain all of them. Top the shelves up first, then
+  // mark those orders as already committed (the approve endpoint would otherwise deduct twice).
+  const held = new Map<string, number>();
+  const HOLDING: OrderStatus[] = ["approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "completed"];
+  for (const order of orders) {
+    order.stockCommitted = HOLDING.includes(order.status);
+    if (!order.stockCommitted) continue;
+    for (const item of order.items) held.set(item.productId, (held.get(item.productId) ?? 0) + item.qty);
+    for (const gift of order.gifts ?? []) held.set(gift.productId, (held.get(gift.productId) ?? 0) + gift.qty);
+  }
+  for (const [productId, qty] of held) {
+    const product = products.find(candidate => candidate.id === productId);
+    if (product && product.stock < qty) product.stock = qty + Math.max(20, Math.round(qty * 0.25));
+  }
 
   return {
     users, territories, customers, products, visits, orders, routes, tasks,

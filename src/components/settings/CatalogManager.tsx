@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ListPlus, Merge, Package, Search, Tags, Trash2 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
-import { Badge, Button, Card, Input, Label, Modal, Select, useToast } from "@/components/ui";
+import { Badge, Button, Card, Label, Modal, Select, useToast } from "@/components/ui";
 import { CatalogCombobox } from "@/components/customers/CatalogCombobox";
 import { cn, toFaDigits } from "@/lib/format";
 import { normalizeName } from "@/lib/catalog";
@@ -41,12 +41,6 @@ export function CatalogManager() {
   const filtered = entities.filter(entity => !query.trim() || normalizeName(entity.name).includes(normalizeName(query)));
 
   const invalidate = () => { qc.invalidateQueries({ queryKey: ["catalog"] }); qc.invalidateQueries({ queryKey: ["catalog-admin"] }); };
-
-  const create = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api.post("/catalog", body),
-    onSuccess: () => { toast("به کاتالوگ اضافه شد", "success"); invalidate(); },
-    onError: error => toast(error instanceof Error ? error.message : "ثبت ناموفق بود", "error"),
-  });
 
   const merge = useMutation({
     mutationFn: ({ fromId, toId }: { fromId: string; toId: string }) => api.post("/catalog/merge", { fromId, toId }),

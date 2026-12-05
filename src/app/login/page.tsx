@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,8 +19,7 @@ export default function LoginPage() {
   const login = useAuth(s => s.login);
   const toast = useToast();
   const [loading, setLoading] = useState(false);
-  const [sessionExpired, setSessionExpired] = useState(false);
-  useEffect(() => { setSessionExpired(new URLSearchParams(window.location.search).get("session") === "expired"); }, []);
+  const [sessionExpired] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("session") === "expired");
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema), defaultValues: { username: "gm@cheraghestan.ir", password: "demo1234" },
   });

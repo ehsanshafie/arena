@@ -20,6 +20,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Closing the drawer belongs to navigation; keep it derived instead of an effect.
+  const [navPath, setNavPath] = useState(pathname);
+  if (navPath !== pathname) {
+    setNavPath(pathname);
+    if (mobileNavOpen) setMobileNavOpen(false);
+  }
   const hydratedRef = useRef(false);
   const hydrate = useSimulation(s => s.hydrate);
   const hydrated = useSimulation(s => s.hydrated);
@@ -66,7 +72,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(t);
   }, [user, isVisitor]);
 
-  useEffect(() => { setMobileNavOpen(false); }, [pathname]);
   useEffect(() => {
     if (!mobileNavOpen) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setMobileNavOpen(false); };

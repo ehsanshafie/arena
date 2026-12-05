@@ -35,8 +35,8 @@ export function SyncChip() {
   }, [flushing, refresh, toast]);
 
   useEffect(() => {
-    setOnline(navigator.onLine);
-    refresh();
+    // Initial sync happens on the first tick (subscription callback), not as a mount-time setState.
+    queueMicrotask(() => { setOnline(navigator.onLine); refresh(); });
     const up = () => { setOnline(true); flush(false); };
     const down = () => setOnline(false);
     const onOutbox = () => refresh();

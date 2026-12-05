@@ -1,19 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database,
-  Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload, Tags,
-} from "lucide-react";
+import { Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database, Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload, Tags } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
 import { RulesManager } from "@/components/settings/RulesManager";
 import { CatalogManager } from "@/components/settings/CatalogManager";
 import { VisitFormBuilder } from "@/components/settings/VisitFormBuilder";
 import { SyncCenter } from "@/components/settings/SyncCenter";
 import { api } from "@/infrastructure/api/client";
-import { Button, Card, CardHeader, Badge, Input, Label, Select, useToast, DemoBadge } from "@/components/ui";
-import { cn, formatJalali, toFaDigits } from "@/lib/format";
+import { Button, Card, CardHeader, Badge, Input, Label, useToast, DemoBadge } from "@/components/ui";
+import { cn } from "@/lib/format";
 import { PERMISSION_MATRIX, type Permission } from "@/lib/permissions";
 import { ROLE_LABELS, type Role, type User } from "@/lib/types";
 import { useAuth } from "@/lib/store/auth";
@@ -42,16 +38,38 @@ const SECTIONS = [
 
 type SectionKey = typeof SECTIONS[number]["key"];
 
+/** A switch row. Declared at module scope so React keeps its identity across renders. */
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2.5 transition-colors hover:border-brand-200">
+      <span className="text-[11.5px] font-semibold text-slate-600">{label}</span>
+      <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+        className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", checked ? "bg-brand-600" : "bg-slate-200")}>
+        <span className={cn("absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all", checked ? "right-6" : "right-1")} />
+      </button>
+    </label>
+  );
+}
+
+// Local (per-browser) settings preferences. They are read lazily on first render — an
+// effect would cause an extra render on mount and is flagged by the compiler.
+const readLocal = (key: string): string | null => {
+  try { return window.localStorage.getItem(`cheraghestan:${key}`); } catch { return null; }
+};
+const writeLocal = (key: string, value: string) => {
+  try { window.localStorage.setItem(`cheraghestan:${key}`, value); } catch { /* storage disabled */ }
+};
 const useLocalSetting = (key: string, initial: string) => {
-  const [value, setValue] = useState(initial);
-  useEffect(() => { try { const v = window.localStorage.getItem(`cheraghestan:${key}`); if (v != null) setValue(v); } catch { /* noop */ } }, [key]);
-  const save = (v: string) => { setValue(v); try { window.localStorage.setItem(`cheraghestan:${key}`, v); } catch { /* noop */ } };
+  const [value, setValue] = useState(() => readLocal(key) ?? initial);
+  const save = (v: string) => { setValue(v); writeLocal(key, v); };
   return [value, save] as const;
 };
 const useLocalToggle = (key: string, initial: boolean) => {
-  const [value, setValue] = useState(initial);
-  useEffect(() => { try { const v = window.localStorage.getItem(`cheraghestan:${key}`); if (v != null) setValue(v === "1"); } catch { /* noop */ } }, [key]);
-  const save = (v: boolean) => { setValue(v); try { window.localStorage.setItem(`cheraghestan:${key}`, v ? "1" : "0"); } catch { /* noop */ } };
+  const [value, setValue] = useState(() => {
+    const stored = readLocal(key);
+    return stored == null ? initial : stored === "1";
+  });
+  const save = (v: boolean) => { setValue(v); writeLocal(key, v ? "1" : "0"); };
   return [value, save] as const;
 };
 
@@ -65,7 +83,6 @@ const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
 };
 
 export default function SettingsPage() {
-  const router = useRouter();
   const qc = useQueryClient();
   const toast = useToast();
   const { user } = useAuth();
@@ -123,18 +140,13 @@ export default function SettingsPage() {
   });
 
   const canReset = can(user?.role, "demo.reset");
-  const [targets, setTargets] = useState<Record<string, number>>({});
-  useEffect(() => { if (visitors.length && Object.keys(targets).length === 0) setTargets(Object.fromEntries(visitors.map(v => [v.id, v.dailyTarget]))); }, [visitors, targets]);
-
-  const Toggle = ({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) => (
-    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2.5 transition-colors hover:border-brand-200">
-      <span className="text-[11.5px] font-semibold text-slate-600">{label}</span>
-      <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-        className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", checked ? "bg-brand-600" : "bg-slate-200")}>
-        <span className={cn("absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all", checked ? "right-6" : "right-1")} />
-      </button>
-    </label>
+  // Per-visitor editable daily targets; `overrides` only holds rows the user actually changed.
+  const [overrides, setOverrides] = useState<Record<string, number>>({});
+  const targets = useMemo<Record<string, number>>(
+    () => Object.fromEntries(visitors.map(v => [v.id, overrides[v.id] ?? v.dailyTarget])),
+    [visitors, overrides],
   );
+
 
   return (
     <div className="space-y-4">
@@ -284,7 +296,7 @@ export default function SettingsPage() {
                       <tr key={v.id} className="border-b border-slate-50">
                         <td className="px-2 py-2 font-bold text-slate-700">{v.name}</td>
                         <td className="px-2 py-2 font-num text-slate-500" dir="ltr">{v.phone}</td>
-                        <td className="px-2 py-2"><Input type="number" min={0} max={50} className="h-8 w-20 text-center font-num" value={targets[v.id] ?? v.dailyTarget} onChange={e => setTargets(t => ({ ...t, [v.id]: Number(e.target.value) }))} /></td>
+                        <td className="px-2 py-2"><Input type="number" min={0} max={50} className="h-8 w-20 text-center font-num" value={targets[v.id] ?? v.dailyTarget} onChange={e => setOverrides(t => ({ ...t, [v.id]: Number(e.target.value) }))} /></td>
                         <td className="px-2 py-2"><Button size="sm" variant="secondary" onClick={() => targetMutation.mutate({ id: v.id, dailyTarget: targets[v.id] ?? v.dailyTarget })}>ذخیره</Button></td>
                       </tr>
                     ))}

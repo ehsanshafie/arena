@@ -1,17 +1,17 @@
 "use client";
 import { useMemo, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Users, UserPlus, Search, Phone, Target, CheckCircle2, MapPin, X } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
-import { Button, Card, CardHeader, Badge, Avatar, Modal, Input, Select, Label, DemoBadge, useToast, EmptyState } from "@/components/ui";
+import { Button, Card, CardHeader, Badge, Avatar, Modal, Input, Select, Label, DemoBadge, useToast } from "@/components/ui";
 import { toFaDigits, cn } from "@/lib/format";
 import { VISITOR_STATUS_LABELS, type User, type Territory } from "@/lib/types";
 import { useAccess } from "@/lib/use-access";
-import { ReadOnlyNotice } from "@/components/access/AccessGuard";
+
 
 function statusTone(s: string): "green" | "rose" | "sky" | "amber" | "slate" | "violet" {
   switch (s) {
@@ -25,7 +25,6 @@ function statusTone(s: string): "green" | "rose" | "sky" | "amber" | "slate" | "
 }
 
 function VisitorsPageInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const toast = useToast();

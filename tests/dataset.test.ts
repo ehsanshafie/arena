@@ -102,3 +102,67 @@ describe("upgrade dataset integrity (seed v2)", () => {
     }
   });
 });
+
+describe("order lifecycle integrity (seed v14)", () => {
+  const ds3 = generateDataset(new Date("2026-12-02T10:00:00Z"));
+  const HOLDING = new Set(["approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "completed"]);
+
+  it("never lets a shipped order lack a shipping instruction", () => {
+    for (const o of ds3.orders) {
+      if (["shipped", "completed"].includes(o.status)) {
+        expect(o.shipment, `${o.code} shipped without instruction`).toBeTruthy();
+        expect(o.shipment!.carrier.length).toBeGreaterThan(0);
+        expect(o.shipment!.destination.length).toBeGreaterThan(4);
+        if (o.shipment!.method === "van") expect(o.shipment!.vehiclePlate).toBeTruthy();
+        if (["freight", "courier"].includes(o.shipment!.method)) expect(o.shipment!.trackingNo).toBeTruthy();
+      }
+      if (!["shipped", "completed"].includes(o.status)) expect(o.shipment ?? null).toBeNull();
+    }
+  });
+
+  it("keeps refusals clean: no shipment, no money, no quotation", () => {
+    for (const o of ds3.orders.filter(o => ["rejected", "cancelled"].includes(o.status))) {
+      expect(o.stockCommitted ?? false).toBe(false);
+      expect(o.quotation ?? null).toBeNull();
+    }
+  });
+
+  it("records a status history that ends at the current status and never runs backwards", () => {
+    for (const o of ds3.orders) {
+      const history = o.statusHistory ?? [];
+      expect(history.length).toBeGreaterThan(0);
+      expect(history[history.length - 1].status).toBe(o.status);
+      for (let i = 1; i < history.length; i++) {
+        expect(Date.parse(history[i].at)).toBeGreaterThanOrEqual(Date.parse(history[i - 1].at));
+      }
+      // an accounting stamp implies a warehouse stamp never predates it
+      if (o.warehouseApprovedAt && o.accountingApprovedAt) {
+        expect(Date.parse(o.warehouseApprovedAt)).toBeGreaterThanOrEqual(Date.parse(o.accountingApprovedAt));
+      }
+    }
+  });
+
+  it("holds real stock for every committed order and never goes negative", () => {
+    const held = new Map<string, number>();
+    for (const o of ds3.orders) {
+      if (!HOLDING.has(o.status)) continue;
+      expect(o.stockCommitted).toBe(true);
+      for (const item of o.items) held.set(item.productId, (held.get(item.productId) ?? 0) + item.qty);
+    }
+    for (const p of ds3.products) {
+      expect(p.stock).toBeGreaterThanOrEqual(0);
+      expect(p.stock).toBeGreaterThanOrEqual(held.get(p.id) ?? 0);
+    }
+  });
+
+  it("keeps payment documents well formed", () => {
+    for (const o of ds3.orders) {
+      for (const doc of o.payments ?? []) {
+        expect(["receipt", "deposit", "cheque"]).toContain(doc.kind);
+        expect(doc.amount).toBeGreaterThan(0);
+        expect(["cleared", "pending", "bounced"]).toContain(doc.status);
+        if (doc.kind === "cheque") expect(doc.dueDate).toBeTruthy();
+      }
+    }
+  });
+});

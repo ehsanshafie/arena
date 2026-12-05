@@ -2,11 +2,12 @@
 import Link from "next/link";
 // Fill-in modal for the admin-defined visit report form (P9).
 // GPS capture falls back to a SIMULATED location when geolocation is unavailable — always labelled.
+import NextImage from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { MapPin, Loader2, Camera, Navigation, AlertTriangle, FileText, CheckCircle2 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
-import { Modal, Button, Input, Textarea, Select, Label, Badge, useToast } from "@/components/ui";
+import { Modal, Button, Input, Textarea, Select, Label, useToast } from "@/components/ui";
 import { cn, toFaDigits, formatJalali } from "@/lib/format";
 import { groupBySection, isValidGpsString } from "@/lib/visit-forms";
 import type { VisitFormDefinition, VisitFormResponse, CustomFieldValue } from "@/lib/types";
@@ -164,7 +165,7 @@ export function VisitFormFillModal({ visit, onClose }: { visit: FillVisitRef | n
               {cur ? "تغییر تصویر" : "انتخاب تصویر قفسه…"}
               <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => attachPhoto(f.key, e.target.files?.[0])} />
             </label>
-            {cur && <img src={cur} alt="تصویر قفسه" className="mt-1.5 h-28 rounded-lg border border-slate-100 object-cover" />}
+            {cur && <NextImage src={cur} alt="تصویر قفسه" width={320} height={112} unoptimized className="mt-1.5 h-28 w-auto rounded-lg border border-slate-100 object-cover" />}
           </div>
         );
       }

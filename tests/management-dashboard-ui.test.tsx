@@ -110,20 +110,24 @@ function renderDashboard() {
   return render(<QueryClientProvider client={client}><ManagementDashboard user={user} /></QueryClientProvider>);
 }
 
+const fetchSpy = vi.fn();
 beforeEach(() => {
   globalThis.__qs = "";
+  fetchSpy.mockReset();
+  vi.stubGlobal("fetch", fetchSpy);
   replace.mockReset();
   apiMock.get.mockReset();
   apiMock.get.mockResolvedValue({ data: payload });
 });
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("renders the advanced KPI strip, insights, alerts and funnel from one analytics payload", async () => {
   renderDashboard();
   expect(await screen.findByText("فروش تأییدشده")).toBeTruthy();
   // authenticated call through the shared client — never a raw anonymous fetch
   expect(apiMock.get).toHaveBeenCalledWith("/analytics/dashboard", expect.any(Object));
-  expect(vi.mocked(globalThis.fetch)).toBeUndefined;
+  // screens go through the api client, never a raw anonymous fetch
+  expect(fetchSpy).not.toHaveBeenCalled();
   expect(screen.getByText("فروش ۲۲٪ رشد کرد")).toBeTruthy();
   expect(screen.getByRole("link", { name: /۲ سفارش در انتظار تأیید/ }).getAttribute("href")).toBe("/orders?status=pending_approval");
   expect(screen.getAllByText("ویزیت برنامه‌ریزی‌شده").length).toBeGreaterThan(0);

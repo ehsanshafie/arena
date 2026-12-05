@@ -31,7 +31,13 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  useEffect(() => { if (open) { setQ(""); window.setTimeout(() => inputRef.current?.focus(), 30); } }, [open]);
+  // Reset + focus belong to *opening* the palette: resetting inside the timeout keeps the
+  // effect free of synchronous state writes while still clearing the previous query.
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => { setQ(""); inputRef.current?.focus(); }, 30);
+    return () => window.clearTimeout(t);
+  }, [open]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", h);

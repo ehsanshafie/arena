@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { ok, withErrors, parseBody, fail } from "@/lib/api-helpers";
+import { ok, withErrors, parseBody } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 import { requirePermission } from "@/lib/server-auth";
 import { scopeReportData } from "@/lib/report-scope";

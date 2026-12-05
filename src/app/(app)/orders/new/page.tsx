@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -31,15 +31,20 @@ const CATEGORY_TONE: Record<string, string> = {
 
 type PromotionRow = Promotion & { giftProductName?: string | null; usageCount: number; customerUsageCount: number };
 
+/** Idempotency key: one per cart session, so a retried submit replays the same order. */
+const newRequestId = () => `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
 function QuantityControl({ name, qty, stock, onChange }: { name: string; qty: number; stock: number; onChange: (qty: number) => void }) {
-  const [value, setValue] = useState(String(qty));
-  useEffect(() => { setValue(String(qty)); }, [qty]);
+  // `draft` keeps what the user is typing; when it is empty we show the canonical qty.
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? String(qty);
+  const setValue = setDraft;
   const commit = () => {
     const normalized = value.replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
     const amount = Number(normalized);
-    if (!normalized.trim() || !Number.isFinite(amount)) { setValue(String(qty)); return; }
+    if (!normalized.trim() || !Number.isFinite(amount)) { setValue(null); return; }
     const next = Math.max(1, Math.min(stock, Math.floor(amount)));
-    setValue(String(next)); onChange(next);
+    setValue(null); onChange(next);
   };
   return <div className="flex items-center gap-1">
     <button type="button" onClick={() => onChange(qty - 1)} disabled={qty <= 1} className="grid h-11 w-11 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40" aria-label={`کاهش تعداد ${name}`}><Minus size={15} /></button>
@@ -70,8 +75,9 @@ function NewOrderInner() {
   const [giftProductId, setGiftProductId] = useState("");
   const [giftQty, setGiftQty] = useState(1);
   const [giftReason, setGiftReason] = useState("");
-  // Idempotency: one key per cart session — duplicate submits replay the same order
-  const clientRequestId = useRef(`req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+  // Idempotency: one key per cart session — duplicate submits replay the same order.
+  // Filled lazily on the first submit so rendering stays pure.
+  const clientRequestId = useRef<string | null>(null);
 
   const { data: products = [], isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useQuery({ queryKey: ["order-products"], queryFn: () => api.get<Product[]>("/products", { per_page: 200 }).then(r => r.data) });
   const { data: customers = [], isLoading: customersLoading, isError: customersError, refetch: refetchCustomers } = useQuery({ queryKey: ["customers-lite"], queryFn: () => api.get<Customer[]>("/customers", { per_page: 200 }).then(r => r.data) });
@@ -165,11 +171,14 @@ function NewOrderInner() {
 
   const resetForNext = () => {
     setCart([]); setNotes(""); setManualGifts([]); setVisitId("");
-    clientRequestId.current = `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    clientRequestId.current = null; // a new cart session needs a new key
   };
 
   const submit = useMutation({
-    mutationFn: async (asDraft: boolean) => api.post<{ id: string }>("/orders", buildPayload(asDraft)),
+    mutationFn: async (asDraft: boolean) => {
+      if (!clientRequestId.current) clientRequestId.current = newRequestId();
+      return api.post<{ id: string }>("/orders", buildPayload(asDraft));
+    },
     onMutate: () => setOrderError(""),
     onSuccess: (res, asDraft) => {
       toast(asDraft ? "پیش‌نویس سفارش ذخیره شد" : "سفارش ثبت و برای تأیید ارسال شد", "success");
@@ -191,7 +200,7 @@ function NewOrderInner() {
       if (isNetwork) {
         void (async () => {
           try {
-            await outbox.add({ kind: "order.create", clientRequestId: clientRequestId.current, payload: buildPayload(asDraft) as unknown as Record<string, unknown> });
+            await outbox.add({ kind: "order.create", clientRequestId: clientRequestId.current ?? newRequestId(), payload: buildPayload(asDraft) as unknown as Record<string, unknown> });
           } catch (storageErr) {
           // storage itself failed — do NOT claim the order was saved; keep the form so the user can retry
             toast(`ذخیره‌سازی محلی هم ناموفق بود (${storageErr instanceof Error ? storageErr.message : "خطای ناشناخته"})؛ سفارش ثبت نشد — لطفاً پس از برقراری اتصال دوباره تلاش کنید`, "error");

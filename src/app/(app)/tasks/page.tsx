@@ -2,17 +2,15 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  ListTodo, Plus, CheckCircle2, RotateCcw, AlertOctagon, UserRound, Building2, CalendarDays, Flag,
-} from "lucide-react";
+import { ListTodo, Plus, CheckCircle2, RotateCcw, AlertOctagon, UserRound, Building2, CalendarDays, Flag } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
-import { ReadOnlyNotice } from "@/components/access/AccessGuard";
-import { can } from "@/lib/permissions";
-import { Button, Card, Badge, Modal, Input, Label, Select, Textarea, useToast, Spinner } from "@/components/ui";
+
+
+import { Button, Modal, Input, Label, Select, Textarea, useToast, Spinner } from "@/components/ui";
 import { cn, formatJalali, toFaDigits } from "@/lib/format";
-import { TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, type Task, type User, type Customer, type TaskStatus, type TaskPriority } from "@/lib/types";
+import { TASK_PRIORITY_LABELS, type Task, type User, type Customer, type TaskStatus, type TaskPriority } from "@/lib/types";
 import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 import { shiftDateKey, todayKey } from "@/lib/jalali";
 

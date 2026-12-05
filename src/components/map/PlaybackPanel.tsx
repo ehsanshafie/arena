@@ -5,10 +5,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import * as maplibregl from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Play, Pause, SkipBack, SkipForward, Gauge, MapPin, OctagonPause, Route as RouteIcon,
-  ShieldCheck, ShieldAlert, ShieldQuestion, AlertTriangle, Info, Check, X, OctagonX,
-} from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Gauge, OctagonPause, Route as RouteIcon, ShieldCheck, ShieldAlert, ShieldQuestion, AlertTriangle, Info, Check, X, OctagonX } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Card, Badge, Spinner, useToast } from "@/components/ui";
 import { cn, toFaDigits, formatJalali } from "@/lib/format";

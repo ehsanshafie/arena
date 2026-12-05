@@ -31,7 +31,13 @@ export const GET = withErrors(async (req: NextRequest) => {
     searchFields: ["code", "notes"],
     sortDefault: "createdAt", perPageDefault: 20,
   });
-  return ok(l.items, apiMeta(l));
+  // List payload: the status timeline (the heaviest field) belongs to the detail screen
+  // only; lists get everything they render (status, settlement inputs, shipment, quotation).
+  const listItems = l.items.map(row => {
+    const { statusHistory: _history, ...rest } = row as Record<string, unknown> & { statusHistory?: unknown };
+    return rest;
+  });
+  return ok(listItems, apiMeta(l));
 });
 
 const itemSchema = z.object({

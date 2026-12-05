@@ -1,4 +1,4 @@
-import { computeGeofenceEvents, DEFAULT_GEOFENCE } from "@/lib/geofence";
+import { computeGeofenceEvents } from "@/lib/geofence";
 import { describe, it, expect } from "vitest";
 import { detectStops, locationQuality, nearestCustomer, DEFAULT_STOP_RULE } from "@/lib/geo-intel";
 import type { LocationRecord } from "@/lib/types";

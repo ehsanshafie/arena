@@ -8,7 +8,6 @@ import { haversineKm } from "@/lib/format";
 export const GET = withErrors(async (req: NextRequest) => {
   const auth = requirePermission(req, "reports.view"); if ("response" in auth) return auth.response;
   const ds = scopeReportData(demoStore.data,auth.session);
-  const HQ = { lat: 32.6721, lng: 51.7005 };
   const visitors = ds.users.filter(u => u.role === "visitor").map(v => {
     const metrics = visitorMetrics(ds,v.id);
     const track = ds.locations.filter(l => l.visitorId === v.id);

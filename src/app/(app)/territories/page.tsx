@@ -3,12 +3,10 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Shapes, Plus, Users, Building2, Wallet, ClipboardCheck, Pencil, Trash2, ShieldCheck, MapPin,
-} from "lucide-react";
+import { Shapes, Plus, Users, Building2, Wallet, ClipboardCheck, Pencil, Trash2, ShieldCheck, MapPin } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, Badge, Modal, Input, Label, Select, Textarea, DemoBadge, useToast, Spinner } from "@/components/ui";
-import { cn, formatToman, toFaDigits } from "@/lib/format";
+import { formatToman, toFaDigits } from "@/lib/format";
 import { ISFAHAN_DISTRICTS } from "@/infrastructure/mock/reference-data";
 import type { Territory } from "@/lib/types";
 import { useAccess } from "@/lib/use-access";

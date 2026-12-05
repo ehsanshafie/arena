@@ -55,9 +55,9 @@ const visitTone = (status: Visit["status"]): "green" | "amber" | "sky" | "rose" 
   return "slate";
 };
 const orderTone = (status: Order["status"]): "green" | "amber" | "sky" | "rose" | "slate" => {
-  if (status === "completed" || status === "approved") return "green";
-  if (status === "pending_approval" || status === "submitted") return "amber";
+  if (status === "completed") return "green";
   if (status === "cancelled" || status === "rejected") return "rose";
+  if (status === "pending_approval" || status === "submitted") return "amber";
   if (status === "draft") return "slate";
   return "sky";
 };
@@ -112,9 +112,9 @@ export function VisitorDashboard() {
 
       <section aria-label="خلاصهٔ عملکرد امروز" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-5">
         <KpiCard label="ویزیت تکمیل‌شده" value={`${toFaDigits(data.summary.visitsCompleted)} از ${toFaDigits(data.visitor.dailyTarget)}`} icon={Target} tone="emerald" hint={`برنامه امروز: ${toFaDigits(data.summary.visitsTotal)}`} />
-        <KpiCard label="ویزیت باقی‌مانده" value={toFaDigits(data.summary.visitsPending + data.summary.visitsInProgress)} icon={Clock3} tone="amber" onClick={() => window.location.assign("/visits")} />
-        <KpiCard label="وظیفهٔ باز" value={toFaDigits(data.summary.openTasks)} icon={BriefcaseBusiness} tone={data.summary.overdueTasks ? "rose" : "sky"} onClick={() => window.location.assign("/tasks")} />
-        <KpiCard label="سفارش در جریان" value={toFaDigits(data.summary.pendingOrders)} icon={PackageCheck} tone="violet" onClick={() => window.location.assign("/orders")} />
+        <Link href="/visits" className="block"><KpiCard label="ویزیت باقی‌مانده" value={toFaDigits(data.summary.visitsPending + data.summary.visitsInProgress)} icon={Clock3} tone="amber" /></Link>
+        <Link href="/tasks" className="block"><KpiCard label="وظیفهٔ باز" value={toFaDigits(data.summary.openTasks)} icon={BriefcaseBusiness} tone={data.summary.overdueTasks ? "rose" : "sky"} /></Link>
+        <Link href="/orders" className="block"><KpiCard label="سفارش در جریان" value={toFaDigits(data.summary.pendingOrders)} icon={PackageCheck} tone="violet" /></Link>
         <KpiCard label="فروش سفارش‌های امروز" value={formatToman(data.summary.todaySales, true)} icon={ShoppingCart} tone="brand" />
       </section>
 

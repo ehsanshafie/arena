@@ -3,15 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import {
-  ArrowRight, Route as RouteIcon, Search, Plus, X, Trash2, GripVertical, ArrowUp, ArrowDown,
-  Wand2, Save, MapPin, Clock3, Milestone, ListOrdered, Building2,
-} from "lucide-react";
+import { ArrowRight, Route as RouteIcon, Search, Plus, X, Trash2, GripVertical, ArrowUp, ArrowDown, Wand2, Save, MapPin, Clock3, Milestone, ListOrdered } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
-import { Button, Card, CardHeader, Badge, Input, Select, Label, useToast, EmptyState, Spinner } from "@/components/ui";
-import { cn, formatToman, toFaDigits } from "@/lib/format";
+import { Button, Card, Input, Select, Label, useToast, EmptyState, Spinner } from "@/components/ui";
+import { cn, toFaDigits } from "@/lib/format";
 import { DemoRoutingProvider, getRoutingProvider, type RoutePlanRequest, type RoutePlanResult } from "@/infrastructure/maps/routing";
-import { haversineM, type LngLat } from "@/infrastructure/maps/geo";
+import { type LngLat } from "@/infrastructure/maps/geo";
 import { tehranDateKey } from "@/lib/attendance";
 import { HQ } from "@/infrastructure/mock/reference-data";
 import type { Customer, User } from "@/lib/types";

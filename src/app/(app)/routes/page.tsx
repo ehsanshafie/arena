@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Route as RouteIcon, Plus, PlayCircle, CheckCircle2, XCircle, MapPinned } from "lucide-react";
+import { Route as RouteIcon, Plus, PlayCircle, CheckCircle2, MapPinned } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, DemoBadge, useToast } from "@/components/ui";

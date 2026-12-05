@@ -9,7 +9,7 @@ import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CalendarClock, CheckCircle2, ClipboardCheck, MapPin, Phone, PlayCircle, ShoppingCart, UserRound } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
-import { Badge, Button, Card, DemoBadge, Input, Modal, Select, Spinner, Textarea, useToast } from "@/components/ui";
+import { Badge, Button, Card, DemoBadge, Modal, Select, Spinner, Textarea, useToast } from "@/components/ui";
 import { formatJalali, formatToman } from "@/lib/format";
 import { ORDER_STATUS_LABELS, VISIT_STATUS_LABELS, type Customer, type Order, type User, type Visit } from "@/lib/types";
 import { VisitFormFillModal } from "@/components/visits/VisitFormFillModal";
