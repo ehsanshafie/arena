@@ -49,10 +49,10 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
   return (
     <div className="space-y-3">
       {/* ── top: target ring + the three money numbers ── */}
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,18rem)_1fr]">
-        <Card className="flex items-center gap-3">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+        <Card className="flex min-w-0 flex-col items-center gap-3 p-3 sm:flex-row sm:items-center sm:text-right">
           <TargetRing achievedPct={targets.achievedPct} label="تحقق تارگت" sublabel={data.periodLabel} />
-          <div className="min-w-0">
+          <div className="w-full min-w-0 text-center sm:text-right">
             <div className="text-[10px] text-slate-400">فروش تأییدشده</div>
             <div className="font-num text-[15px] font-extrabold text-slate-800">{formatToman(targets.achieved)}</div>
             <div className="mt-1.5 text-[10px] text-slate-400">تارگت ماه</div>
@@ -69,7 +69,7 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
           </div>
         </Card>
 
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
           <Stat icon={Coins} tone="emerald" label="پورسانت این ماه" value={formatToman(summary.commission, true)} hint={`${toFaDigits(summary.lines)} ردیف فروش`} />
           <Stat icon={TrendingUp} tone="sky" label="نرخ مؤثر پورسانت" value={`${toFaDigits(summary.sales > 0 ? Number(((summary.commission / summary.sales) * 100).toFixed(2)) : 0)}٪`} hint={`نرخ پایه: ${toFaDigits(summary.baseRatePct)}٪`} />
           <Stat icon={CircleSlash} tone="rose" label="فروش بدون پورسانت" value={formatToman(summary.zeroRatedSales, true)} hint="در تارگت حساب شده" />
@@ -79,29 +79,35 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
       </div>
 
       {/* ── charts: month trend + daily pace ── */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Card>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <Card className="min-w-0 overflow-hidden">
           <CardHeader title="روند فروش و پورسانت" icon={TrendingUp} subtitle="شش ماه اخیر — ستون نارنجی پورسانت، نوار خطی نرخ مؤثر" />
-          <CommissionTrend data={summary.trend} />
+          <div className="px-2 pb-3 pt-2 sm:px-3"><CommissionTrend data={summary.trend} /></div>
         </Card>
-        <Card>
+        <Card className="min-w-0 overflow-hidden">
           <CardHeader title="مسیر ماه" icon={Flame} subtitle="فروش تجمعی روز به روز در مقابل خط رسیدن به تارگت" />
-          {data.daily.length ? <MonthPace daily={data.daily} target={targets.amount} /> : <p className="py-6 text-center text-[10px] text-slate-400">داده‌ای برای این ماه نیست.</p>}
+          <div className="px-2 pb-3 pt-2 sm:px-3">
+            {data.daily.length ? <MonthPace daily={data.daily} target={targets.amount} /> : <p className="py-6 text-center text-[10px] text-slate-400">داده‌ای برای این ماه نیست.</p>}
+          </div>
         </Card>
       </div>
 
       {/* ── why: grade mix + podium ── */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Card>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <Card className="min-w-0">
           <CardHeader title="سهم گریدها از پورسانت" icon={BadgePercent} subtitle="هر رنگ یک گرید است؛ پایین هر ردیف نرخ همان گرید" />
-          <GradeMix rows={summary.bySource.map(source => ({ key: source.key, label: source.label, commission: source.commission, ratePct: source.ratePct }))} />
+          <div className="p-3">
+            <GradeMix rows={summary.bySource.map(source => ({ key: source.key, label: source.label, commission: source.commission, ratePct: source.ratePct }))} />
+          </div>
         </Card>
-        <Card>
+        <Card className="min-w-0">
           <CardHeader title="پرفروش‌ترین کالاها" icon={ListChecks} subtitle="پورسانت هر کالا در این ماه" />
-          <MiniBars rows={summary.byProduct.slice(0, 6).map(product => ({
-            key: product.productId, label: product.label, value: product.commission,
-            secondary: `${toFaDigits(product.ratePct)}٪`, tone: product.ratePct === 0 ? "#e11d48" : "#276e54",
-          }))} />
+          <div className="p-3">
+            <MiniBars rows={summary.byProduct.slice(0, 6).map(product => ({
+              key: product.productId, label: product.label, value: product.commission,
+              secondary: `${toFaDigits(product.ratePct)}٪`, tone: product.ratePct === 0 ? "#e11d48" : "#276e54",
+            }))} />
+          </div>
         </Card>
       </div>
 
@@ -109,16 +115,16 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
       <Card>
         <CardHeader title="طرح فروش و پیشرفت مغازه‌ها" icon={Store}
           subtitle={`${toFaDigits(data.shopTargets.length)} مغازه با تارگت · ${toFaDigits(onTrackShops)} مغازه به هدف رسیده`}
-          action={<div className="text-left"><div className="text-[9px] text-slate-400">جمع فروش مغازه‌های طرح‌دار</div><div className="font-num text-[11px] font-extrabold text-slate-700">{formatToman(shopSales, true)} / {shopTarget > 0 ? formatToman(shopTarget, true) : "—"}</div></div>} />
+          action={<div className="text-left"><div className="text-[9px] text-slate-400">جمع فروش طرح‌دار</div><div className="font-num text-[10px] font-extrabold leading-5 text-slate-700 sm:text-[11px]">{formatToman(shopSales, true)}<span className="mx-0.5 text-slate-400">/</span>{shopTarget > 0 ? formatToman(shopTarget, true) : "—"}</div></div>} />
         {data.shopTargets.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-[10px] text-slate-400">برای مغازه‌های این ویزیتور در این ماه طرح فروشی ثبت نشده است.</p>
+          <div className="p-3"><p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-[10px] text-slate-400">برای مغازه‌های این ویزیتور در این ماه طرح فروشی ثبت نشده است.</p></div>
         ) : (
           <>
-            <ul className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="mb-3 grid grid-cols-1 gap-2 px-3 pt-3 sm:grid-cols-2 xl:grid-cols-3">
               {data.shopTargets.map(row => (
-                <li key={row.target.ownerId} className="rounded-xl border border-slate-200 px-2.5 py-2">
+                <li key={row.target.ownerId} className="min-w-0 rounded-xl border border-slate-200 px-2.5 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-[10.5px] font-extrabold text-slate-800">{row.customerName}</span>
+                    <span className="min-w-0 flex-1 truncate text-[10.5px] font-extrabold text-slate-800">{row.customerName}</span>
                     <span className={cn("shrink-0 rounded-full px-1.5 text-[9px] font-extrabold font-num",
                       (row.achievedPct ?? 0) >= 100 ? "bg-emerald-50 text-emerald-700" : (row.achievedPct ?? 0) >= 70 ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-600")}>
                       {row.achievedPct == null ? "—" : `${toFaDigits(Math.round(row.achievedPct))}٪`}
@@ -138,14 +144,14 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
                 </li>
               ))}
             </ul>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[30rem] text-right text-[10px]">
+            <div className="overflow-x-auto px-1 pb-2">
+              <table className="w-full min-w-[24rem] text-right text-[10px] sm:min-w-[30rem]">
                 <thead>
                   <tr className="border-b border-slate-100 text-[9px] text-slate-400">
                     <th className="px-2 py-1.5 font-bold">مغازه</th>
                     <th className="px-2 py-1.5 font-bold">فروش</th>
                     <th className="px-2 py-1.5 font-bold">تارگت</th>
-                    <th className="px-2 py-1.5 font-bold">مانده</th>
+                    <th className="hidden px-2 py-1.5 font-bold sm:table-cell">مانده</th>
                     <th className="px-2 py-1.5 font-bold">سفارش</th>
                     <th className="px-2 py-1.5 font-bold">پیشرفت</th>
                   </tr>
@@ -156,7 +162,7 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
                       <td className="px-2 py-1.5 font-bold text-slate-700">{row.customerName}</td>
                       <td className="px-2 py-1.5 font-num text-slate-700">{formatToman(row.sales, true)}</td>
                       <td className="px-2 py-1.5 font-num text-slate-700">{formatToman(row.target.amount, true)}</td>
-                      <td className="px-2 py-1.5 font-num text-amber-700">{row.remaining > 0 ? formatToman(row.remaining, true) : "—"}</td>
+                      <td className="hidden px-2 py-1.5 font-num text-amber-700 sm:table-cell">{row.remaining > 0 ? formatToman(row.remaining, true) : "—"}</td>
                       <td className="px-2 py-1.5 font-num text-slate-600">{toFaDigits(row.orders)}</td>
                       <td className="px-2 py-1.5 font-num text-slate-600">{row.achievedPct == null ? "—" : `${toFaDigits(Math.round(row.achievedPct))}٪`}</td>
                     </tr>
@@ -169,15 +175,15 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
       </Card>
 
       {/* ── the audit trail: every paid line, and every product that is graded 0 ── */}
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Card className="min-w-0">
           <CardHeader title="ردیف‌های محاسبهٔ پورسانت" icon={ListChecks} subtitle="هر ردیف یک کالای فروخته‌شده، گرید اعمال‌شده و پورسانت آن" />
-          <div className="max-h-[22rem] overflow-auto">
-            <table className="w-full min-w-[32rem] text-right text-[10px]">
+          <div className="max-h-[22rem] w-full overflow-auto">
+            <table className="w-full min-w-[26rem] text-right text-[10px] sm:min-w-[32rem]">
               <thead className="sticky top-0 bg-white">
                 <tr className="border-b border-slate-100 text-[9px] text-slate-400">
                   <th className="px-2 py-1.5 font-bold">کالا</th>
-                  <th className="px-2 py-1.5 font-bold">مشتری</th>
+                  <th className="hidden px-2 py-1.5 font-bold sm:table-cell">مشتری</th>
                   <th className="px-2 py-1.5 font-bold">خالص</th>
                   <th className="px-2 py-1.5 font-bold">گرید</th>
                   <th className="px-2 py-1.5 font-bold">پورسانت</th>
@@ -190,7 +196,7 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
                       <span className="block truncate font-bold text-slate-700">{line.productName}</span>
                       <span className="block text-[8.5px] text-slate-400 font-num">{toFaDigits(line.qty)} عدد · {line.orderCode}</span>
                     </td>
-                    <td className="max-w-[8rem] px-2 py-1.5"><span className="block truncate text-slate-600">{line.customerName}</span></td>
+                    <td className="hidden max-w-[8rem] px-2 py-1.5 sm:table-cell"><span className="block truncate text-slate-600">{line.customerName}</span></td>
                     <td className="px-2 py-1.5 font-num text-slate-700">{formatToman(line.net, true)}</td>
                     <td className="max-w-[9rem] px-2 py-1.5">
                       <span className={cn("inline-flex items-center gap-1 rounded px-1 text-[8.5px] font-bold font-num",
@@ -208,10 +214,10 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
           </div>
         </Card>
 
-        <div className="space-y-3">
-          <Card>
+        <div className="min-w-0 space-y-3">
+          <Card className="min-w-0">
             <CardHeader title="پوشش گریدبندی" icon={Target} subtitle="کالاهای فروخته‌شده در این ماه بر اساس نوع گرید" />
-            <ul className="space-y-1.5 text-[10px]">
+            <ul className="space-y-1.5 p-3 text-[10px]">
               {[
                 { label: "دارای گرید (کالا/برند/دسته)", rows: summary.bySource.filter(source => source.level > 0 && source.ratePct > 0), tone: "text-emerald-700" },
                 { label: "گرید صفر (بدون پورسانت)", rows: summary.bySource.filter(source => source.level > 0 && source.ratePct === 0), tone: "text-rose-600" },
@@ -220,23 +226,23 @@ export function CommissionDashboard({ data }: { data: DashboardPayload }) {
                 const sales = group.rows.reduce((sum, row) => sum + row.sales, 0);
                 const commission = group.rows.reduce((sum, row) => sum + row.commission, 0);
                 return (
-                  <li key={group.label} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 px-2 py-1.5">
-                    <span className="text-slate-600">{group.label}</span>
+                  <li key={group.label} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg border border-slate-100 px-2 py-1.5">
+                    <span className="min-w-0 flex-1 basis-[8rem] text-slate-600">{group.label}</span>
                     <span className={cn("shrink-0 font-num font-extrabold", group.tone)}>{formatToman(sales, true)}</span>
-                    <span className="w-16 shrink-0 text-left font-num text-[8.5px] text-slate-400">{formatNumber(commission)}</span>
+                    <span className="hidden w-16 shrink-0 text-left font-num text-[8.5px] text-slate-400 sm:block">{formatNumber(commission)}</span>
                   </li>
                 );
               })}
             </ul>
           </Card>
-          <Card>
+          <Card className="min-w-0">
             <CardHeader title="دسته‌بندی‌های پورسانت‌دار" icon={BadgePercent} subtitle="سهم هر دسته از فروش و نرخ میانگین" />
-            <MiniBars rows={summary.byCategory.slice(0, 5).map(category => ({
+            <div className="p-3"><MiniBars rows={summary.byCategory.slice(0, 5).map(category => ({
               key: category.key, label: category.label, value: category.sales,
               secondary: `${toFaDigits(category.ratePct)}٪`, tone: "#1d6fb8",
-            }))} />
+            }))} /></div>
           </Card>
-          <p className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[9px] leading-5 text-amber-900">{data.meta.note}</p>
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[9px] leading-5 text-amber-900">{data.meta.note}</p>
         </div>
       </div>
     </div>
@@ -251,12 +257,12 @@ function Stat({ icon: Icon, label, value, hint, tone }: {
     rose: "bg-rose-50 text-rose-600", amber: "bg-amber-50 text-amber-700",
   } as const;
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5">
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white px-3 py-2.5">
       <div className="flex items-center gap-1.5">
-        <span className={cn("grid h-6 w-6 place-content-center rounded-lg", tones[tone])}><Icon size={12} /></span>
-        <span className="text-[9.5px] font-bold text-slate-500">{label}</span>
+        <span className={cn("grid h-6 w-6 shrink-0 place-content-center rounded-lg", tones[tone])}><Icon size={12} /></span>
+        <span className="min-w-0 truncate text-[9.5px] font-bold text-slate-500">{label}</span>
       </div>
-      <div className="mt-1 font-num text-[14px] font-extrabold text-slate-800">{value}</div>
+      <div className="mt-1 font-num text-[13px] font-extrabold leading-6 text-slate-800 sm:text-[14px]">{value}</div>
       {hint && <div className="mt-0.5 truncate text-[8.5px] text-slate-400">{hint}</div>}
     </div>
   );

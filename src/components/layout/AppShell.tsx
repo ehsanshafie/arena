@@ -92,7 +92,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Topbar onOpenSearch={() => setSearchOpen(true)} onOpenMenu={() => setMobileNavOpen(true)} />
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
       <main id="app-main" className={cn("relative h-[100dvh] overflow-y-auto pt-16 pb-20 transition-[margin] duration-300 md:pb-0", collapsed ? "md:mr-[72px]" : "md:mr-[248px]")}>
-        <div className="mx-auto max-w-[1680px] p-3 sm:p-4 lg:p-6"><AccessGuard />{children}</div>
+        {/* `min-w-0` + `overflow-x-hidden`: a single wide child (chart, table) must scroll
+            inside its own card instead of widening every card and creating a page-level
+            horizontal scrollbar — the classic mobile breakage on the commission screens. */}
+        <div className="mx-auto min-w-0 max-w-[1680px] overflow-x-hidden p-3 sm:p-4 lg:p-6"><AccessGuard />{children}</div>
       </main>
       <MobileNavigation role={user.role} onOpenMenu={() => setMobileNavOpen(true)} />
     </div>

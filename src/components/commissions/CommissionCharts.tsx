@@ -12,24 +12,43 @@ import { cn, formatToman, toFaDigits } from "@/lib/format";
 const axisTick = { fontSize: 9, fill: "#64748b" };
 const money = (value: number) => formatToman(value, true);
 
+/**
+ * Axis label money: «۴۵۰ م» / «۱٫۲ م» / «۲٫۵ میلیارد» instead of «۴۵۰ میلیون تومان».
+ * The long form is ~18 glyphs wide and on a 320px phone it eats half the plot area.
+ */
+const axisMoney = (value: number): string => {
+  const abs = Math.abs(value);
+  const fa = (n: number, digits: number) => toFaDigits(n.toFixed(digits).replace(".", "٫"));
+  if (abs >= 1e9) return `${fa(abs / 1e9, 1)} میلیارد`;
+  if (abs >= 1e6) return `${fa(abs / 1e6, abs >= 1e8 ? 0 : 1)} م`;
+  if (abs >= 1e3) return `${fa(abs / 1e3, 0)} هـ`;
+  return toFaDigits(Math.round(abs));
+};
+
 /** Large ring used for «تحقق تارگت ماه». Values above 100% are capped visually but shown numerically. */
-export function TargetRing({ achievedPct, size = 132, label, sublabel }: { achievedPct: number | null; size?: number; label?: string; sublabel?: string }) {
+export function TargetRing({ achievedPct, size = 132, label, sublabel, compact = false }: {
+  achievedPct: number | null; size?: number; label?: string; sublabel?: string;
+  /** 96px on phones instead of 132px, so the money column next to it keeps room */
+  compact?: boolean;
+}) {
   const ratio = Math.max(0, Math.min(1, (achievedPct ?? 0) / 100));
-  const thickness = 11;
-  const radius = size / 2 - thickness;
-  const circumference = 2 * Math.PI * radius;
+  const thickness = compact ? 9 : 11;
+  const maxWidth = compact ? 96 : 132;
   const color = achievedPct == null ? "#94a3b8" : achievedPct >= 100 ? "#059669" : achievedPct >= 70 ? "#c97f10" : "#e11d48";
+  // One responsive <svg> instead of two renders: the px size is only a max-width hint, the
+  // viewBox scales the ring down inside narrow flex rows without overflowing the card.
   return (
-    <div className="flex flex-col items-center" style={{ width: size }}>
-      <div className="relative" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`تحقق تارگت ${achievedPct ?? 0} درصد`}>
-          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#eef1ef" strokeWidth={thickness} />
-          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeWidth={thickness} strokeLinecap="round"
-            strokeDasharray={`${circumference * ratio} ${circumference}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    <div className="flex w-full shrink-0 flex-col items-center" style={{ maxWidth }}>
+      <div className="relative aspect-square w-full">
+        <svg viewBox={`0 0 ${size} ${size}`} width="100%" height="100%" role="img" aria-label={`تحقق تارگت ${achievedPct ?? 0} درصد`}>
+          <circle cx={size / 2} cy={size / 2} r={size / 2 - thickness} fill="none" stroke="#eef1ef" strokeWidth={thickness} />
+          <circle cx={size / 2} cy={size / 2} r={size / 2 - thickness} fill="none" stroke={color} strokeWidth={thickness} strokeLinecap="round"
+            strokeDasharray={`${2 * Math.PI * (size / 2 - thickness) * ratio} ${2 * Math.PI * (size / 2 - thickness)}`}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         </svg>
         <div className="absolute inset-0 grid place-content-center text-center">
-          <span className="font-num text-xl font-extrabold text-slate-800">{achievedPct == null ? "—" : `${toFaDigits(Math.round(achievedPct))}٪`}</span>
-          {label && <span className="mt-0.5 text-[9px] font-bold text-slate-400">{label}</span>}
+          <span className="font-num text-lg font-extrabold leading-6 text-slate-800 sm:text-xl">{achievedPct == null ? "—" : `${toFaDigits(Math.round(achievedPct))}٪`}</span>
+          {label && <span className="mt-0.5 text-[8.5px] font-bold text-slate-400 sm:text-[9px]">{label}</span>}
         </div>
       </div>
       {sublabel && <span className="mt-1 text-center text-[9px] leading-4 text-slate-400">{sublabel}</span>}
@@ -65,10 +84,12 @@ export function CommissionTrend({ data, height = 210 }: { data: CommissionTrendP
     ...point,
     ratePct: point.sales > 0 ? Number(((point.commission / point.sales) * 100).toFixed(2)) : 0,
   })), [data]);
+  // Six month labels + two axes do not fit a 320px card: show every other month there.
+  const dense = rows.length > 4;
   return (
-    <div dir="ltr" style={{ height }}>
+    <div dir="ltr" className="w-full min-w-0" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <ComposedChart data={rows} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="commission-trend-sales" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#276e54" stopOpacity={0.28} />
@@ -76,9 +97,9 @@ export function CommissionTrend({ data, height = 210 }: { data: CommissionTrendP
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef1ef" />
-          <XAxis dataKey="label" tick={axisTick} />
-          <YAxis yAxisId="sales" width={44} tick={axisTick} tickFormatter={value => money(Number(value))} />
-          <YAxis yAxisId="commission" orientation="right" width={40} tick={axisTick} tickFormatter={value => money(Number(value))} />
+          <XAxis dataKey="label" tick={axisTick} tickMargin={4} minTickGap={10} interval={dense ? "preserveStartEnd" : 0} />
+          <YAxis yAxisId="sales" width={38} tick={axisTick} tickMargin={2} tickFormatter={value => axisMoney(Number(value))} />
+          <YAxis yAxisId="commission" orientation="right" width={34} tick={axisTick} tickMargin={2} tickFormatter={value => axisMoney(Number(value))} />
           <Tooltip
             contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 10, direction: "rtl", fontFamily: "Vazirmatn, Tahoma" }}
             formatter={(value: unknown, name: unknown) => {
@@ -113,9 +134,9 @@ export function MonthPace({ daily, target, height = 180 }: {
     }));
   }, [daily, target]);
   return (
-    <div dir="ltr" style={{ height }}>
+    <div dir="ltr" className="w-full min-w-0" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <AreaChart data={rows} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="month-pace" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#1d6fb8" stopOpacity={0.25} />
@@ -123,8 +144,8 @@ export function MonthPace({ daily, target, height = 180 }: {
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef1ef" />
-          <XAxis dataKey="label" tick={axisTick} interval="preserveStartEnd" minTickGap={14} />
-          <YAxis width={46} tick={axisTick} tickFormatter={value => money(Number(value))} />
+          <XAxis dataKey="label" tick={axisTick} interval="preserveStartEnd" tickMargin={4} minTickGap={10} />
+          <YAxis width={38} tick={axisTick} tickMargin={2} tickFormatter={value => axisMoney(Number(value))} />
           <Tooltip
             contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 10, direction: "rtl", fontFamily: "Vazirmatn, Tahoma" }}
             formatter={(value: unknown, name: unknown) => [money(Number(value)), String(name) === "pace" ? "مسیر رسیدن به تارگت" : "فروش تجمعی"]}
@@ -144,19 +165,19 @@ export function GradeMix({ rows, height = 26 }: { rows: Array<{ key: string; lab
   const palette = ["#276e54", "#c97f10", "#1d6fb8", "#7c3aed", "#be123d", "#0e7490", "#4d7c0f"];
   if (!rows.length) return <p className="py-4 text-center text-[10px] text-slate-400">در این ماه فروشی با پورسانت ثبت نشده است.</p>;
   return (
-    <div>
-      <div className="flex overflow-hidden rounded-full" style={{ height }} role="img" aria-label="سهم گریدها از پورسانت">
+    <div className="min-w-0">
+      <div className="flex w-full overflow-hidden rounded-full" style={{ height }} role="img" aria-label="سهم گریدها از پورسانت">
         {rows.map((row, index) => (
-          <span key={row.key} title={`${row.label}: ${money(row.commission)}`}
+          <span key={row.key} className="block h-full" title={`${row.label}: ${money(row.commission)}`}
             style={{ width: `${total > 0 ? (row.commission / total) * 100 : 1 / rows.length * 100}%`, backgroundColor: palette[index % palette.length] }} />
         ))}
       </div>
-      <ul className="mt-2 space-y-1">
+      <ul className="mt-2 space-y-1.5">
         {rows.map((row, index) => (
-          <li key={row.key} className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="flex min-w-0 items-center gap-1.5">
+          <li key={row.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]">
+            <span className="flex min-w-0 flex-1 basis-[9rem] items-center gap-1.5">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: palette[index % palette.length] }} />
-              <span className="truncate text-slate-600">{row.label}</span>
+              <span className="min-w-0 truncate text-slate-600">{row.label}</span>
               <span className="shrink-0 rounded bg-slate-100 px-1 text-[8.5px] font-bold text-slate-500 font-num">{toFaDigits(row.ratePct)}٪</span>
             </span>
             <span className="shrink-0 font-num font-extrabold text-slate-700">{money(row.commission)}</span>
@@ -173,10 +194,10 @@ export function MiniBars({ rows, format = "toman" }: { rows: Array<{ key: string
   return (
     <ul className="space-y-1.5">
       {rows.map(row => (
-        <li key={row.key}>
+        <li key={row.key} className="min-w-0">
           <div className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="min-w-0 truncate font-bold text-slate-700">{row.label}</span>
-            <span className="shrink-0 font-num font-extrabold text-slate-800">{format === "toman" ? money(row.value) : toFaDigits(row.value)}</span>
+            <span className="min-w-0 flex-1 truncate font-bold text-slate-700">{row.label}</span>
+            <span className="shrink-0 whitespace-nowrap font-num text-[9.5px] font-extrabold text-slate-800">{format === "toman" ? money(row.value) : toFaDigits(row.value)}</span>
           </div>
           <div className="mt-0.5 flex items-center gap-1.5">
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">

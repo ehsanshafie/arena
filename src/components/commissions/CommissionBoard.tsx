@@ -28,7 +28,7 @@ export function CommissionBoard({ board, canSeeAll, onFocus }: {
   }), [board.rows, sort]);
 
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       <Card>
         <CardHeader title="مقایسهٔ پورسانت" icon={BadgePercent} subtitle={canSeeAll ? "پورسانت هر ویزیتور در ماه انتخاب‌شده" : "جایگاه شما در تیم"} />
         <MiniBars rows={rows.slice(0, 12).map(row => ({
@@ -55,7 +55,7 @@ export function CommissionBoard({ board, canSeeAll, onFocus }: {
       <Card className="lg:col-span-2">
         <CardHeader title="جدول پورسانت" icon={Wallet}
           subtitle="همهٔ مبالغ از فروش تأییدشدهٔ همین ماه محاسبه شده‌اند"
-          action={<div className="flex gap-1 text-[9px]">
+          action={<div className="flex flex-wrap gap-1 text-[9px]">
             {([["commission", "پورسانت"], ["sales", "فروش"], ["achieved", "تحقق"]] as const).map(([key, label]) => (
               <button key={key} type="button" onClick={() => setSort(key)}
                 className={cn("rounded-full border px-2 py-0.5 font-bold", sort === key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 text-slate-500")}>{label}</button>

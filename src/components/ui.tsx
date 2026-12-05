@@ -45,15 +45,17 @@ export function Card({ className, children }: { className?: string; children: Re
 }
 export function CardHeader({ title, subtitle, action, icon: Icon }: { title: string; subtitle?: string; action?: React.ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-      <div className="flex items-center gap-2.5 min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-slate-100 px-4 py-3">
+      {/* On a phone the title block and the action share the row until they don't fit —
+          then the action drops to its own line instead of squeezing the title to 2 letters. */}
+      <div className="flex min-w-0 flex-1 basis-[11rem] items-center gap-2.5">
         {Icon && <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon size={16} /></div>}
         <div className="min-w-0">
           <h3 className="text-[13px] font-bold text-slate-800 truncate">{title}</h3>
           {subtitle && <p className="text-[11px] text-slate-500 truncate">{subtitle}</p>}
         </div>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="shrink-0 [&_a]:whitespace-nowrap">{action}</div>}
     </div>
   );
 }

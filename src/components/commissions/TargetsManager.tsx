@@ -128,7 +128,7 @@ export function TargetsManager({ data, customers, canEdit, period, onPeriodChang
           ) : undefined}
         />
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-slate-200 p-0.5">
+          <div className="flex shrink-0 rounded-xl border border-slate-200 p-0.5">
             <button type="button" onClick={() => setMode("visitor")}
               className={cn("flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold", mode === "visitor" ? "bg-brand-600 text-white" : "text-slate-500")}>
               <Users size={11} /> ویزیتورها ({toFaDigits(data.summary.visitorTargets)}/{toFaDigits(data.summary.visitorsTotal)})
@@ -138,11 +138,11 @@ export function TargetsManager({ data, customers, canEdit, period, onPeriodChang
               <Store size={11} /> مغازه‌ها ({toFaDigits(data.summary.customerTargets)})
             </button>
           </div>
-          <label className="relative flex-1 sm:max-w-[14rem]">
+          <label className="relative min-w-0 flex-1 basis-[9rem] sm:max-w-[14rem]">
             <Search size={12} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <Input value={query} onChange={event => setQuery(event.target.value)} placeholder={mode === "visitor" ? "جست‌وجوی ویزیتور…" : "جست‌وجوی مغازه…"} className="pr-7" />
           </label>
-          <Select value={period} onChange={event => onPeriodChange(event.target.value)} className="w-32">
+          <Select value={period} onChange={event => onPeriodChange(event.target.value)} className="min-w-0 flex-1 basis-[7rem] sm:w-32 sm:flex-none">
             {[0, -1, -2].map(offset => {
               const key = offset === 0 ? data.period : offset === -1 ? data.previousPeriod : shiftKey(data.previousPeriod, -1);
               return <option key={key} value={key}>{offset === 0 ? data.periodLabel : offset === -1 ? data.previousPeriodLabel : periodLabelFallback(key)}</option>;
@@ -150,7 +150,7 @@ export function TargetsManager({ data, customers, canEdit, period, onPeriodChang
           </Select>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <MiniStat label="تارگت ویزیتورها" value={formatToman(data.summary.visitorAmount, true)} />
           <MiniStat label="تارگت مغازه‌ها" value={formatToman(data.summary.customerAmount, true)} />
           <MiniStat label="ویزیتورهای رسیده" value={`${toFaDigits(data.summary.achievedVisitors)} نفر`} />
@@ -158,9 +158,9 @@ export function TargetsManager({ data, customers, canEdit, period, onPeriodChang
         </div>
       </Card>
 
-      <Card>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[38rem] text-right text-[10px]">
+      <Card className="min-w-0">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full min-w-[30rem] text-right text-[10px] sm:min-w-[38rem]">
             <thead>
               <tr className="border-b border-slate-100 text-[9px] text-slate-400">
                 <th className="px-2 py-2 font-bold">{mode === "visitor" ? "ویزیتور" : "مغازه"}</th>
@@ -311,9 +311,9 @@ const periodLabelFallback = (period: string) => {
 
 function MiniStat({ label, value, tone = "ok" }: { label: string; value: string; tone?: "ok" | "amber" }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
-      <div className="text-[9px] text-slate-400">{label}</div>
-      <div className={cn("mt-0.5 font-num text-[11.5px] font-extrabold", tone === "amber" ? "text-amber-700" : "text-slate-800")}>{value}</div>
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+      <div className="truncate text-[9px] text-slate-400">{label}</div>
+      <div className={cn("mt-0.5 truncate font-num text-[11px] font-extrabold sm:text-[11.5px]", tone === "amber" ? "text-amber-700" : "text-slate-800")}>{value}</div>
     </div>
   );
 }

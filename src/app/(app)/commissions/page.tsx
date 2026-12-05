@@ -92,15 +92,15 @@ export default function CommissionsPage() {
             گریدبندی کالاها، تارگت ماهانهٔ ویزیتور و مغازه، و پیشرفت واقعی فروش — همه در یک صفحه.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
           <Select value={periodOptions.some(option => option.key === period) ? period : "custom"} onChange={event => {
             if (event.target.value !== "custom") { setPeriod(event.target.value); setVisit(""); }
-          }} className="w-32" aria-label="ماه">
+          }} className="min-w-0 flex-1 basis-[7.5rem] sm:w-32 sm:flex-none" aria-label="ماه">
             {!periodOptions.some(option => option.key === period) && <option value="custom">{periodLabel(period)}</option>}
             {periodOptions.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
           </Select>
           {dashboard && dashboard.visitors.length > 1 && (
-            <Select value={focusId} onChange={event => setVisit(event.target.value)} className="w-40" aria-label="ویزیتور">
+            <Select value={focusId} onChange={event => setVisit(event.target.value)} className="min-w-0 flex-1 basis-[9rem] sm:w-40 sm:flex-none" aria-label="ویزیتور">
               {dashboard.visitors.map(visitor => <option key={visitor.id} value={visitor.id}>{visitor.name}</option>)}
             </Select>
           )}
@@ -129,7 +129,7 @@ export default function CommissionsPage() {
         ? <Loading />
         : (
           <div className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
               <Card className="flex items-center gap-2 py-2.5">
                 <TargetRing achievedPct={null} size={54} />
                 <div>

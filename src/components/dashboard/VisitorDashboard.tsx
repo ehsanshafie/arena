@@ -134,13 +134,13 @@ export function VisitorDashboard() {
 
       {/* ── پورسانت و تارگت ماه: هم نموداری، هم فهرستی ── */}
       {data.commission && (
-      <section aria-label="پورسانت و تارگت ماه" className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <Card>
+      <section aria-label="پورسانت و تارگت ماه" className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <Card className="min-w-0">
           <CardHeader title="تارگت و پورسانت ماه" icon={Coins}
             subtitle={`${data.commission.periodLabel} · هر فروش تأییدشده در همین ماه`}
             action={<Link href="/commissions" className="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand-700 hover:underline">جزئیات<ArrowLeft size={14} /></Link>} />
-          <div className="flex flex-wrap items-center gap-4">
-            <TargetRing achievedPct={data.commission.targetAchievedPct} size={112} label="تحقق تارگت" />
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-start sm:gap-4">
+            <TargetRing achievedPct={data.commission.targetAchievedPct} label="تحقق تارگت" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <Row label="فروش تأییدشده" value={formatToman(data.commission.sales)} />
               <Row label="پورسانت محاسبه‌شده" value={formatToman(data.commission.commission)} tone="emerald" />
@@ -150,25 +150,25 @@ export function VisitorDashboard() {
               {data.commission.bonus.earned > 0 && <Row label="پاداش تارگت" value={formatToman(data.commission.bonus.earned)} tone="emerald" />}
             </div>
           </div>
-          <div className="mt-3 border-t border-slate-100 pt-2">
-            <div className="mb-1 flex items-center justify-between text-[9px] text-slate-400">
-              <span>سهم گریدها از پورسانت</span>
-              <span className="font-num">نرخ پایه {toFaDigits(data.commission.baseRatePct)}٪</span>
+          <div className="mt-3 border-t border-slate-100 pt-2.5">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9px] text-slate-400">
+              <span className="min-w-0">سهم گریدها از پورسانت</span>
+              <span className="shrink-0 whitespace-nowrap font-num">نرخ پایه {toFaDigits(data.commission.baseRatePct)}٪</span>
             </div>
             <GradeMix rows={data.commission.bySource.map(source => ({ key: source.key, label: source.label, commission: source.commission, ratePct: source.ratePct }))} />
           </div>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader title="طرح مغازه‌های من" icon={Store}
             subtitle={`${toFaDigits(data.commission.shopPlan.length)} مغازه با تارگت در ${data.commission.periodLabel}`} />
           {data.commission.shopPlan.length === 0
             ? <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-[10px] text-slate-400">برای مغازه‌های شما این ماه طرح فروشی تعیین نشده است.</p>
             : <ul className="space-y-2">
               {data.commission.shopPlan.map(shop => (
-                <li key={shop.customerId} className="rounded-xl border border-slate-200 px-2.5 py-2">
+                <li key={shop.customerId} className="min-w-0 rounded-xl border border-slate-200 px-2.5 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <Link href={`/customers/${shop.customerId}`} className="min-w-0 truncate text-[11px] font-extrabold text-slate-800 hover:text-brand-700">{shop.customerName}</Link>
+                    <Link href={`/customers/${shop.customerId}`} className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 hover:text-brand-700">{shop.customerName}</Link>
                     <span className={cn("shrink-0 rounded-full px-1.5 text-[9px] font-extrabold font-num",
                       (shop.achievedPct ?? 0) >= 100 ? "bg-emerald-50 text-emerald-700" : (shop.achievedPct ?? 0) >= 70 ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-600")}>
                       {shop.achievedPct == null ? "—" : `${toFaDigits(Math.round(shop.achievedPct))}٪`}
@@ -181,8 +181,8 @@ export function VisitorDashboard() {
                   </div>
                   {(shop.visitTarget != null || shop.note) && (
                     <div className="mt-1 flex flex-wrap items-center gap-1 text-[8.5px] text-slate-500">
-                      {shop.visitTarget != null && <span className="rounded bg-slate-100 px-1">هدف {toFaDigits(shop.visitTarget)} ویزیت</span>}
-                      {shop.note && <span className="truncate">{shop.note}</span>}
+                      {shop.visitTarget != null && <span className="shrink-0 rounded bg-slate-100 px-1">هدف {toFaDigits(shop.visitTarget)} ویزیت</span>}
+                      {shop.note && <span className="min-w-0 flex-1 truncate">{shop.note}</span>}
                     </div>
                   )}
                 </li>
@@ -264,9 +264,9 @@ export function VisitorDashboard() {
 function Row({ label, value, tone = "slate" }: { label: string; value: string; tone?: "slate" | "emerald" | "amber" }) {
   const tones = { slate: "text-slate-800", emerald: "text-emerald-700", amber: "text-amber-700" } as const;
   return (
-    <div className="flex items-center justify-between gap-2 text-[10px]">
-      <span className="text-slate-400">{label}</span>
-      <span className={cn("font-num font-extrabold", tones[tone])}>{value}</span>
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px]">
+      <span className="min-w-0 text-slate-400">{label}</span>
+      <span className={cn("shrink-0 whitespace-nowrap font-num text-[9.5px] font-extrabold sm:text-[10px]", tones[tone])}>{value}</span>
     </div>
   );
 }
