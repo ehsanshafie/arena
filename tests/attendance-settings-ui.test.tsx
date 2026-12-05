@@ -115,4 +115,14 @@ describe("attendance settings panel", () => {
     expect(screen.queryByRole("button", { name: /افزودن مکان/ })).toBeNull();
     expect(screen.queryAllByRole("button", { name: /ذخیره تنظیمات/ })).toHaveLength(0);
   });
+
+  it("exposes the early-departure grace as its own, explained setting", async () => {
+    renderPanel();
+    const input = await screen.findByLabelText("مهلت خروج زودتر (دقیقه)");
+    // it is a separate rule from the late grace, and the label says so
+    expect(input).toBeTruthy();
+    fireEvent.change(input, { target: { value: "25" } });
+    expect((input as HTMLInputElement).value).toBe("25");
+    expect(screen.getByText(/مستقل از مهلت تأخیر/)).toBeTruthy();
+  });
 });

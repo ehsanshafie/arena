@@ -355,12 +355,24 @@ export function AttendanceSettingsPanel() {
             </div>
           ))}
         </div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-[10px] font-bold text-slate-600">مهلت «خروج زودتر» <span className="font-normal text-slate-400">(دقیقه)</span></label>
+            <Input type="number" min={0} max={120} step={5} disabled={!canManage} value={String(settings.earlyGraceMinutes ?? settings.graceMinutes)}
+              aria-label="مهلت خروج زودتر (دقیقه)"
+              onChange={event => patchSetting("earlyGraceMinutes", Number(event.target.value))} className="font-num" />
+            <p className="mt-0.5 text-[9px] leading-3.5 text-slate-400">
+              خروج تا این مدت پیش از پایان شیفت، «خروج زودتر» ثبت نمی‌شود. مستقل از مهلت تأخیر است (مثلاً تأخیر ۱۰ دقیقه، خروج زودتر ۳۰ دقیقه).
+            </p>
+          </div>
+        </div>
         <div className="mt-2 grid gap-1.5 text-[10px] text-slate-600 sm:grid-cols-2">
           <p className="rounded-lg bg-slate-50 px-2.5 py-2">
             <b>ساعت موظفی روز:</b> {fmtHours(settings.standardDailyMinutes)} · <b>اضافه‌کاری پس از:</b> {fmtHours(settings.overtimeAfterMinutes)}
           </p>
           <p className="rounded-lg bg-slate-50 px-2.5 py-2">
-            <b>غیبت:</b> {settings.absenceCountsWhenNoPunch ? "روز کاری بدون ثبت، غایب شمرده می‌شود" : "فقط ثبت ناقص گزارش می‌شود"} · قاعدهٔ پاسخ: گزارش روزانه/ماهانه
+            <b>غیبت:</b> {settings.absenceCountsWhenNoPunch ? "روز کاری بدون ثبت، غایب شمرده می‌شود" : "فقط ثبت ناقص گزارش می‌شود"} ·
+            <b> خروج زودتر:</b> بیش از {toFaDigits(settings.earlyGraceMinutes ?? settings.graceMinutes)} دقیقه قبل از پایان شیفت
           </p>
         </div>
         {canManage && (

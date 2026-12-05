@@ -22,12 +22,12 @@
 
 ```ts
 AttendanceShiftRule {          // شیفت هر نوع پرسنل، مستقل
-  workingDay; start; end; graceMinutes;
+  workingDay; start; end; graceMinutes; earlyGraceMinutes?;
 }
 
 AttendanceSettings {           // یک سند، در demoStore قابل ویرایش
   allowVisitPunch; allowOfficePunch; fixedStaffUseOffice;
-  visitRadiusM; officeRadiusM; maxAccuracyM; graceMinutes;
+  visitRadiusM; officeRadiusM; maxAccuracyM; graceMinutes; earlyGraceMinutes;
   allowWithoutGps; overtimeAfterMinutes; standardDailyMinutes;
   shiftStart; shiftEnd;         // "HH:mm" — پیش‌فرض/سازگاری
   minWorkMinutesForPresent;     // حداقل کار مفید روز
@@ -68,7 +68,9 @@ AttendanceTarget {             // «مکان مجاز ثبت» — خروجی م
 
 سرور نقطهٔ ارسالی دستگاه را با `nearestAttendanceTarget` به نزدیک‌ترین مکان مجاز تطبیق می‌دهد و
 فقط اگر فاصله از **شعاع همان مکان** بیشتر باشد رد می‌کند (خطای ۴۲۲ به‌همراه فهرست نزدیک‌ترین
-گزینه‌ها). دقت GPS از `maxAccuracyM` و مهلت تأخیر از `graceMinutes` خوانده می‌شود.
+گزینه‌ها). دقت GPS از `maxAccuracyM` و مهلت تأخیر از `graceMinutes` خوانده می‌شود. مهلت
+«خروج زودتر» تنظیم مستقل خود را دارد (`earlyGraceMinutes`): خروج تا این مدت پیش از پایان شیفت
+به‌عنوان خروج زودتر ثبت نمی‌شود، حتی اگر با مهلت تأخیر متفاوت باشد (پیش‌فرض: برابر مهلت تأخیر).
 
 **حق دسترسی:** ثبت GPS **self-service** است و فقط `attendance.view` می‌خواهد — ویزیتور با
 سطح پیش‌فرض «فقط نمایش» هم می‌تواند برای خودش ثبت کند (این یک باگ واقعی بود: قبلاً پشت
@@ -113,7 +115,7 @@ overtime       = max(0, workedMinutes − overtimeAfterMinutes)
 
 | تنظیم | اثر واقعی |
 | --- | --- |
-| `shifts.fixed_staff` / `shifts.route_visitor` (شروع، پایان، مهلت تأخیر) | همان شیفتی که کارت ثبت نشان می‌دهد و همان مبنای محاسبهٔ تأخیر/خروج زودتر است |
+| `shifts.fixed_staff` / `shifts.route_visitor` (شروع، پایان، مهلت تأخیر، مهلت خروج زودتر) | همان شیفتی که کارت ثبت نشان می‌دهد و همان مبنای محاسبهٔ تأخیر/خروج زودتر است |
 | `weekendDays` | مبنای روزهای کاری گزارش، ساعت موظفی و پیش‌بینی ماه؛ شیفت روز تعطیل غیرفعال می‌شود |
 | `standardDailyMinutes` | مخرج «ساعت مورد انتظار» روزانه و ماهانه |
 | `overtimeAfterMinutes` | مرز محاسبهٔ اضافه‌کاری |

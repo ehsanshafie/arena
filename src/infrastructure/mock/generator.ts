@@ -565,6 +565,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     officeRadiusM: 200,
     maxAccuracyM: 150,
     graceMinutes: 15,
+    earlyGraceMinutes: 15,
     allowWithoutGps: false,
     overtimeAfterMinutes: 9 * 60,
     standardDailyMinutes: 8 * 60,

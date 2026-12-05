@@ -4,15 +4,15 @@
 // /settings?section=attendance. If that link opened the default «اطلاعات شرکت» block, the
 // manager would conclude — as the client did — that no company location can be created.
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { defaultAttendanceSettings } from "@/lib/attendance";
 
-let search = "section=attendance";
+// The page must read the query from the platform (not useSearchParams — that crashed on a
+// client-side query change). jsdom's own location is the real input here.
 vi.mock("next/navigation", () => ({
   usePathname: () => "/settings",
-  useSearchParams: () => new URLSearchParams(search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
@@ -61,7 +61,12 @@ vi.mock("@/components/settings/SyncCenter", () => ({ SyncCenter: () => <div /> }
 
 import SettingsPage from "@/app/(app)/settings/page";
 
-afterEach(() => { cleanup(); search = "section=attendance"; });
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/settings?section=attendance");
+});
+
+beforeEach(() => { window.history.replaceState(null, "", "/settings?section=attendance"); });
 
 const renderPage = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

@@ -321,6 +321,7 @@ const ROUTE_FEATURES: Array<{ prefix: string; feature: string; visitorFeature?: 
   { prefix: "/reports", feature: "reports" },
   { prefix: "/promotions", feature: "promotions" },
   { prefix: "/commissions", feature: "commissions" },
+  { prefix: "/commission-grades", feature: "commissions" },
   { prefix: "/notifications", feature: "notifications" },
   { prefix: "/settings", feature: "settings" },
   { prefix: "/form-responses", feature: "visit_reports" },

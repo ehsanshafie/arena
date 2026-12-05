@@ -53,6 +53,7 @@ export function defaultAttendanceSettings(): AttendanceSettings {
     officeRadiusM: ATTENDANCE_GEOFENCE_RADIUS_M,
     maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
     graceMinutes: ATTENDANCE_GRACE_MINUTES,
+    earlyGraceMinutes: ATTENDANCE_GRACE_MINUTES,
     allowWithoutGps: false,
     overtimeAfterMinutes: 9 * 60,
     standardDailyMinutes: 8 * 60,
@@ -156,6 +157,7 @@ export function getAttendanceShift(
     return {
       start: rule.start, end: rule.end, workingDay,
       graceMinutes: rule.graceMinutes ?? settings.graceMinutes,
+      earlyGraceMinutes: settings.earlyGraceMinutes ?? rule.graceMinutes ?? settings.graceMinutes,
       timezone: ATTENDANCE_TIMEZONE, source: "settings",
       closedReason: workingDay ? null
         : weekend ? `${WEEKDAY_LABELS[weekday] ?? weekday} تعطیل است (تنظیمات هفتهٔ کاری)`
@@ -167,7 +169,8 @@ export function getAttendanceShift(
   if (mode === "route_visitor") {
     return {
       start: VISITOR_SHIFT_START, end: VISITOR_SHIFT_END, workingDay: !weekend,
-      graceMinutes: settings.graceMinutes, timezone: ATTENDANCE_TIMEZONE, source: "default",
+      graceMinutes: settings.graceMinutes, earlyGraceMinutes: settings.earlyGraceMinutes ?? settings.graceMinutes,
+      timezone: ATTENDANCE_TIMEZONE, source: "default",
       closedReason: weekend ? `${WEEKDAY_LABELS[weekday] ?? weekday} تعطیل است` : null,
     };
   }
@@ -177,6 +180,7 @@ export function getAttendanceShift(
     end: weekday === FIXED_SHORT_DAY ? FIXED_SHORT_DAY_END : FIXED_SHIFT_END,
     workingDay,
     graceMinutes: settings.graceMinutes,
+    earlyGraceMinutes: settings.earlyGraceMinutes ?? settings.graceMinutes,
     timezone: ATTENDANCE_TIMEZONE, source: "default",
     closedReason: workingDay ? null : `${WEEKDAY_LABELS[weekday] ?? weekday} تعطیل است`,
   };
@@ -204,8 +208,11 @@ export function classifyAttendanceCheckOut(
   priorStatus: Attendance["status"],
 ): { status: Attendance["status"]; earlyDepartureMinutes: number } {
   const earlyDepartureMinutes = Math.max(0, asMinutes(shift.end) - tehranMinutesOfDay(now));
+  // Departing a few minutes early is normal; only past the configured early-leaving grace does
+  // it count — a different rule from late arrival, which is why it has its own setting.
+  const allowance = shift.earlyGraceMinutes ?? shift.graceMinutes;
   return {
-    status: earlyDepartureMinutes > shift.graceMinutes ? "early_departure" : priorStatus === "late" ? "late" : "present",
+    status: earlyDepartureMinutes > allowance ? "early_departure" : priorStatus === "late" ? "late" : "present",
     earlyDepartureMinutes,
   };
 }

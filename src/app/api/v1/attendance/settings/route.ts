@@ -20,6 +20,7 @@ const shiftRuleSchema = z.object({
   start: clock,
   end: clock,
   graceMinutes: z.number().int().min(0).max(120),
+  earlyGraceMinutes: z.number().int().min(0).max(120).optional(),
 });
 
 const settingsSchema = z.object({
@@ -30,6 +31,7 @@ const settingsSchema = z.object({
   officeRadiusM: z.number().int().min(30).max(3000),
   maxAccuracyM: z.number().int().min(20).max(2000),
   graceMinutes: z.number().int().min(0).max(120),
+  earlyGraceMinutes: z.number().int().min(0).max(120).default(15),
   allowWithoutGps: z.boolean(),
   overtimeAfterMinutes: z.number().int().min(240).max(16 * 60),
   standardDailyMinutes: z.number().int().min(240).max(12 * 60),
@@ -82,6 +84,7 @@ export const GET = withErrors(async (req: NextRequest) => {
     summary: {
       visitPunch: attendanceSettingsOf(ds).allowVisitPunch ? "ثبت در محل ویزیت‌های همان روز" : "غیرفعال",
       officePunch: attendanceSettingsOf(ds).allowOfficePunch ? "ثبت در دفتر / مکان ثابت" : "غیرفعال",
+      earlyGraceMinutes: attendanceSettingsOf(ds).earlyGraceMinutes ?? attendanceSettingsOf(ds).graceMinutes,
       activeLocations: (ds.workLocations ?? []).filter(location => location.active).length,
     },
   });

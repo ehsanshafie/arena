@@ -224,10 +224,13 @@ export function CommissionGradeManager({
         </>}>
         <div className="space-y-3">
           <div>
-            <Label>محدودهٔ گرید</Label>
-            <div className="mt-1 grid grid-cols-3 gap-1.5">
+            <span className="mb-1 block text-[11px] font-bold text-slate-700">محدودهٔ گرید</span>
+            {/* A radio group, not three anonymous buttons: keyboard users and screen readers
+                must be able to tell which scope is active (this form sets payroll rates). */}
+            <div role="radiogroup" aria-label="محدودهٔ گرید" className="mt-1 grid grid-cols-3 gap-1.5">
               {SCOPE_ORDER.map(scope => (
-                <button key={scope} type="button" onClick={() => setDraft(current => ({ ...current, scope, target: "" }))}
+                <button key={scope} type="button" role="radio" aria-checked={draft.scope === scope}
+                  onClick={() => setDraft(current => ({ ...current, scope, target: "" }))}
                   className={cn("rounded-xl border px-2 py-2 text-[10px] font-bold transition", draft.scope === scope ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 text-slate-500 hover:border-slate-300")}>
                   {COMMISSION_SCOPE_LABELS[scope]}
                 </button>
@@ -236,21 +239,23 @@ export function CommissionGradeManager({
             <p className="mt-1 text-[9px] text-slate-400">{SCOPE_HINT[draft.scope]}</p>
           </div>
           <div>
-            <Label>{draft.scope === "product" ? "کالا" : draft.scope === "brand" ? "برند" : "دسته‌بندی"}</Label>
-            <Select value={draft.target} onChange={event => setDraft(current => ({ ...current, target: event.target.value }))}>
+            <label htmlFor="grade-target" className="mb-1 block text-[11px] font-bold text-slate-700">
+              {draft.scope === "product" ? "کالا" : draft.scope === "brand" ? "برند" : "دسته‌بندی"}
+            </label>
+            <Select id="grade-target" value={draft.target} onChange={event => setDraft(current => ({ ...current, target: event.target.value }))}>
               <option value="">— انتخاب کنید —</option>
               {targetChoices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <Label>درصد پورسانت</Label>
-              <Input type="number" min={0} max={MAX_RATE_PCT} step={0.5} value={draft.ratePct}
+              <label htmlFor="grade-rate" className="mb-1 block text-[11px] font-bold text-slate-700">درصد پورسانت</label>
+              <Input id="grade-rate" type="number" min={0} max={MAX_RATE_PCT} step={0.5} value={draft.ratePct}
                 onChange={event => setDraft(current => ({ ...current, ratePct: event.target.value }))} />
             </div>
             <div>
-              <Label>اولویت (۰ تا ۱۰۰)</Label>
-              <Input type="number" min={0} max={100} value={draft.priority}
+              <label htmlFor="grade-priority" className="mb-1 block text-[11px] font-bold text-slate-700">اولویت (۰ تا ۱۰۰)</label>
+              <Input id="grade-priority" type="number" min={0} max={100} value={draft.priority}
                 onChange={event => setDraft(current => ({ ...current, priority: event.target.value }))} />
             </div>
           </div>
@@ -280,8 +285,8 @@ export function CommissionGradeManager({
             <JalaliDatePicker label="پایان اعتبار (اختیاری)" value={draft.endsAt} onChange={endsAt => setDraft(current => ({ ...current, endsAt }))} />
           </div>
           <div>
-            <Label>توضیح برای تیم فروش</Label>
-            <Textarea rows={2} value={draft.note} onChange={event => setDraft(current => ({ ...current, note: event.target.value }))}
+            <label htmlFor="grade-note" className="mb-1 block text-[11px] font-bold text-slate-700">توضیح برای تیم فروش</label>
+            <Textarea id="grade-note" rows={2} value={draft.note} onChange={event => setDraft(current => ({ ...current, note: event.target.value }))}
               placeholder="مثلاً: کمپین رشد این برند تا پایان فصل…" />
           </div>
           <label className="flex items-center gap-2 text-[10px] font-bold text-slate-600">

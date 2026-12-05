@@ -154,7 +154,7 @@
 | POST | `/attendance` با `action: "manual"` | اصلاح/ایجاد دستی برای **دیگری** (نه خود): `{ userId, date, checkIn, checkOut?, breakMinutes, reason }` — نیازمند `attendance.edit` و دلیل اجباری؛ رکورد با `manualBy`/`manualReason` برچسب می‌خورد. |
 | GET | `/attendance/report` | گزارش مدیریتی: `month=YYYY-MM` یا `from`/`to`، `userId`، `mode`. خروجی: `rows` (ریز)، `daily` (هر روز بازه)، `people` (به تفکیک فرد)، `totals`، `issues` (احتمالات: شیفت بسته‌نشده، بدون GPS، روز بلند/کوتاه، تأخیر، بدون ثبت)، `forecast` (پیش‌بینی پایان ماه). جزئیات: `docs/ATTENDANCE.md`. |
 | GET | `/attendance/settings` | سیاست حضور (`AttendanceSettings`)، مکان‌های ثابت، ویزیتورها و `canManage`. |
-| POST | `/attendance/settings` | `{ action: "saveSettings" \| "saveLocation" \| "deleteLocation" }` — نیازمند `settings.manage`. |
+| POST | `/attendance/settings` | `{ action: "saveSettings" \| "saveLocation" \| "deleteLocation" }` — نیازمند `settings.manage`. سیاست شامل `graceMinutes` (مهلت تأخیر) و `earlyGraceMinutes` (مهلت مستقل خروج زودتر) است. |
 
 ## ۱۱) وظایف (`/tasks`)
 

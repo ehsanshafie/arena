@@ -6,6 +6,7 @@
 //   گریدبندی     → the commission rules per product / brand / category (admin)
 //   جدول تیم     → who earns what, chart + list
 // Visitors only ever see their own numbers (server enforces it); managers see everyone.
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BadgePercent, Users } from "lucide-react";
@@ -149,6 +150,15 @@ export default function CommissionsPage() {
                 </Card>
               ))}
             </div>
+            {/* The rules themselves live on their own page so they can be linked and found. */}
+            <Card className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <p className="text-[10.5px] leading-5 text-slate-600">
+                تعیین و ویرایش نرخ‌ها در صفحهٔ اختصاصی <b>«گرید کالا»</b> انجام می‌شود؛ همان‌جا هم می‌توانید گرید یک کالا، برند یا دستهٔ مشخص را بسازید.
+              </p>
+              <Link href="/commission-grades" className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-brand-700 px-3 text-[10.5px] font-bold text-white hover:bg-brand-800">
+                رفتن به گرید کالا
+              </Link>
+            </Card>
             <CommissionGradeManager
               grades={policyQuery.data.grades} options={policyQuery.data.options}
               compensation={policyQuery.data.compensation} canEdit={canEdit} targetLabelOf={targetLabelOf}

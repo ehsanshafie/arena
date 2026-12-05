@@ -4,7 +4,7 @@ import {
   countAbsenceDays, countWorkingDays, detectAttendanceIssues, enumerateDays, forecastAttendance,
   minutesToClock, weekdayKeyOf,
 } from "@/lib/attendance-report";
-import { attendanceSettingsOf, getAttendanceShift, getAttendanceTargets } from "@/lib/attendance";
+import { attendanceSettingsOf, classifyAttendanceCheckOut, getAttendanceShift, getAttendanceTargets } from "@/lib/attendance";
 import { defaultAttendanceSettings } from "@/lib/attendance";
 import type { Attendance, DemoDataset } from "@/lib/types";
 
@@ -247,5 +247,26 @@ describe("attendance targets — every shop of the day, plus the office", () => 
     expect(targets).toHaveLength(1);
     expect(targets[0].kind).toBe("office");
     expect(targets[0].radiusM).toBe(200);
+  });
+});
+
+describe("early-departure grace is independent of late grace", () => {
+  const shift = { start: "08:00", end: "17:00", workingDay: true, graceMinutes: 10, earlyGraceMinutes: 30, timezone: "Asia/Tehran" };
+
+  it("leaving 20 minutes early with a 30-minute allowance is not early departure", () => {
+    // 16:40 Tehran = 13:10 UTC
+    const result = classifyAttendanceCheckOut(new Date("2026-11-02T13:10:00Z"), shift, "present");
+    expect(result.earlyDepartureMinutes).toBe(20);
+    expect(result.status).toBe("present");
+  });
+
+  it("leaving 45 minutes early is early departure even though late grace is only 10", () => {
+    const result = classifyAttendanceCheckOut(new Date("2026-11-02T12:45:00Z"), shift, "present");
+    expect(result.status).toBe("early_departure");
+  });
+
+  it("falls back to the late grace when no early grace is configured", () => {
+    const legacy = { ...shift, earlyGraceMinutes: undefined };
+    expect(classifyAttendanceCheckOut(new Date("2026-11-02T13:10:00Z"), legacy, "present").status).toBe("early_departure");
   });
 });

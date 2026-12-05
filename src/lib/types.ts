@@ -457,6 +457,8 @@ export interface AttendanceSettings {
   maxAccuracyM: number;
   /** آستانهٔ تأخیر پیش‌فرض؛ اگر شیفت اختصاصی هر نوع تعریف شده باشد، آن مقدم است */
   graceMinutes: number;
+  /** خروج تا این مدت پیش از پایان شیفت، «خروج زودتر» حساب نمی‌شود (مستقل از مهلت تأخیر) */
+  earlyGraceMinutes: number;
   /** a punch with no GPS fix may be stored, but is flagged as unverified */
   allowWithoutGps: boolean;
   /** daily hours above this are highlighted as overtime */
@@ -477,6 +479,8 @@ export interface AttendanceSettings {
 }
 export interface AttendanceShift {
   start: string; end: string; workingDay: boolean; graceMinutes: number; timezone: string;
+  /** مهلت «خروج زودتر» — مستقل از مهلت تأخیر */
+  earlyGraceMinutes?: number;
   /** مبنای شیفت: تنظیمات مدیر یا پیش‌فرض محیطی */
   source?: "settings" | "default";
   /** اگر روز کاری نیست، دلیلش برای نمایش در کارت ثبت */

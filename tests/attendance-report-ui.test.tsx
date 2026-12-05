@@ -81,6 +81,17 @@ describe("attendance management report", () => {
     expect(await screen.findByText("گزارش روز به روز")).toBeTruthy();
   });
 
+  it("tells the manager where attendance rules are edited, with a working deep link", async () => {
+    renderReport();
+    // The user did not know where shift / radius / early-leave / lateness live; the report
+    // must name them and link straight to the editor.
+    expect(await screen.findByText("ساعت شیفت و مهلت تأخیر")).toBeTruthy();
+    expect(screen.getByText("مکان شرکت و شعاع مجاز")).toBeTruthy();
+    expect(screen.getByText("خروج زودتر و اضافه‌کاری")).toBeTruthy();
+    const link = screen.getByRole("link", { name: /ویرایش تنظیمات حضور/ });
+    expect(link.getAttribute("href")).toBe("/settings?section=attendance");
+  });
+
   it("offers manual entry to managers only", async () => {
     const { unmount } = renderReport(true);
     expect(await screen.findByText("ثبت دستی")).toBeTruthy();

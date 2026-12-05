@@ -1,6 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database, Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload, Tags, Fingerprint } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
@@ -40,6 +40,13 @@ const SECTIONS = [
 ] as const;
 
 type SectionKey = typeof SECTIONS[number]["key"];
+
+/** `?section=` of the current URL, validated against the known blocks. */
+function readSectionFromLocation(): SectionKey | null {
+  if (typeof window === "undefined") return null;
+  const requested = new URLSearchParams(window.location.search).get("section");
+  return SECTIONS.some(s => s.key === requested) ? requested as SectionKey : null;
+}
 
 /** A switch row. Declared at module scope so React keeps its identity across renders. */
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -93,23 +100,39 @@ export default function SettingsPage() {
   // Deep link: /settings?section=attendance opens that block directly (the sidebar entry
   // for «حضور و غیاب و مکان‌های ثبت» and the report page both link here). The section lives
   // in the URL so a shell remount (the sidebar links to /settings) doesn't reset it.
-  // The URL is the source of truth, so a shell remount (e.g. clicking the sidebar's
-  // «تنظیمات») restores the same block instead of jumping back to «اطلاعات شرکت».
-  const requestedSection = useSearchParams().get("section") as SectionKey | null;
-  const [section, setSectionState] = useState<SectionKey>(requestedSection ?? "company");
+  // The URL is the source of truth for the open block, so a deep link from the sidebar
+  // («مکان شرکت و شیفت‌ها») or the attendance report lands on the right card — and switching
+  // blocks stays shareable.
+  //
+  // `useSearchParams()` must NOT be called in render here: this page is reachable through the
+  // client shell, and a *client-side* query change (e.g. /attendance → /settings?section=…)
+  // triggered Next 16's "useSearchParams should be wrapped in a suspense boundary", which the
+  // route-level error.tsx turned into «بارگذاری این صفحه ممکن نشد». Reading location.search in
+  // an effect avoids both the CSR bailout and the stale-state bug.
+  const router = useRouter();
+  const [section, setSectionState] = useState<SectionKey>(() => readSectionFromLocation() ?? "company");
+  const search = typeof window === "undefined" ? "" : window.location.search;
+  useEffect(() => {
+    // Deferred by a tick: setting state synchronously inside an effect triggers the
+    // set-state-in-effect lint rule and a cascading render on every mount.
+    const sync = () => {
+      const requested = readSectionFromLocation();
+      if (requested) setSectionState(current => (current === requested ? current : requested));
+    };
+    const timer = window.setTimeout(sync, 0);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const setSection = (next: SectionKey) => {
     setSectionState(next);
-    const params = new URLSearchParams(window.location.search);
-    params.set("section", next);
-    // history (not router) so switching a settings tab never remounts the shell
-    window.history.replaceState(null, "", `/settings?${params.toString()}`);
+    // the router keeps the App Router aware of the URL (so the sidebar highlight and
+    // back/forward keep working) without remounting the shell.
+    router.replace(`/settings?section=${next}`, { scroll: false });
   };
   const [showMatrix, setShowMatrix] = useState(false);
 
   const visibleSections = SECTIONS.filter(s => access.canView(s.feature));
-  const activeSection = visibleSections.find(s => s.key === section)
-    ?? visibleSections.find(s => s.key === requestedSection)
-    ?? visibleSections[0];
+  const activeSection = visibleSections.find(s => s.key === section) ?? visibleSections[0];
   const sectionLevel: AccessLevel = activeSection ? access.level(activeSection.feature) : "none";
   const readOnly = sectionLevel === "view";
 

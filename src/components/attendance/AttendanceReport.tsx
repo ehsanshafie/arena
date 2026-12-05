@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, BadgeCheck, CalendarDays, ClipboardList, Clock3, FileSpreadsheet, Fingerprint,
-  MapPin, PencilLine, Printer, ShieldQuestion, TrendingUp, Users, Wallet,
+  MapPin, PencilLine, Printer, Settings2, ShieldQuestion, TrendingUp, Users, Wallet,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Badge, Button, Card, CardHeader, Input, Modal, Select, Skeleton, Tabs, Textarea, useToast } from "@/components/ui";
@@ -214,6 +214,23 @@ export function AttendanceReport({ canManage }: { canManage: boolean }) {
           <Link href="/settings?section=attendance" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2 text-[10px] font-bold text-slate-600 hover:bg-slate-50"><MapPin size={12} />مکان شرکت و شیفت‌ها</Link>
           <Link href="/attendance" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2 text-[10px] font-bold text-slate-600 hover:bg-slate-50"><Fingerprint size={12} />ثبت حضور</Link>
         </div>
+      </div>
+
+      {/* The manager needs to know *where* the policy is edited; a bare toolbar link was not
+          discoverable. This strip names the four things and links straight to the editor. */}
+      <div className="no-print flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl2 border border-brand-100 bg-brand-50/60 px-3 py-2">
+        <span className="text-[10px] font-extrabold text-brand-900">تنظیم این گزارش:</span>
+        <span className="text-[9.5px] text-brand-800">مکان شرکت و شعاع مجاز</span>
+        <span className="text-[9px] text-brand-300">·</span>
+        <span className="text-[9.5px] text-brand-800">ساعت شیفت و مهلت تأخیر</span>
+        <span className="text-[9px] text-brand-300">·</span>
+        <span className="text-[9.5px] text-brand-800">خروج زودتر و اضافه‌کاری</span>
+        <span className="text-[9px] text-brand-300">·</span>
+        <span className="text-[9.5px] text-brand-800">روزهای تعطیل و قاعدهٔ غیبت</span>
+        <Link href="/settings?section=attendance"
+          className="mr-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-brand-700 px-2.5 text-[10px] font-bold text-white hover:bg-brand-800">
+          <Settings2 size={12} />ویرایش تنظیمات حضور
+        </Link>
       </div>
 
       <p className="text-[10px] text-slate-500">

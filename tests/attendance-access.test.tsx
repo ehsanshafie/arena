@@ -64,6 +64,8 @@ describe("sidebar navigation", () => {
     expect(screen.getByText("تحلیل و مدیریت")).toBeTruthy();
     expect(screen.getByText("پورسانت، تارگت و طرح")).toBeTruthy();
     expect(screen.getByRole("link", { name: /پورسانت، تارگت و طرح/ }).getAttribute("href")).toBe("/commissions");
+    // the grade editor has its own, separately named entry («گرید کالا»)
+    expect(screen.getByRole("link", { name: /گرید کالا/ }).getAttribute("href")).toBe("/commission-grades");
   });
 
   it("puts the analysis group before the long operations list, so it is not below the fold", () => {

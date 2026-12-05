@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Map, Users, Building2, ClipboardCheck, ShoppingCart, Route as RouteIcon, Package,
-  Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift, X, BadgePercent,
+  Shapes, CalendarCheck2, ListTodo, BarChart3, Bell, Settings, ChevronRight, Zap, Gift, X, BadgePercent, Target,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/format";
 import { useSidebar } from "@/lib/store/auth";
 import type { Role } from "@/lib/types";
@@ -28,7 +29,8 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; fe
   { href: "/settings?section=attendance", label: "مکان شرکت و شیفت‌ها", icon: Building2, feature: "settings", section: "operations" },
   { href: "/tasks", label: "وظایف و پیگیری‌ها", icon: ListTodo, feature: "tasks", section: "operations" },
   { href: "/reports", label: "گزارش‌ها و تحلیل", icon: BarChart3, feature: "reports", section: "analysis" },
-  { href: "/commissions", label: "پورسانت، تارگت و طرح", icon: BadgePercent, feature: "commissions", section: "analysis" },
+  { href: "/commission-grades", label: "گرید کالا", icon: BadgePercent, feature: "commissions", section: "analysis" },
+  { href: "/commissions", label: "پورسانت، تارگت و طرح", icon: Target, feature: "commissions", section: "analysis" },
   { href: "/promotions", label: "هدایا و پروموشن‌ها", icon: Gift, feature: "promotions", section: "analysis" },
   { href: "/notifications", label: "مرکز اعلان‌ها", icon: Bell, feature: "notifications", section: "overview" },
   { href: "/settings", label: "تنظیمات و سطوح دسترسی", icon: Settings, feature: "settings", section: "people" },
@@ -47,7 +49,18 @@ const SECTION_ORDER = ["overview", "analysis", "operations", "people"];
 
 export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobileOpen: boolean; onCloseMobile: () => void }) {
   const pathname = usePathname();
-  const search = useSearchParams().toString();
+  // The sidebar lives inside the client shell, so `useSearchParams()` here would force the
+  // whole app into a suspense boundary (and crash on client-side query changes). Track the
+  // query string from the platform instead — it also updates on pushState back/forward.
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const sync = () => setSearch(window.location.search);
+    // defer the first read so the effect only ever reacts to external events
+    const timer = window.setTimeout(sync, 0);
+    window.addEventListener("popstate", sync);
+    return () => { window.clearTimeout(timer); window.removeEventListener("popstate", sync); };
+  }, [pathname]);
+  const searchString = search.replace(/^\?/, "");
   const { collapsed, toggle } = useSidebar();
   const access = useAccess();
   const canViewApprovalQueue = access.canEdit("order_approve");
@@ -99,8 +112,8 @@ export function Sidebar({ role, mobileOpen, onCloseMobile }: { role: Role; mobil
                   // Two entries share /settings (the block deep link and the section root);
                   // the query decides which one is highlighted.
                   const queryMatches = itemQuery
-                    ? search.includes(itemQuery)
-                    : !(itemPath === "/settings" && search.includes("section="));
+                    ? searchString.includes(itemQuery)
+                    : !(itemPath === "/settings" && searchString.includes("section="));
                   const active = pathMatches && (!itemQuery || queryMatches) && (itemQuery ? true : queryMatches);
                   const badge = item.badgeKey === "orders" && pendingOrders > 0 ? pendingOrders : null;
                   return (
