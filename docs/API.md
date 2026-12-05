@@ -150,7 +150,11 @@
 | متد | مسیر | توضیح |
 |---|---|---|
 | GET | `/attendance` | نیازمند ورود. مدیران همهٔ رکوردها و ویزیتور فقط رکوردهای خودش را می‌بیند. فیلترها: `user_id`، `mode(fixed_staff|route_visitor)`، `status`، `date`؛ پاسخ علاوه بر فهرست و خلاصه، `self` شامل نوع حضور، شیفت، شعاع مجاز، مقصد ورود/خروج و رکورد امروز است. |
-| POST | `/attendance` | ثبت ورود/خروج با موقعیت واقعی دستگاه: `{ action: "check_in"|"check_out", location: { lat, lng, accuracy } }`. شناسه از نشست گرفته می‌شود. پرسنل ثابت در geofence محل ثابت؛ ویزیتور در اولین/آخرین ویزیت مسیر. شیفت، روزهای کاری، مختصات، شعاع مجاز، دقت GPS و منطقهٔ زمانی از متغیرهای `NEXT_PUBLIC_ATTENDANCE_*` تنظیم می‌شوند؛ نمونه‌های `.env.example` صرفاً پیش‌فرض دمو هستند و باید پیش از استقرار تأیید شوند. تأخیر/خروج زودهنگام محاسبه می‌شود. |
+| POST | `/attendance` | ثبت ورود/خروج با موقعیت واقعی دستگاه: `{ action: "check_in"|"check_out", location: { lat, lng, accuracy } }`. شناسه از نشست گرفته می‌شود و **self-service** است (فقط `attendance.view`). مکان مجاز = **هر یک از فروشگاه‌های برنامهٔ همان روز** یا **مکان ثابت فعال** (دفتر/شعبه/انبار)؛ نزدیک‌ترین مکان پذیرفته می‌شود و شعاع هر مکان از تنظیمات می‌آید. سیاست، شعاع‌ها، دقت GPS، مهلت تأخیر و ساعت شیفت از `attendanceSettings` (قابل ویرایش در تنظیمات) خوانده می‌شود. |
+| POST | `/attendance` با `action: "manual"` | اصلاح/ایجاد دستی برای **دیگری** (نه خود): `{ userId, date, checkIn, checkOut?, breakMinutes, reason }` — نیازمند `attendance.edit` و دلیل اجباری؛ رکورد با `manualBy`/`manualReason` برچسب می‌خورد. |
+| GET | `/attendance/report` | گزارش مدیریتی: `month=YYYY-MM` یا `from`/`to`، `userId`، `mode`. خروجی: `rows` (ریز)، `daily` (هر روز بازه)، `people` (به تفکیک فرد)، `totals`، `issues` (احتمالات: شیفت بسته‌نشده، بدون GPS، روز بلند/کوتاه، تأخیر، بدون ثبت)، `forecast` (پیش‌بینی پایان ماه). جزئیات: `docs/ATTENDANCE.md`. |
+| GET | `/attendance/settings` | سیاست حضور (`AttendanceSettings`)، مکان‌های ثابت، ویزیتورها و `canManage`. |
+| POST | `/attendance/settings` | `{ action: "saveSettings" \| "saveLocation" \| "deleteLocation" }` — نیازمند `settings.manage`. |
 
 ## ۱۱) وظایف (`/tasks`)
 

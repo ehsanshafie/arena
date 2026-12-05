@@ -4,6 +4,7 @@ import { mulberry32 } from "@/lib/format";
 import type {
   DemoDataset, User, Territory, Customer, Product, Visit, Order, SalesRoute, Task,
   Attendance, AppNotification, ActivityEvent, LocationRecord, VisitStatus, OrderStatus, TaskPriority,
+  AttendanceSettings, WorkLocation,
   CustomFieldValue, AutomationRule, VisitFormDefinition, OrderStatusHistoryEntry,
 } from "@/lib/types";
 import { DEMO_SEED_VERSION } from "./seed-version";
@@ -553,36 +554,103 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     });
   }
 
+  // ─── Attendance policy + punchable locations ───
+  // The office is a real, configurable place: a visitor standing there may punch instead of
+  // at a shop, and the report shows which one was used.
+  const attendanceSettings: AttendanceSettings = {
+    allowVisitPunch: true,
+    allowOfficePunch: true,
+    fixedStaffUseOffice: true,
+    visitRadiusM: 150,
+    officeRadiusM: 200,
+    maxAccuracyM: 150,
+    graceMinutes: 15,
+    allowWithoutGps: false,
+    overtimeAfterMinutes: 9 * 60,
+    standardDailyMinutes: 8 * 60,
+    shiftStart: "08:30",
+    shiftEnd: "17:00",
+    updatedAt: iso(new Date(now.getTime() - 9 * 86400000)),
+    updatedBy: "user-gm-01",
+  };
+  const workLocations: WorkLocation[] = [
+    {
+      id: "loc-hq", name: "دفتر فروش و انبار مرکزی", address: "اصفهان، خیابان جی، مجتمع تجاری الکتریک",
+      lat: HQ.lat, lng: HQ.lng, radiusM: 200, active: true, visitorIds: [],
+      note: "مبدأ تحویل کالا و مراجعات اداری ویزیتورها", demo: true,
+    },
+    {
+      id: "loc-branch", name: "شعبهٔ شمال شهر", address: "اصفهان، خیابان توحید، نبش کوچه ۱۴",
+      lat: 32.6412, lng: 51.6678, radiusM: 150, active: true, visitorIds: [],
+      note: "برای ویزیتورهای منطقهٔ شمالی — حضور در روزهای مراجعه به شعبه", demo: true,
+    },
+    {
+      id: "loc-warehouse", name: "انبار شرق", address: "اصفهان، شهرک صنعتی جی، فاز ۲",
+      lat: 32.6105, lng: 51.7623, radiusM: 250, active: false, visitorIds: [],
+      note: "غیرفعال نمونه — برای وقتی که انبار جابه‌جا می‌شود", demo: true,
+    },
+  ];
+
   // ─── Attendance (fixed staff + route visitors, historical days only) ───
-  // Keep today clear so the signed-in demo user can exercise real browser-GPS check-in/out.
+  // 30 days of history so the manager report has a full month to total up: late arrivals,
+  // early departures, a few absences and one shift left open on purpose.
+  // Today stays clear so the signed-in demo user can exercise real browser-GPS check-in/out.
   const attendance: Attendance[] = [];
   let attSeq = 0;
+  const jitter = () => (rnd() - 0.5) * 0.0004;
+  const visitTargetOf = (personId: string, stopIndex: "first" | "last") => {
+    const route = routes.find(r => r.visitorId === personId);
+    const stops = route?.stops.slice().sort((a, b) => a.sequence - b.sequence) ?? [];
+    const ordered = stopIndex === "first" ? stops : [...stops].reverse();
+    const customer = ordered.map(stop => customers.find(c => c.id === stop.customerId)).find(c => c?.lat != null && c.lng != null);
+    return customer
+      ? { kind: "visit" as const, label: `ویزیت: ${customer.name}`, lat: customer.lat!, lng: customer.lng!, customerId: customer.id, radiusM: 150 }
+      : { kind: "office" as const, label: `دفتر / محل ثابت: ${workLocations[0].name}`, lat: HQ.lat, lng: HQ.lng, customerId: null, radiusM: 200 };
+  };
   for (const person of users) {
-    for (let d = 4; d >= 1; d--) {
+    const isVisitor = person.role === "visitor";
+    for (let d = 30; d >= 1; d--) {
+      const dayKey = tehranDateKey(daysAgo(now, d, 12, 0));
+      const weekdayIndex = new Date(`${dayKey}T00:00:00Z`).getUTCDay(); // 5 = Friday
+      if (weekdayIndex === 5) continue;                                 // Friday is the weekend
+      const roll = rnd();
+      // ~8% absence, useful for the report instead of 30 perfect records
+      if (roll < 0.08) {
+        attSeq += 1;
+        attendance.push({
+          id: `att-${pad(attSeq, 4)}`, userId: person.id, visitorId: isVisitor ? person.id : null,
+          mode: isVisitor ? "route_visitor" : "fixed_staff", date: dayKey,
+          checkIn: null, checkOut: null, breakMinutes: 0, status: "absent", gpsVerified: false,
+          checkInLocation: null, checkOutLocation: null, checkInAccuracyM: null, checkOutAccuracyM: null,
+          lateMinutes: 0, earlyDepartureMinutes: 0, simulated: true,
+        });
+        continue;
+      }
       attSeq += 1;
-      const late = rnd() < 0.18;
-      const checkIn = daysAgo(now, d, late ? 9 : 8, late ? 25 + Math.floor(rnd() * 20) : Math.floor(rnd() * 30));
-      const checkOut = new Date(checkIn.getTime() + (8 * 60 + Math.floor(rnd() * 90)) * 60000);
-      const isVisitor = person.role === "visitor";
-      const route = isVisitor ? routes.find(r => r.visitorId === person.id) : undefined;
-      const firstStop = route?.stops
-        .slice()
-        .sort((a, b) => a.sequence - b.sequence)
-        .map(stop => customers.find(c => c.id === stop.customerId))
-        .find(c => c?.lat != null && c.lng != null);
-      const target = firstStop?.lat != null && firstStop.lng != null
-        ? { lat: firstStop.lat, lng: firstStop.lng }
-        : { lat: HQ.lat, lng: HQ.lng };
-      const jitter = () => (rnd() - 0.5) * 0.0004;
+      const late = roll < 0.28;
+      const early = !late && rnd() < 0.12;
+      const checkIn = daysAgo(now, d, late ? 9 : 8, late ? 20 + Math.floor(rnd() * 35) : Math.floor(rnd() * 30));
+      const shiftMinutes = early ? 6 * 60 + Math.floor(rnd() * 60) : 8 * 60 + Math.floor(rnd() * 90);
+      const checkOut = new Date(checkIn.getTime() + shiftMinutes * 60000);
+      const lunchBreak = 30 + Math.floor(rnd() * 30);
+      const target = isVisitor ? visitTargetOf(person.id, "first") : {
+        kind: "office" as const, label: `دفتر / محل ثابت: ${workLocations[0].name}`,
+        lat: HQ.lat, lng: HQ.lng, customerId: null, radiusM: 200,
+      };
+      // One shift is left open on purpose (oldest day of one visitor) → shows up as an anomaly.
+      const openShift = isVisitor && d === 30 && person.id.endsWith("03");
       attendance.push({
         id: `att-${pad(attSeq, 4)}`, userId: person.id, visitorId: isVisitor ? person.id : null,
-        mode: isVisitor ? "route_visitor" : "fixed_staff", date: iso(checkIn).slice(0, 10),
-        checkIn: iso(checkIn), checkOut: iso(checkOut), breakMinutes: 30 + Math.floor(rnd() * 30),
-        status: late ? "late" : "present", gpsVerified: true,
+        mode: isVisitor ? "route_visitor" : "fixed_staff", date: dayKey,
+        checkIn: iso(checkIn), checkOut: openShift ? null : iso(checkOut), breakMinutes: openShift ? 0 : lunchBreak,
+        status: late ? "late" : early ? "early_departure" : "present", gpsVerified: rnd() > 0.04,
         checkInLocation: { lat: target.lat + jitter(), lng: target.lng + jitter() },
-        checkOutLocation: { lat: target.lat + jitter(), lng: target.lng + jitter() },
-        checkInAccuracyM: 10 + Math.floor(rnd() * 35), checkOutAccuracyM: 10 + Math.floor(rnd() * 35),
-        lateMinutes: late ? 15 + Math.floor(rnd() * 20) : 0, earlyDepartureMinutes: 0,
+        checkOutLocation: openShift ? null : { lat: target.lat + jitter(), lng: target.lng + jitter() },
+        checkInAccuracyM: 8 + Math.floor(rnd() * 32), checkOutAccuracyM: openShift ? null : 8 + Math.floor(rnd() * 32),
+        checkInTarget: target,
+        checkOutTarget: openShift ? null : (isVisitor ? visitTargetOf(person.id, "last") : target),
+        lateMinutes: late ? 15 + Math.floor(rnd() * 30) : 0,
+        earlyDepartureMinutes: early ? 30 + Math.floor(rnd() * 45) : 0,
         simulated: true,
       });
     }
@@ -713,6 +781,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
   return {
     users, territories, customers, products, visits, orders, routes, tasks,
     attendance, notifications, activities, locations,
+    attendanceSettings, workLocations,
     customerFieldGroups: CUSTOMER_FIELD_GROUPS,
     customerFieldDefinitions: CUSTOMER_FIELD_DEFINITIONS,
     catalog,

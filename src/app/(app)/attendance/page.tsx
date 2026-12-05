@@ -13,6 +13,8 @@ import { ReadOnlyNotice } from "@/components/access/AccessGuard";
 import { ATTENDANCE_STATUS_LABELS, type AttendanceRecord, type AttendanceSelfState } from "@/lib/types";
 import { formatJalali, formatTime, toFaDigits } from "@/lib/format";
 import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
+import { Tabs } from "@/components/ui";
+import { AttendanceReport } from "@/components/attendance/AttendanceReport";
 import { todayKey } from "@/lib/jalali";
 
 type AttendanceResponse = {
@@ -45,7 +47,9 @@ function SelfAttendanceCard({ self, name, canPunch = true }: { self: AttendanceS
   const hasCheckedIn = !!record?.checkIn;
   const hasCheckedOut = !!record?.checkOut;
   const nextAction = !hasCheckedIn ? "check_in" : !hasCheckedOut ? "check_out" : null;
-  const target = nextAction === "check_in" ? self.checkInTarget : self.checkOutTarget;
+  const targets = (nextAction === "check_in" ? self.checkInTargets : self.checkOutTargets) ?? [];
+  const target = targets[0] ?? (nextAction === "check_in" ? self.checkInTarget : self.checkOutTarget);
+  const fallbackTargets = targets.length ? targets : target ? [target] : [];
   const actionMutation = useMutation({
     mutationFn: async (action: "check_in" | "check_out") => {
       const location = await readDeviceLocation();
@@ -77,10 +81,22 @@ function SelfAttendanceCard({ self, name, canPunch = true }: { self: AttendanceS
         <div className="space-y-2">
           <div className="flex items-start gap-2 text-[11px] text-slate-600">
             {self.mode === "route_visitor" ? <Route size={14} className="mt-0.5 shrink-0 text-brand-700" /> : <BriefcaseBusiness size={14} className="mt-0.5 shrink-0 text-brand-700" />}
-            <span>
-              <b>{nextAction === "check_out" ? "مقصد ثبت خروج" : "مقصد ثبت ورود"}:</b>{" "}
-              {target?.label ?? (self.mode === "route_visitor" ? "برای امروز مسیر یا ویزیت دارای مختصات وجود ندارد" : "محل ثابت کار تنظیم نشده است")}
-            </span>
+            <div className="min-w-0">
+              <b>{nextAction === "check_out" ? "مکان‌های مجاز ثبت خروج" : "مکان‌های مجاز ثبت ورود"}:</b>{" "}
+              {fallbackTargets.length === 0 && (self.mode === "route_visitor" ? "برای امروز مسیر یا ویزیت دارای مختصات وجود ندارد" : "محل ثابت کار تنظیم نشده است")}
+              {fallbackTargets.length > 0 && (
+                <ul className="mt-1 flex flex-wrap gap-1">
+                  {fallbackTargets.map((place, index) => (
+                    <li key={`${place.kind}-${place.customerId ?? place.label}-${index}`}
+                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${place.kind === "office" ? "border-violet-200 bg-violet-50 text-violet-800" : "border-brand-100 bg-brand-50/60 text-brand-800"}`}>
+                      {place.kind === "office" ? "دفتر / مکان ثابت" : "ویزیت"} · {place.label.replace(/^(ویزیت|دفتر \/ محل ثابت): /, "")}
+                      {place.radiusM ? <span className="mr-1 font-num text-[9px] text-slate-400">{toFaDigits(place.radiusM)}م</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-1 text-[9px] text-slate-400">در هر یک از این مکان‌ها که باشید، ثبت پذیرفته می‌شود؛ نزدیک‌ترین مکان به‌عنوان مقصد ثبت می‌شود.</p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-slate-400">
             <span className="flex items-center gap-1"><MapPin size={10} />محدودهٔ مجاز {toFaDigits(self.radiusM)} متر</span>
@@ -88,8 +104,8 @@ function SelfAttendanceCard({ self, name, canPunch = true }: { self: AttendanceS
             {record?.checkIn && <span className="flex items-center gap-1"><LogIn size={10} />ورود: {formatTime(record.checkIn)}</span>}
             {record?.checkOut && <span className="flex items-center gap-1"><LogOut size={10} />خروج: {formatTime(record.checkOut)}</span>}
           </div>
-          {self.mode === "route_visitor" && <p className="text-[9px] leading-4 text-slate-400">ورود باید در مختصات اولین ویزیت و خروج در مختصات آخرین ویزیت ثبت شود. مرورگر هنگام فشردن دکمه موقعیت واقعی دستگاه را می‌گیرد.</p>}
-          {self.mode === "fixed_staff" && <p className="text-[9px] leading-4 text-slate-400">ثبت فقط در محدودهٔ محل ثابت و طبق برنامهٔ کاری انجام می‌شود. محل و ساعت‌های فعلی پیش‌فرض دمو هستند؛ پیش از بهره‌برداری، پیکربندی تاییدشدهٔ شرکت را ثبت کنید.</p>}
+          {self.mode === "route_visitor" && <p className="text-[9px] leading-4 text-slate-400">می‌توانید در هر یک از فروشگاه‌های برنامهٔ امروز یا در دفتر/مکان ثابت (اگر سیاست اجازه دهد) ثبت کنید. مرورگر هنگام فشردن دکمه، موقعیت واقعی دستگاه را می‌گیرد.</p>}
+          {self.mode === "fixed_staff" && <p className="text-[9px] leading-4 text-slate-400">ثبت در محل‌های ثابت تعریف‌شده توسط مدیر و طبق برنامهٔ کاری انجام می‌شود. محل‌ها و ساعت‌ها از «تنظیمات ← حضور و غیاب» قابل تغییر است.</p>}
         </div>
         <Button
           className="min-w-44"
@@ -112,9 +128,11 @@ export default function AttendancePage() {
   const access = useAccess();
   const canPunchAttendance = access.canEdit("attendance");
 
+  const [view, setView] = useState<"self" | "report">("self");
   const [date, setDate] = useState("");
   const [userId, setUserId] = useState("");
   const [mode, setMode] = useState("");
+  const canSeeReport = !isVisitorRole(user?.role);
 
   const { data, isLoading } = useQuery({
     queryKey: ["attendance-all"],
@@ -163,17 +181,35 @@ export default function AttendancePage() {
 
   const summary = data?.summary;
   const isVisitor = user?.role === "visitor";
+  if (view === "report") {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><CalendarCheck2 size={20} className="text-brand-700" />حضور و غیاب</h1>
+            <p className="mt-0.5 text-[11px] text-slate-500">گزارش مدیریتی ساعات کار، تأخیر، غیبت و اضافه‌کاری</p>
+          </div>
+        </div>
+        <Tabs tabs={[{ key: "self", label: "ثبت و سوابق من" }, { key: "report", label: "گزارش مدیریتی" }]} active={view} onChange={key => setView(key as "self" | "report")} />
+        <AttendanceReport canManage={canPunchAttendance} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-extrabold text-slate-800"><CalendarCheck2 size={20} className="text-brand-700" />حضور و غیاب</h1>
-          <p className="mt-0.5 text-[11px] text-slate-500">پرسنل ثابت در محل کار؛ ویزیتورها در مختصات اولین/آخرین ویزیت · <DemoBadge className="mr-1" /></p>
+          <p className="mt-0.5 text-[11px] text-slate-500">پرسنل ثابت در محل‌های تعریف‌شده؛ ویزیتورها در هر یک از فروشگاه‌های برنامهٔ روز یا دفتر · <DemoBadge className="mr-1" /></p>
           <ReadOnlyNotice feature="attendance" className="mt-2" />
         </div>
         <Button variant="secondary" onClick={exportCsv}><FileDown size={15} />خروجی CSV</Button>
       </div>
+
+      {canSeeReport && (
+        <Tabs tabs={[{ key: "self", label: "ثبت و سوابق من" }, { key: "report", label: "گزارش مدیریتی" }]} active={view} onChange={key => setView(key as "self" | "report")} />
+      )}
 
       {data?.self && <SelfAttendanceCard self={data.self} name={user?.name ?? "کاربر"} canPunch={canPunchAttendance} />}
 
@@ -214,4 +250,9 @@ export default function AttendancePage() {
       </Card>
     </div>
   );
+}
+
+/** مدیر و سرپرست گزارش می‌بینند؛ ویزیتور فقط سوابق خودش را. */
+function isVisitorRole(role: string | undefined) {
+  return role === "visitor";
 }

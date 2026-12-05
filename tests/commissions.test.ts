@@ -4,6 +4,7 @@ import {
   resolveGrade, confirmedPeriodOf, currentPeriodKey, periodLabel, shiftPeriod, periodBounds, MAX_RATE_PCT,
 } from "@/lib/commissions";
 import { buildCommissionDashboard } from "@/lib/commissions-dashboard";
+import { defaultAttendanceSettings } from "@/lib/attendance";
 import type { CommissionGrade, DemoDataset, Order, Product } from "@/lib/types";
 
 // ─── fixtures ────────────────────────────────────────────────────────────────
@@ -45,6 +46,7 @@ const ds = (over: Partial<DemoDataset> = {}): DemoDataset => ({
     { visitorId: "v2", baseRatePct: 3, monthlyTargetAmount: null, bonusTiers: [], active: true, note: "", updatedAt: at("2026-01-01T00:00:00.000Z") },
   ],
   salesTargets: [],
+  attendanceSettings: defaultAttendanceSettings(), workLocations: [],
   seedVersion: 1, generatedAt: at("2026-12-05T00:00:00.000Z"), ...over,
 });
 

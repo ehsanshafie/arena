@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildCustomReport } from "@/lib/report-builder";
+import { defaultAttendanceSettings } from "@/lib/attendance";
 import type { DemoDataset } from "@/lib/types";
 
 const NOW = new Date("2026-12-02T12:00:00.000Z");
@@ -24,6 +25,7 @@ const ds = (over: Partial<DemoDataset>): DemoDataset => ({
   visitFormDefinitions: [], visitFormResponses: [], stopReviews: [], reportTemplates: [],
   accessControl: { defaults: { sales_supervisor: {}, visitor: {} }, overrides: {}, updatedAt: null, updatedBy: null },
   commissionGrades: [], visitorCompensation: [], salesTargets: [],
+  attendanceSettings: defaultAttendanceSettings(), workLocations: [],
   seedVersion: 8, generatedAt: iso(0),
   ...over,
 });

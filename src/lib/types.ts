@@ -415,8 +415,46 @@ export interface Task {
 }
 
 export type AttendanceMode = "fixed_staff" | "route_visitor";
+/** Where a punch is allowed: a planned shop of the day, the office, or a manual admin entry. */
+export type AttendanceTargetKind = "visit" | "office" | "manual";
 export interface AttendanceTarget {
   label: string; lat: number; lng: number;
+  /** absent on records created before this field existed */
+  kind?: AttendanceTargetKind;
+  customerId?: string | null;
+  radiusM?: number;
+}
+
+/** Office / branch a visitor may punch in from when no shop is nearby. */
+export interface WorkLocation {
+  id: string; name: string; address: string; lat: number; lng: number;
+  radiusM: number; active: boolean; /** visitors allowed here; empty = every visitor + fixed staff */ visitorIds: string[];
+  note: string; demo?: boolean;
+}
+
+/** Self-service attendance policy, editable by the general manager only. */
+export interface AttendanceSettings {
+  /** visitors may punch at any of their planned shops of the day */
+  allowVisitPunch: boolean;
+  /** visitors may punch at a configured fixed location (office/warehouse) */
+  allowOfficePunch: boolean;
+  /** fixed staff (managers, accounting…) may also punch at configured locations */
+  fixedStaffUseOffice: boolean;
+  /** geofence radius for a shop punch */
+  visitRadiusM: number;
+  /** geofence radius for an office punch */
+  officeRadiusM: number;
+  maxAccuracyM: number;
+  /** arrivals up to this many minutes after the shift start are not «late» */
+  graceMinutes: number;
+  /** a punch with no GPS fix may be stored, but is flagged as unverified */
+  allowWithoutGps: boolean;
+  /** daily hours above this are highlighted as overtime */
+  overtimeAfterMinutes: number;
+  /** standard working minutes per day, for the month's expected-hours denominator */
+  standardDailyMinutes: number;
+  shiftStart: string; shiftEnd: string;
+  updatedAt: string | null; updatedBy: string | null;
 }
 export interface AttendanceShift {
   start: string; end: string; workingDay: boolean; graceMinutes: number; timezone: string;
@@ -424,12 +462,23 @@ export interface AttendanceShift {
 export interface AttendanceSelfState {
   mode: AttendanceMode;
   modeLabel: string;
+  /** default destination (first allowed place) — kept for older callers */
   checkInTarget: AttendanceTarget | null;
   checkOutTarget: AttendanceTarget | null;
+  /** every place the person may punch today: all planned shops + the allowed office */
+  checkInTargets?: AttendanceTarget[];
+  checkOutTargets?: AttendanceTarget[];
   radiusM: number;
   maxAccuracyM: number;
   shift: AttendanceShift;
   record: Attendance | null;
+  settings?: {
+    allowVisitPunch: boolean;
+    allowOfficePunch: boolean;
+    allowWithoutGps: boolean;
+    overtimeAfterMinutes: number;
+    standardDailyMinutes: number;
+  };
 }
 export interface AttendanceRecord extends Attendance {
   userName: string;
@@ -443,6 +492,12 @@ export interface Attendance {
   checkOutLocation: { lat: number; lng: number } | null;
   checkInAccuracyM?: number | null; checkOutAccuracyM?: number | null;
   lateMinutes?: number; earlyDepartureMinutes?: number;
+  /** where the punch happened — «first visit», «office» or «manual correction» */
+  checkInTarget?: AttendanceTarget | null;
+  checkOutTarget?: AttendanceTarget | null;
+  /** admin who created/corrected the record manually */
+  manualBy?: string | null;
+  manualReason?: string | null;
   simulated: boolean;
 }
 
@@ -517,6 +572,9 @@ export interface DemoDataset {
   users: User[]; territories: Territory[]; customers: Customer[]; products: Product[];
   visits: Visit[]; orders: Order[]; routes: SalesRoute[]; tasks: Task[];
   attendance: Attendance[]; notifications: AppNotification[]; activities: ActivityEvent[];
+  /** self-service attendance policy and punchable office locations */
+  attendanceSettings: AttendanceSettings;
+  workLocations: WorkLocation[];
   locations: LocationRecord[];
   customerFieldGroups: CustomFieldGroup[];
   customerFieldDefinitions: CustomFieldDefinition[];

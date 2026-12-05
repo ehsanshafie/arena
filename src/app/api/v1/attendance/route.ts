@@ -6,10 +6,9 @@ import { ok, created, fail, withErrors, listQuery, apiMeta, parseBody } from "@/
 import { demoStore } from "@/infrastructure/mock/store";
 import { requireAuth, attendanceViewGate, featureEditGate } from "@/lib/server-auth";
 import {
-  ATTENDANCE_GEOFENCE_RADIUS_M, ATTENDANCE_MAX_GPS_ACCURACY_M,
-  attendanceModeFor, attendanceRecordUserId, classifyAttendanceCheckIn,
+  attendanceModeFor, attendanceRecordUserId, attendanceSettingsOf, classifyAttendanceCheckIn,
   classifyAttendanceCheckOut, distanceToAttendanceTarget, getAttendanceShift,
-  getAttendanceTarget, tehranDateKey,
+  getAttendanceTargets, nearestAttendanceTarget, tehranDateKey,
 } from "@/lib/attendance";
 import type { Attendance, AttendanceRecord, AttendanceTarget, DemoDataset, User } from "@/lib/types";
 
@@ -19,6 +18,17 @@ const pointSchema = z.object({
   accuracy: z.number().finite().positive().max(10_000),
 });
 const actionSchema = z.object({ action: z.enum(["check_in", "check_out"]), location: pointSchema });
+
+/** Admin-only manual correction: a punch the field could not register (no signal, forgotten). */
+const manualSchema = z.object({
+  action: z.literal("manual"),
+  userId: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  checkIn: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  checkOut: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
+  breakMinutes: z.number().int().min(0).max(600).default(0),
+  reason: z.string().min(3).max(200),
+});
 
 const enrich = (records: Attendance[], users: User[]): AttendanceRecord[] =>
   records.map(record => {
@@ -30,11 +40,13 @@ function resolveTargets(ds: DemoDataset, userId: string, now: Date) {
   const user = ds.users.find(candidate => candidate.id === userId)!;
   const mode = attendanceModeFor(user);
   const date = tehranDateKey(now);
-  const shift = getAttendanceShift(now, mode);
+  const settings = attendanceSettingsOf(ds);
+  const shift = getAttendanceShift(now, mode, settings);
   return {
-    user, mode, date, shift,
-    checkInTarget: getAttendanceTarget(ds, user, "check_in", date),
-    checkOutTarget: getAttendanceTarget(ds, user, "check_out", date),
+    user, mode, date, shift, settings,
+    // every place the person may punch from today (all planned shops + the office)
+    checkInTargets: getAttendanceTargets(ds, user, "check_in", date),
+    checkOutTargets: getAttendanceTargets(ds, user, "check_out", date),
     record: ds.attendance.find(record => attendanceRecordUserId(record) === user.id && record.date === date) ?? null,
   };
 }
@@ -76,12 +88,22 @@ export const GET = withErrors(async (req: NextRequest) => {
   const self = {
     mode: selfData.mode,
     modeLabel: selfData.mode === "route_visitor" ? "ویزیتور مسیرمحور" : "پرسنل ثابت — محل کار مشخص",
-    checkInTarget: selfData.checkInTarget,
-    checkOutTarget: selfData.checkOutTarget,
-    radiusM: ATTENDANCE_GEOFENCE_RADIUS_M,
-    maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
+    checkInTarget: selfData.checkInTargets[0] ?? null,
+    checkOutTarget: selfData.checkOutTargets[0] ?? null,
+    // the full list: a visitor standing at shop #3 may punch there even if #1 is the default
+    checkInTargets: selfData.checkInTargets,
+    checkOutTargets: selfData.checkOutTargets,
+    radiusM: selfData.mode === "route_visitor" ? selfData.settings.visitRadiusM : selfData.settings.officeRadiusM,
+    maxAccuracyM: selfData.settings.maxAccuracyM,
     shift: selfData.shift,
     record: selfData.record,
+    settings: {
+      allowVisitPunch: selfData.settings.allowVisitPunch,
+      allowOfficePunch: selfData.settings.allowOfficePunch,
+      allowWithoutGps: selfData.settings.allowWithoutGps,
+      overtimeAfterMinutes: selfData.settings.overtimeAfterMinutes,
+      standardDailyMinutes: selfData.settings.standardDailyMinutes,
+    },
   };
   return ok({
     items: enrich(l.items as unknown as Attendance[], ds.users),
@@ -96,9 +118,18 @@ export const GET = withErrors(async (req: NextRequest) => {
 });
 
 export const POST = withErrors(async (req: NextRequest) => {
-  const editGate = featureEditGate("attendance")(req); if (editGate) return editGate;
   const auth = requireAuth(req);
   if ("response" in auth) return auth.response;
+  // Two very different rights share this endpoint:
+  //   • a GPS punch is *self-service* — everyone punches only for themselves, so it needs
+  //     view access (a visitor's baseline), not edit on the whole attendance section;
+  //   • `manual` corrections touch someone else's payroll and need edit + a reason.
+  const raw = await req.clone().json().catch(() => ({} as Record<string, unknown>));
+  if ((raw as { action?: string }).action === "manual") {
+    const editGate = featureEditGate("attendance")(req); if (editGate) return editGate;
+    return handleManual(req, auth.session);
+  }
+  const punchGate = attendanceViewGate(req); if (punchGate) return punchGate;
   const parsed = await parseBody(req, actionSchema);
   if ("response" in parsed) return parsed.response;
   const { session } = auth;
@@ -111,23 +142,31 @@ export const POST = withErrors(async (req: NextRequest) => {
   if (mode === "fixed_staff" && !shift.workingDay) {
     return fail(409, "ATTENDANCE_NON_WORKDAY", "امروز طبق برنامهٔ کاری، روز تعطیل پرسنل ثابت است");
   }
-  if (location.accuracy > ATTENDANCE_MAX_GPS_ACCURACY_M) {
-    return fail(422, "GPS_ACCURACY_LOW", `دقت GPS کافی نیست؛ حداکثر خطای مجاز ${ATTENDANCE_MAX_GPS_ACCURACY_M} متر است`, {
-      accuracyM: Math.round(location.accuracy), maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
+  const maxAccuracyM = context.settings.maxAccuracyM;
+  if (location.accuracy > maxAccuracyM) {
+    return fail(422, "GPS_ACCURACY_LOW", `دقت GPS کافی نیست؛ حداکثر خطای مجاز ${maxAccuracyM} متر است`, {
+      accuracyM: Math.round(location.accuracy), maxAccuracyM,
     });
   }
 
-  const target: AttendanceTarget | null = action === "check_in" ? context.checkInTarget : context.checkOutTarget;
-  if (!target) {
+  const candidates = action === "check_in" ? context.checkInTargets : context.checkOutTargets;
+  if (!candidates.length) {
     return fail(409, "ATTENDANCE_LOCATION_NOT_CONFIGURED", mode === "route_visitor"
-      ? "برای امروز مسیر یا ویزیت دارای مختصات ثبت نشده است"
+      ? "برای امروز نه ویزیت دارای مختصات دارید و نه دفتر/مکان ثابتی برای شما فعال است"
       : "مختصات محل ثابت کار تنظیم نشده است");
   }
-  const distanceM = distanceToAttendanceTarget([location.lng, location.lat], target);
-  if (distanceM > ATTENDANCE_GEOFENCE_RADIUS_M) {
-    return fail(422, "OUTSIDE_ATTENDANCE_GEOFENCE", `برای ثبت حضور باید حداکثر ${ATTENDANCE_GEOFENCE_RADIUS_M} متر با «${target.label}» فاصله داشته باشید`, {
-      distanceM, radiusM: ATTENDANCE_GEOFENCE_RADIUS_M, target,
-    });
+  // Accept the *closest allowed place*: shop #3 is as valid as shop #1, and the office is valid everywhere.
+  const nearest = nearestAttendanceTarget([location.lng, location.lat], candidates)!;
+  const target: AttendanceTarget = nearest.target;
+  const allowedRadius = target.radiusM ?? (target.kind === "office" ? context.settings.officeRadiusM : context.settings.visitRadiusM);
+  const distanceM = nearest.distanceM;
+  if (distanceM > allowedRadius) {
+    const nearestAny = candidates.slice(0, 3).map(candidate => `${candidate.label} (${distanceToAttendanceTarget([location.lng, location.lat], candidate)} متر)`).join(" · ");
+    return fail(422, "OUTSIDE_ATTENDANCE_GEOFENCE",
+      `برای ثبت حضور باید حداکثر ${allowedRadius} متر با یکی از مکان‌های مجاز فاصله داشته باشید. نزدیک‌ترین گزینه‌ها: ${nearestAny}`, {
+        distanceM, radiusM: allowedRadius, target,
+        allowed: candidates.map(candidate => ({ label: candidate.label, kind: candidate.kind, radiusM: candidate.radiusM ?? allowedRadius })),
+      });
   }
 
   const result = demoStore.mutate(ds2 => {
@@ -144,6 +183,7 @@ export const POST = withErrors(async (req: NextRequest) => {
           status: classification.status, gpsVerified: true,
           checkInLocation: { lat: location.lat, lng: location.lng }, checkOutLocation: null,
           checkInAccuracyM: Math.round(location.accuracy), checkOutAccuracyM: null,
+          checkInTarget: target, checkOutTarget: null,
           lateMinutes: classification.lateMinutes, earlyDepartureMinutes: 0, simulated: false,
         };
         ds2.attendance.push(record);
@@ -173,6 +213,7 @@ export const POST = withErrors(async (req: NextRequest) => {
     record.gpsVerified = true;
     record.checkOutLocation = { lat: location.lat, lng: location.lng };
     record.checkOutAccuracyM = Math.round(location.accuracy);
+    record.checkOutTarget = target;
     record.earlyDepartureMinutes = classification.earlyDepartureMinutes;
     record.simulated = false;
     ds2.activities.unshift({
@@ -192,3 +233,55 @@ export const POST = withErrors(async (req: NextRequest) => {
   if (!result.record) return fail(500, "ATTENDANCE_SAVE_FAILED", "ذخیرهٔ حضور و غیاب انجام نشد");
   return created(enrich([result.record], demoStore.data.users)[0]);
 });
+
+/**
+ * مدیر می‌تواند یک ثبت فراموش‌شده را اصلاح/ایجاد کند (بدون GPS، با دلیل اجباری).
+ * این تنها راه ورود داده به حضور و غیاب بدون موقعیت است و در گزارش با برچسب «دستی» دیده می‌شود.
+ */
+async function handleManual(req: NextRequest, session: { userId: string }) {
+  const parsed = await parseBody(req, manualSchema);
+  if ("response" in parsed) return parsed.response;
+  const input = parsed.data;
+  if (session.userId === input.userId) {
+    return fail(403, "MANUAL_SELF_PUNCH", "ثبت دستی فقط برای پرسنل دیگر توسط مدیر مجاز است");
+  }
+  const ds = demoStore.data;
+  const target = ds.users.find(user => user.id === input.userId);
+  if (!target) return fail(422, "UNKNOWN_USER", "کاربر انتخاب‌شده پیدا نشد");
+  if (input.checkOut && input.checkOut <= input.checkIn) {
+    return fail(422, "INVALID_WINDOW", "ساعت خروج باید بعد از ورود باشد");
+  }
+  const mode = attendanceModeFor(target);
+  const shift = getAttendanceShift(new Date(`${input.date}T12:00:00Z`), mode, attendanceSettingsOf(ds));
+  const toIso = (clock: string) => new Date(`${input.date}T${clock}:00+03:30`).toISOString();
+  const saved = demoStore.mutate(data => {
+    const existing = data.attendance.find(record => attendanceRecordUserId(record) === input.userId && record.date === input.date);
+    const checkIn = toIso(input.checkIn);
+    const checkOut = input.checkOut ? toIso(input.checkOut) : null;
+    const lateMinutes = Math.max(0, (Number(input.checkIn.slice(0, 2)) * 60 + Number(input.checkIn.slice(3, 5))) - (Number(shift.start.slice(0, 2)) * 60 + Number(shift.start.slice(3, 5))));
+    const earlyDepartureMinutes = checkOut
+      ? Math.max(0, (Number(shift.end.slice(0, 2)) * 60 + Number(shift.end.slice(3, 5))) - (Number(input.checkOut!.slice(0, 2)) * 60 + Number(input.checkOut!.slice(3, 5))))
+      : 0;
+    const status: Attendance["status"] = lateMinutes > shift.graceMinutes ? "late" : earlyDepartureMinutes > shift.graceMinutes ? "early_departure" : "present";
+    const record: Attendance = existing ?? {
+      id: `att-${randomUUID()}`, userId: target.id, visitorId: mode === "route_visitor" ? target.id : null,
+      mode, date: input.date, checkIn: null, checkOut: null, breakMinutes: 0,
+      status: "present", gpsVerified: false, checkInLocation: null, checkOutLocation: null,
+      checkInAccuracyM: null, checkOutAccuracyM: null, lateMinutes: 0, earlyDepartureMinutes: 0, simulated: false,
+    };
+    record.checkIn = checkIn;
+    record.checkOut = checkOut;
+    record.breakMinutes = input.breakMinutes;
+    record.status = status;
+    record.lateMinutes = lateMinutes;
+    record.earlyDepartureMinutes = earlyDepartureMinutes;
+    record.gpsVerified = false;
+    record.checkInTarget = { kind: "manual", label: "ثبت دستی مدیر", lat: 0, lng: 0 };
+    record.checkOutTarget = checkOut ? { kind: "manual", label: "ثبت دستی مدیر", lat: 0, lng: 0 } : null;
+    record.manualBy = session.userId;
+    record.manualReason = input.reason;
+    if (!existing) data.attendance.push(record);
+    return record;
+  });
+  return ok(enrich([saved], ds.users)[0]);
+}

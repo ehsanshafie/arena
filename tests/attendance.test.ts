@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { generateDataset } from "@/infrastructure/mock/generator";
 import { HQ } from "@/infrastructure/mock/reference-data";
+import * as targets from "@/lib/attendance";
 import {
   attendanceModeFor, classifyAttendanceCheckIn, classifyAttendanceCheckOut,
   distanceToAttendanceTarget, getAttendanceShift, getAttendanceTarget, tehranDateKey,
@@ -25,7 +26,7 @@ describe("attendance policy", () => {
     expect(classifyAttendanceCheckOut(new Date("2026-12-05T12:30:00.000Z"), shift, "present")).toEqual({ status: "early_departure", earlyDepartureMinutes: 60 });
   });
 
-  it("uses the depot for staff and the first/last geocoded route stop for visitors", () => {
+  it("uses the depot for staff and every geocoded route stop for visitors", () => {
     const ds = generateDataset();
     const staff = ds.users.find(user => user.role !== "visitor")!;
     const visitor = ds.users.find(user => user.role === "visitor")!;
@@ -33,12 +34,15 @@ describe("attendance policy", () => {
     expect(attendanceModeFor(staff)).toBe("fixed_staff");
     expect(getAttendanceTarget(ds, staff, "check_in", date)).toMatchObject({ lat: HQ.lat, lng: HQ.lng });
     expect(attendanceModeFor(visitor)).toBe("route_visitor");
-    const first = getAttendanceTarget(ds, visitor, "check_in", date);
-    const last = getAttendanceTarget(ds, visitor, "check_out", date);
-    expect(first?.label).toContain("اولین ویزیت");
-    expect(last?.label).toContain("آخرین ویزیت");
-    expect(first).not.toBeNull();
-    expect(last).not.toBeNull();
-    expect(distanceToAttendanceTarget([first!.lng, first!.lat], first!)).toBe(0);
+    // A visitor may punch at any shop of the day, plus the office when policy allows it.
+    const { getAttendanceTargets } = targets;
+    const checkIn = getAttendanceTargets(ds, visitor, "check_in", date);
+    const checkOut = getAttendanceTargets(ds, visitor, "check_out", date);
+    expect(checkIn.length).toBeGreaterThan(1);
+    expect(checkIn.every(target => target.kind === "visit" || target.kind === "office")).toBe(true);
+    expect(checkOut.length).toBe(checkIn.length);
+    // the legacy single-target helper still yields the first shot in priority order
+    expect(getAttendanceTarget(ds, visitor, "check_in", date)?.label).toBe(checkIn[0].label);
+    expect(distanceToAttendanceTarget([checkIn[0].lng, checkIn[0].lat], checkIn[0])).toBe(0);
   });
 });

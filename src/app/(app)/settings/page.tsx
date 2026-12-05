@@ -1,12 +1,13 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database, Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload, Tags } from "lucide-react";
+import { Settings, Building2, UserRound, Users, CalendarClock, MapPin, BellRing, Globe, Database, Plug2, Save, ShieldCheck, RotateCcw, TriangleAlert, Check, Layers, Siren, ClipboardList, CloudUpload, Tags, Fingerprint } from "lucide-react";
 import { FieldBuilder } from "@/components/settings/FieldBuilder";
 import { RulesManager } from "@/components/settings/RulesManager";
 import { CatalogManager } from "@/components/settings/CatalogManager";
 import { VisitFormBuilder } from "@/components/settings/VisitFormBuilder";
 import { SyncCenter } from "@/components/settings/SyncCenter";
+import { AttendanceSettingsPanel } from "@/components/settings/AttendanceSettingsPanel";
 import { api } from "@/infrastructure/api/client";
 import { Button, Card, CardHeader, Badge, Input, Label, useToast, DemoBadge } from "@/components/ui";
 import { cn } from "@/lib/format";
@@ -29,6 +30,7 @@ const SECTIONS = [
   { key: "rules", label: "قواعد و هشدارها", icon: Siren, feature: "settings_rules", group: "سفارشی‌سازی" },
   { key: "visit-forms", label: "فرم گزارش ویزیت", icon: ClipboardList, feature: "settings_forms", group: "سفارشی‌سازی" },
   { key: "visits", label: "تنظیمات بازدید و GPS", icon: MapPin, feature: "settings", group: "عملیات میدانی" },
+  { key: "attendance", label: "حضور و غیاب و مکان‌های ثبت", icon: Fingerprint, feature: "settings", group: "عملیات میدانی" },
   { key: "notifications", label: "ترجیحات اعلان‌ها", icon: BellRing, feature: "settings", group: "عملیات میدانی" },
   { key: "map", label: "تنظیمات نقشه", icon: Globe, feature: "settings", group: "عملیات میدانی" },
   { key: "sync", label: "مرکز همگام‌سازی", icon: CloudUpload, feature: "settings_sync", group: "زیرساخت" },
@@ -204,6 +206,8 @@ export default function SettingsPage() {
               <Button className="mt-4" onClick={() => toast("اطلاعات شرکت ذخیره شد (محلی)", "success")}><Save size={14} />ذخیره اطلاعات</Button>
             </Card>
           )}
+
+          {activeSection?.key === "attendance" && <AttendanceSettingsPanel />}
 
           {activeSection?.key === "profile" && user && (
             <Card className="p-5">

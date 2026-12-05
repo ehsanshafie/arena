@@ -62,6 +62,38 @@ for (const [label, path] of [
   ok("a visitor asking about another visitor ⇒ 403", other.status === 403);
 }
 
+// ─── حضور و غیاب: ثبت در هر مکان مجاز + گزارش مدیریتی ───
+{
+  const settings = await j(await fetch(`${BASE}/api/v1/attendance/settings`, { headers: H }));
+  ok("attendance settings + fixed locations", settings?.success === true && !!settings.data.settings && Array.isArray(settings.data.locations) && settings.data.locations.length > 0,
+    `${settings?.data?.locations?.length ?? 0} locations`);
+
+  const self = await j(await fetch(`${BASE}/api/v1/attendance?per_page=1`, { headers: { ...H, "x-demo-user-id": "user-vis-01" } }));
+  const targetList = self?.data?.self?.checkInTargets ?? [];
+  ok("a visitor may punch at any planned shop of the day", targetList.filter(target => target.kind === "visit").length > 1, `${targetList.length} targets`);
+
+  const report = await j(await fetch(`${BASE}/api/v1/attendance/report`, { headers: H }));
+  const rep = report?.data;
+  ok("attendance report totals match the daily buckets",
+    rep?.totals?.minutes === rep?.daily?.reduce((sum, day) => sum + day.minutes, 0),
+    `${rep?.totals?.minutes ?? "-"} minutes`);
+  ok("attendance report exposes anomalies and a forecast", Array.isArray(rep?.issues) && typeof rep?.forecast?.pace === "number");
+
+  // out-of-geofence punch is rejected with the list of allowed places
+  const far = await fetch(`${BASE}/api/v1/attendance`, {
+    method: "POST", headers: { ...H, "x-demo-user-id": "user-vis-01", "content-type": "application/json" },
+    body: JSON.stringify({ action: "check_in", location: { lat: 32.0, lng: 51.0, accuracy: 10 } }),
+  });
+  ok("a punch far from every allowed place is refused", far.status === 422);
+
+  // a manual correction needs edit rights: a visitor is refused
+  const manual = await fetch(`${BASE}/api/v1/attendance`, {
+    method: "POST", headers: { ...H, "x-demo-user-id": "user-vis-01", "content-type": "application/json" },
+    body: JSON.stringify({ action: "manual", userId: "user-vis-02", date: "2026-01-05", checkIn: "08:30", reason: "smoke" }),
+  });
+  ok("manual attendance corrections are manager-only", manual.status === 403);
+}
+
 // custom report: rows carry both orders and value; window is respected by construction
 const rep = await fetch(`${BASE}/api/v1/reports/custom`, { method: "POST", headers: H, body: JSON.stringify({ metric: "sales", dimension: "day", days: 7 }) });
 const repBody = await j(rep);

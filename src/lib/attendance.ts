@@ -1,7 +1,7 @@
 import { haversineM, type LngLat } from "@/infrastructure/maps/geo";
 import { HQ } from "@/infrastructure/mock/reference-data";
 import type {
-  Attendance, AttendanceMode, AttendanceShift, AttendanceTarget, DemoDataset, User,
+  Attendance, AttendanceMode, AttendanceSettings, AttendanceShift, AttendanceTarget, DemoDataset, User, WorkLocation,
 } from "@/lib/types";
 
 export { ATTENDANCE_TIMEZONE } from "@/lib/timezone";
@@ -43,6 +43,38 @@ const FIXED_WORKING_DAYS = new Set(
     .split(",").map(day => day.trim()).filter(day => WEEKDAY_KEYS.has(day)),
 );
 
+/** Defaults for the self-service attendance policy (all of it is editable in Settings). */
+export function defaultAttendanceSettings(): AttendanceSettings {
+  return {
+    allowVisitPunch: true,
+    allowOfficePunch: true,
+    fixedStaffUseOffice: true,
+    visitRadiusM: ATTENDANCE_GEOFENCE_RADIUS_M,
+    officeRadiusM: ATTENDANCE_GEOFENCE_RADIUS_M,
+    maxAccuracyM: ATTENDANCE_MAX_GPS_ACCURACY_M,
+    graceMinutes: ATTENDANCE_GRACE_MINUTES,
+    allowWithoutGps: false,
+    overtimeAfterMinutes: 9 * 60,
+    standardDailyMinutes: 8 * 60,
+    shiftStart: VISITOR_SHIFT_START,
+    shiftEnd: VISITOR_SHIFT_END,
+    updatedAt: null, updatedBy: null,
+  };
+}
+
+/** Settings of a dataset, falling back to defaults for datasets seeded before the field existed. */
+export const attendanceSettingsOf = (ds: Pick<DemoDataset, "attendanceSettings">): AttendanceSettings =>
+  ({ ...defaultAttendanceSettings(), ...(ds.attendanceSettings ?? {}) });
+
+/** The office/warehouse a person may punch from (first active location they are allowed to use). */
+export function officeLocationFor(ds: DemoDataset, user: User): WorkLocation | null {
+  const settings = attendanceSettingsOf(ds);
+  if (user.role === "visitor" ? !settings.allowOfficePunch : !settings.fixedStaffUseOffice) return null;
+  return (ds.workLocations ?? []).find(location =>
+    location.active && (!location.visitorIds?.length || location.visitorIds.includes(user.id)),
+  ) ?? null;
+}
+
 export const ATTENDANCE_FIXED_HQ: AttendanceTarget = {
   label: process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_NAME || HQ.name,
   lat: coordinateValue(process.env.NEXT_PUBLIC_ATTENDANCE_FIXED_HQ_LAT, HQ.lat, -90, 90),
@@ -73,8 +105,18 @@ export function attendanceModeFor(user: Pick<User, "role">): AttendanceMode {
   return user.role === "visitor" ? "route_visitor" : "fixed_staff";
 }
 
-export function getAttendanceShift(now: Date, mode: AttendanceMode): AttendanceShift {
+export function getAttendanceShift(
+  now: Date,
+  mode: AttendanceMode,
+  settings: AttendanceSettings = defaultAttendanceSettings(),
+): AttendanceShift {
   const weekday = weekdayFormatter.format(now);
+  if (mode === "route_visitor" && settings.shiftStart && settings.shiftEnd) {
+    return {
+      start: settings.shiftStart, end: settings.shiftEnd, workingDay: true,
+      graceMinutes: settings.graceMinutes, timezone: ATTENDANCE_TIMEZONE,
+    };
+  }
   if (mode === "route_visitor") {
     return { start: VISITOR_SHIFT_START, end: VISITOR_SHIFT_END, workingDay: true, graceMinutes: ATTENDANCE_GRACE_MINUTES, timezone: ATTENDANCE_TIMEZONE };
   }
@@ -110,45 +152,97 @@ export function classifyAttendanceCheckOut(
   };
 }
 
-function targetFromCustomer(ds: DemoDataset, customerId: string, labelPrefix: string): AttendanceTarget | null {
-  const customer = ds.customers.find(c => c.id === customerId);
-  if (!customer || customer.lat == null || customer.lng == null) return null;
-  return { label: `${labelPrefix}: ${customer.name}`, lat: customer.lat, lng: customer.lng };
+/**
+ * Every place a person is allowed to punch today, in priority order:
+ *   1. the planned shops of the day (first stop for check-in, last stop for check-out),
+ *   2. the office/warehouse they are allowed to use (when the policy allows it).
+ * The UI shows the list and the API accepts a punch near *any* of them, which is what the
+ * field actually needs: a visitor standing at shop #3 must not be refused because the
+ * geofence is pinned to shop #1.
+ */
+export function getAttendanceTargets(
+  ds: DemoDataset,
+  user: User,
+  action: "check_in" | "check_out",
+  dateKey: string,
+): AttendanceTarget[] {
+  const settings = attendanceSettingsOf(ds);
+  const targets: AttendanceTarget[] = [];
+
+  if (user.role === "visitor" && settings.allowVisitPunch) {
+    const route = ds.routes
+      .filter(r => r.visitorId === user.id && r.date.slice(0, 10) === dateKey && r.status !== "cancelled")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    const routeStops = route ? [...route.stops].sort((a, b) => a.sequence - b.sequence) : [];
+    const routeCustomers = routeStops
+      .map(stop => ds.customers.find(c => c.id === stop.customerId))
+      .filter((c): c is NonNullable<typeof c> => !!c && c.lat != null && c.lng != null);
+
+    if (routeCustomers.length) {
+      const ordered = action === "check_in" ? routeCustomers : [...routeCustomers].reverse();
+      for (const customer of ordered) {
+        targets.push({
+          kind: "visit", customerId: customer.id, radiusM: settings.visitRadiusM,
+          label: `${action === "check_in" ? "ویزیت" : "ویزیت"}: ${customer.name}`,
+          lat: customer.lat!, lng: customer.lng!,
+        });
+      }
+    } else {
+      // A visitor may have today's planned visits without a route record.
+      const visits = ds.visits
+        .filter(v => v.visitorId === user.id && v.status !== "cancelled" && tehranDateKey(new Date(v.plannedAt)) === dateKey)
+        .sort((a, b) => a.plannedAt.localeCompare(b.plannedAt));
+      const ordered = action === "check_in" ? visits : [...visits].reverse();
+      const seen = new Set<string>(targets.map(target => target.customerId ?? ""));
+      for (const visit of ordered) {
+        if (seen.has(visit.customerId)) continue;
+        const customer = ds.customers.find(c => c.id === visit.customerId);
+        if (!customer || customer.lat == null || customer.lng == null) continue;
+        seen.add(customer.id);
+        targets.push({
+          kind: "visit", customerId: customer.id, radiusM: settings.visitRadiusM,
+          label: `ویزیت: ${customer.name}`, lat: customer.lat, lng: customer.lng,
+        });
+      }
+    }
+  }
+
+  const office = officeLocationFor(ds, user);
+  if (office) {
+    targets.push({
+      kind: "office", customerId: null, radiusM: office.radiusM || settings.officeRadiusM,
+      label: `دفتر / محل ثابت: ${office.name}`, lat: office.lat, lng: office.lng,
+    });
+  }
+
+  if (!targets.length && user.role !== "visitor") {
+    targets.push({ ...ATTENDANCE_FIXED_HQ, kind: "office", radiusM: settings.officeRadiusM, customerId: null });
+  }
+  return targets;
 }
 
+/** Backwards-compatible single target: the closest allowed place to a requested action. */
 export function getAttendanceTarget(
   ds: DemoDataset,
   user: User,
   action: "check_in" | "check_out",
   dateKey: string,
 ): AttendanceTarget | null {
-  if (user.role !== "visitor") return ATTENDANCE_FIXED_HQ;
+  const targets = getAttendanceTargets(ds, user, action, dateKey);
+  return targets.find(target => target.kind === "visit") ?? targets[0] ?? null;
+}
 
-  const route = ds.routes
-    .filter(r => r.visitorId === user.id && r.date.slice(0, 10) === dateKey && r.status !== "cancelled")
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-  const routeStops = route
-    ? [...route.stops].sort((a, b) => a.sequence - b.sequence)
-    : [];
-  const routeCustomers = routeStops
-    .map(stop => ds.customers.find(c => c.id === stop.customerId))
-    .filter((c): c is NonNullable<typeof c> => !!c && c.lat != null && c.lng != null);
-
-  if (routeCustomers.length) {
-    const customer = action === "check_in" ? routeCustomers[0] : routeCustomers[routeCustomers.length - 1];
-    return { label: `${action === "check_in" ? "اولین ویزیت" : "آخرین ویزیت"}: ${customer.name}`, lat: customer.lat!, lng: customer.lng! };
+/** The allowed target closest to a reported position, with its distance in metres. */
+export function nearestAttendanceTarget(
+  point: LngLat,
+  targets: AttendanceTarget[],
+): { target: AttendanceTarget; distanceM: number } | null {
+  let best: { target: AttendanceTarget; distanceM: number } | null = null;
+  for (const target of targets) {
+    const distanceM = distanceToAttendanceTarget(point, target);
+    if (!best || distanceM < best.distanceM) best = { target, distanceM };
   }
-
-  // A visitor may have today's planned visits without a route record. Use their first/last geocoded visit.
-  const visits = ds.visits
-    .filter(v => v.visitorId === user.id && v.status !== "cancelled" && tehranDateKey(new Date(v.plannedAt)) === dateKey)
-    .sort((a, b) => a.plannedAt.localeCompare(b.plannedAt));
-  const orderedVisits = action === "check_in" ? visits : [...visits].reverse();
-  for (const visit of orderedVisits) {
-    const target = targetFromCustomer(ds, visit.customerId, action === "check_in" ? "اولین ویزیت" : "آخرین ویزیت");
-    if (target) return target;
-  }
-  return null;
+  return best;
 }
 
 export function distanceToAttendanceTarget(point: LngLat, target: AttendanceTarget): number {

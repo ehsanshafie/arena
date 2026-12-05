@@ -31,9 +31,12 @@ function isSaneDataset(v: unknown): v is DemoDataset {
     "users", "territories", "customers", "products", "visits", "orders", "routes", "tasks",
     "attendance", "notifications", "activities", "locations", "customerFieldGroups",
     "customerFieldDefinitions", "catalog", "promotions", "automationRules", "visitFormDefinitions", "visitFormResponses", "stopReviews", "reportTemplates",
-    "commissionGrades", "visitorCompensation", "salesTargets",
+    "commissionGrades", "visitorCompensation", "salesTargets", "workLocations",
   ];
-  return arrays.every(k => Array.isArray(d[k])) && d.seedVersion === SEED_VERSION;
+  // `attendanceSettings` is an object, not a list — validate its shape separately so a
+  // snapshot is never rejected (and silently re-seeded) because of a type mix-up.
+  const settingsOk = !!d.attendanceSettings && typeof d.attendanceSettings === "object" && !Array.isArray(d.attendanceSettings);
+  return arrays.every(k => Array.isArray(d[k])) && settingsOk && d.seedVersion === SEED_VERSION;
 }
 
 /**
