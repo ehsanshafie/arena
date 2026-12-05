@@ -16,6 +16,7 @@ import {
   MARKET_BRANDS, MARKET_ONLY_PRODUCTS,
 } from "./reference-data";
 import { defaultAccessControlState } from "@/lib/access-control";
+import { seedCommissionGrades, seedSalesTargets, seedVisitorCompensation } from "./compensation-seed";
 import { normalizeName } from "@/lib/catalog";
 import type { CatalogEntity, CustomerMarketLine, PaymentDocument } from "@/lib/types";
 const BRAND_POOL_SAFE = BRAND_POOL;
@@ -706,6 +707,9 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     if (product && product.stock < qty) product.stock = qty + Math.max(20, Math.round(qty * 0.25));
   }
 
+  // Compensation policy is seeded *after* the orders so targets can be derived from real run-rate.
+  const salesTargets = seedSalesTargets(now, visitors, customers, orders);
+
   return {
     users, territories, customers, products, visits, orders, routes, tasks,
     attendance, notifications, activities, locations,
@@ -719,6 +723,9 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     stopReviews: [],
     reportTemplates: [],
     accessControl: defaultAccessControlState(),
+    commissionGrades: seedCommissionGrades(now),
+    visitorCompensation: seedVisitorCompensation(visitors, salesTargets),
+    salesTargets,
     seedVersion: DEMO_SEED_VERSION, generatedAt: iso(now),
   };
 }

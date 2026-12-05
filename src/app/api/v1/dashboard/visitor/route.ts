@@ -2,13 +2,14 @@ import { NextRequest } from "next/server";
 import { ok, withErrors, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 import { canPlanCustomer } from "@/lib/visit-planning";
-import { requireAuth } from "@/lib/server-auth";
+import { requireAuth, sessionCanView } from "@/lib/server-auth";
 import { OPEN_STATUSES } from "@/lib/order-workflow";
 import {
   attendanceModeFor, getAttendanceShift, getAttendanceTarget, tehranDateKey,
   ATTENDANCE_GEOFENCE_RADIUS_M, ATTENDANCE_MAX_GPS_ACCURACY_M,
 } from "@/lib/attendance";
 import type { AttendanceSelfState, VisitStatus } from "@/lib/types";
+import { buildCommissionSummary, buildGradeCoverage, buildCustomerTargets, currentPeriodKey, periodLabel, shiftPeriod } from "@/lib/commissions";
 
 const VISIT_PENDING = new Set<VisitStatus>(["planned", "assigned"]);
 
@@ -100,9 +101,43 @@ export const GET = withErrors(async (req: NextRequest) => {
     todaySales: nonCancelledTodayOrders.reduce((total, order) => total + order.total, 0),
   };
 
+  // ── compensation snapshot: the visitor always knows where they stand this month ──
+  const period = currentPeriodKey(now);
+  const compensation = buildCommissionSummary(ds, visitor.id, period);
+  const shopPlan = buildCustomerTargets(ds, period)
+    .filter(row => row.assignedVisitorId === visitor.id)
+    .sort((a, b) => b.sales - a.sales)
+    .slice(0, 6)
+    .map(row => ({
+      customerId: row.target.ownerId, customerName: row.customerName, amount: row.target.amount,
+      sales: row.sales, achievedPct: row.achievedPct, visitTarget: row.target.visitTarget ?? null,
+      note: row.target.note ?? "",
+    }));
+  const gradeCoverage = buildGradeCoverage(ds, period);
+  const commission = sessionCanView(auth.session, "commissions") ? {
+    period,
+    periodLabel: periodLabel(period),
+    previousPeriod: shiftPeriod(period, -1),
+    periodLabelPrevious: periodLabel(shiftPeriod(period, -1)),
+    sales: compensation.sales,
+    commission: compensation.commission,
+    zeroRatedSales: compensation.zeroRatedSales,
+    baseRatePct: compensation.baseRatePct,
+    targetAmount: compensation.targetAmount,
+    targetAchievedPct: compensation.targetAchievedPct,
+    targetRemaining: compensation.targetRemaining,
+    bonus: compensation.bonus,
+    trend: compensation.trend,
+    bySource: compensation.bySource.slice(0, 5),
+    byProduct: compensation.byProduct.slice(0, 5),
+    coverage: gradeCoverage,
+    shopPlan,
+  } : null;
+
   return ok({
     date,
     visitor: { id: visitor.id, name: visitor.name, title: visitor.title, dailyTarget: visitor.dailyTarget },
+    commission,
     self,
     route: routeWithStops,
     visits: visitDetails,

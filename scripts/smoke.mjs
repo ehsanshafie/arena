@@ -44,6 +44,24 @@ for (const [label, path] of [
   ok(label, r.status === 200 && b?.success === true, `HTTP ${r.status}`);
 }
 
+// commissions: policy + dashboard are scoped and internally consistent
+{
+  const policy = await j(await fetch(`${BASE}/api/v1/commissions/policy`, { headers: H }));
+  ok("commission policy returns grades and options", policy?.success === true && Array.isArray(policy.data.grades) && Array.isArray(policy.data.options.visitors), `${policy?.data?.grades?.length ?? 0} grades`);
+  const dash = await j(await fetch(`${BASE}/api/v1/commissions/dashboard`, { headers: H }));
+  const d = dash?.data;
+  ok("commission dashboard returns summary + targets", dash?.success === true && !!d?.summary && !!d?.targets, `sales ${d?.summary?.sales ?? "-"}`);
+  ok("commission dashboard daily series adds up to sales", Array.isArray(d?.daily) && (d.daily.at(-1)?.cumulative ?? -1) === (d?.summary?.sales ?? 0));
+  ok("commission lines never pay more than net", Array.isArray(d?.lines) && d.lines.every(line => line.commission <= line.net));
+  const targets = await j(await fetch(`${BASE}/api/v1/commissions/targets`, { headers: H }));
+  ok("commission targets list visitors", targets?.success === true && Array.isArray(targets.data.visitors) && targets.data.visitors.length > 0);
+  const visitorHeaders = { ...H, "x-demo-user-id": "user-vis-01" };
+  const own = await j(await fetch(`${BASE}/api/v1/commissions/dashboard?visitorId=user-vis-01`, { headers: visitorHeaders }));
+  ok("a visitor sees their own commission only", own?.success === true && own.data.visitors.length === 1 && own.data.visitors[0].id === "user-vis-01");
+  const other = await fetch(`${BASE}/api/v1/commissions/dashboard?visitorId=user-vis-02`, { headers: visitorHeaders });
+  ok("a visitor asking about another visitor ⇒ 403", other.status === 403);
+}
+
 // custom report: rows carry both orders and value; window is respected by construction
 const rep = await fetch(`${BASE}/api/v1/reports/custom`, { method: "POST", headers: H, body: JSON.stringify({ metric: "sales", dimension: "day", days: 7 }) });
 const repBody = await j(rep);

@@ -23,6 +23,7 @@ const ds = (over: Partial<DemoDataset>): DemoDataset => ({
   customerFieldGroups: [], customerFieldDefinitions: [], catalog: [], promotions: [], automationRules: [],
   visitFormDefinitions: [], visitFormResponses: [], stopReviews: [], reportTemplates: [],
   accessControl: { defaults: { sales_supervisor: {}, visitor: {} }, overrides: {}, updatedAt: null, updatedBy: null },
+  commissionGrades: [], visitorCompensation: [], salesTargets: [],
   seedVersion: 8, generatedAt: iso(0),
   ...over,
 });

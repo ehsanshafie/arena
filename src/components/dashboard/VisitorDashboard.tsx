@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle, ArrowLeft, BriefcaseBusiness, CalendarCheck2, Check, Clock3, MapPin,
-  Navigation, PackageCheck, Phone, Route as RouteIcon, ShoppingCart, Target,
+  Navigation, PackageCheck, Phone, Route as RouteIcon, ShoppingCart, Target, Coins, Store,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { useAuth } from "@/lib/store/auth";
 import { Badge, Button, Card, CardHeader, KpiCard, Spinner, useToast } from "@/components/ui";
-import { formatJalali, formatToman, formatTime, toFaDigits } from "@/lib/format";
+import { GradeMix, TargetBar, TargetRing } from "@/components/commissions/CommissionCharts";
+import { cn, formatJalali, formatToman, formatTime, toFaDigits } from "@/lib/format";
 import {
   ORDER_STATUS_LABELS, TASK_PRIORITY_LABELS, VISIT_STATUS_LABELS,
   type AttendanceSelfState, type Order, type RouteStatus, type SalesRoute,
@@ -34,11 +35,24 @@ export interface VisitorDashboardData {
   visits: VisitorVisit[];
   tasks: VisitorTask[];
   recentOrders: VisitorOrder[];
+  commission: VisitorCommissionBlock | null;
   summary: {
     visitsTotal: number; visitsPending: number; visitsInProgress: number; visitsCompleted: number;
     visitsMissed: number; openTasks: number; overdueTasks: number; todayOrders: number;
     pendingOrders: number; todaySales: number;
   };
+}
+
+export interface VisitorCommissionBlock {
+  period: string; periodLabel: string; previousPeriod: string; periodLabelPrevious: string;
+  sales: number; commission: number; zeroRatedSales: number; baseRatePct: number;
+  targetAmount: number | null; targetAchievedPct: number | null; targetRemaining: number;
+  bonus: { earned: number; label: string | null; tiers: Array<{ minAchievedPct: number; bonusAmount: number; label: string }> };
+  trend: Array<{ periodKey: string; label: string; sales: number; commission: number }>;
+  bySource: Array<{ key: string; label: string; sales: number; commission: number; ratePct: number; level: number }>;
+  byProduct: Array<{ productId: string; label: string; sales: number; qty: number; commission: number; ratePct: number; source: string }>;
+  coverage: { zeroRated: Array<{ productId: string; name: string; sales: number }>; baseRated: Array<{ productId: string; name: string; sales: number }>; graded: Array<{ productId: string; name: string; sales: number }> };
+  shopPlan: Array<{ customerId: string; customerName: string; amount: number; sales: number; achievedPct: number | null; visitTarget: number | null; note: string }>;
 }
 
 const routeStatusTone = (status: RouteStatus): "green" | "amber" | "sky" | "slate" | "rose" => {
@@ -118,6 +132,66 @@ export function VisitorDashboard() {
         <KpiCard label="فروش سفارش‌های امروز" value={formatToman(data.summary.todaySales, true)} icon={ShoppingCart} tone="brand" />
       </section>
 
+      {/* ── پورسانت و تارگت ماه: هم نموداری، هم فهرستی ── */}
+      {data.commission && (
+      <section aria-label="پورسانت و تارگت ماه" className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <Card>
+          <CardHeader title="تارگت و پورسانت ماه" icon={Coins}
+            subtitle={`${data.commission.periodLabel} · هر فروش تأییدشده در همین ماه`}
+            action={<Link href="/commissions" className="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand-700 hover:underline">جزئیات<ArrowLeft size={14} /></Link>} />
+          <div className="flex flex-wrap items-center gap-4">
+            <TargetRing achievedPct={data.commission.targetAchievedPct} size={112} label="تحقق تارگت" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Row label="فروش تأییدشده" value={formatToman(data.commission.sales)} />
+              <Row label="پورسانت محاسبه‌شده" value={formatToman(data.commission.commission)} tone="emerald" />
+              <Row label="تارگت ماه" value={data.commission.targetAmount ? formatToman(data.commission.targetAmount) : "تعیین نشده"} />
+              <Row label={data.commission.targetAmount ? "مانده تا تارگت" : "فروش بدون پورسانت"} tone="amber"
+                value={data.commission.targetAmount ? formatToman(data.commission.targetRemaining) : formatToman(data.commission.zeroRatedSales)} />
+              {data.commission.bonus.earned > 0 && <Row label="پاداش تارگت" value={formatToman(data.commission.bonus.earned)} tone="emerald" />}
+            </div>
+          </div>
+          <div className="mt-3 border-t border-slate-100 pt-2">
+            <div className="mb-1 flex items-center justify-between text-[9px] text-slate-400">
+              <span>سهم گریدها از پورسانت</span>
+              <span className="font-num">نرخ پایه {toFaDigits(data.commission.baseRatePct)}٪</span>
+            </div>
+            <GradeMix rows={data.commission.bySource.map(source => ({ key: source.key, label: source.label, commission: source.commission, ratePct: source.ratePct }))} />
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="طرح مغازه‌های من" icon={Store}
+            subtitle={`${toFaDigits(data.commission.shopPlan.length)} مغازه با تارگت در ${data.commission.periodLabel}`} />
+          {data.commission.shopPlan.length === 0
+            ? <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-[10px] text-slate-400">برای مغازه‌های شما این ماه طرح فروشی تعیین نشده است.</p>
+            : <ul className="space-y-2">
+              {data.commission.shopPlan.map(shop => (
+                <li key={shop.customerId} className="rounded-xl border border-slate-200 px-2.5 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link href={`/customers/${shop.customerId}`} className="min-w-0 truncate text-[11px] font-extrabold text-slate-800 hover:text-brand-700">{shop.customerName}</Link>
+                    <span className={cn("shrink-0 rounded-full px-1.5 text-[9px] font-extrabold font-num",
+                      (shop.achievedPct ?? 0) >= 100 ? "bg-emerald-50 text-emerald-700" : (shop.achievedPct ?? 0) >= 70 ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-600")}>
+                      {shop.achievedPct == null ? "—" : `${toFaDigits(Math.round(shop.achievedPct))}٪`}
+                    </span>
+                  </div>
+                  <div className="mt-1"><TargetBar sales={shop.sales} target={shop.amount} compact /></div>
+                  <div className="mt-1 flex items-center justify-between text-[8.5px] text-slate-400 font-num">
+                    <span>{formatToman(shop.sales, true)}</span>
+                    <span>{formatToman(shop.amount, true)}</span>
+                  </div>
+                  {(shop.visitTarget != null || shop.note) && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-[8.5px] text-slate-500">
+                      {shop.visitTarget != null && <span className="rounded bg-slate-100 px-1">هدف {toFaDigits(shop.visitTarget)} ویزیت</span>}
+                      {shop.note && <span className="truncate">{shop.note}</span>}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>}
+        </Card>
+      </section>
+      )}
+
       <Card className="overflow-hidden">
         <CardHeader title="ویزیت‌های امروز" subtitle="از اینجا مراجعه را شروع کنید و نتیجه یا سفارش را ثبت کنید" icon={CalendarCheck2} action={<Link href="/visits" className="text-xs font-bold text-brand-700 hover:underline">همهٔ ویزیت‌ها</Link>} />
         {data.visits.length ? <ul className="divide-y divide-slate-100">{data.visits.map(visit => <li key={visit.id} className="flex flex-wrap items-center gap-3 p-4">
@@ -182,6 +256,17 @@ export function VisitorDashboard() {
         <div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-white text-brand-700"><CalendarCheck2 size={19} /></span><div><p className="text-xs font-extrabold text-slate-800">حضور و غیاب امروز</p><p className="mt-0.5 text-[10px] text-slate-500">{record?.checkOut ? `ورود ${formatTime(record.checkIn)} · خروج ${formatTime(record.checkOut)}` : record?.checkIn ? `ورود ثبت شده: ${formatTime(record.checkIn)} · خروج ثبت نشده` : `هنوز ورود ثبت نشده · مقصد: ${data.self.checkInTarget?.label ?? "مسیر امروز"}`}</p></div></div>
         <Link href="/attendance" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 shadow-sm transition-colors hover:border-brand-300 hover:text-brand-700">{checkedOut ? "مشاهدهٔ حضور" : nextAttendanceAction === "check_out" ? "ثبت خروج" : "ثبت ورود"}<ArrowLeft size={14} /></Link>
       </Card>
+    </div>
+  );
+}
+
+/** Small labelled money row used inside the commission card. */
+function Row({ label, value, tone = "slate" }: { label: string; value: string; tone?: "slate" | "emerald" | "amber" }) {
+  const tones = { slate: "text-slate-800", emerald: "text-emerald-700", amber: "text-amber-700" } as const;
+  return (
+    <div className="flex items-center justify-between gap-2 text-[10px]">
+      <span className="text-slate-400">{label}</span>
+      <span className={cn("font-num font-extrabold", tones[tone])}>{value}</span>
     </div>
   );
 }

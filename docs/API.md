@@ -230,6 +230,25 @@
 
 موتور اعمال (فرانت برای پیش‌نمایش؛ سرور مبالغ را دوباره محاسبه می‌کند): اولویت بالاتر اول اعمال می‌شود؛ هر پروموشن تعداد/مبلغ محرک را مصرف می‌کند؛ هر کالای هدیه فقط یک‌بار در سفارش اعطا می‌شود (`conflict_gift`)؛ پروموشن منقضی/غیرفعال با دلیل صریح رد می‌شود. پروموشن هرگز از مبلغ پرداختی کم نمی‌کند — اقلام هدیه جداگانه و با `reason` گزارش می‌شوند.
 
+### پورسانت، گریدبندی و تارگت — `/commissions/*`
+
+| متد | مسیر | توضیح |
+|---|---|---|
+| GET | `/commissions/policy` | سیاست پورسانت: `{ grades[], compensation[], options{products,categories,brands,visitors}, maxRatePct }` |
+| POST | `/commissions/policy` | `action` ∈ `saveGrade` / `deleteGrade` / `saveCompensation` — نیازمند `commissions.edit`؛ خطاها: `404 NOT_FOUND`، `422 UNKNOWN_TARGET|UNKNOWN_VISITOR|INVALID_DATE` |
+| GET | `/commissions/targets?period=YYYY-MM` | تارگت‌های ماه: `{ period, periodLabel, previousPeriod, visitors[], customers[], summary }` — هر ردیف شامل فروش تأییدشده و درصد تحقق |
+| POST | `/commissions/targets` | `action` ∈ `save` / `delete` / `copyPrevious` (کپی از ماه قبل؛ `overwrite` اختیاری) |
+| GET | `/commissions/dashboard?period=YYYY-MM&visitorId=…` | داشبورد کامل: `{ summary, targets, lines, shopTargets, board, daily, meta }` — ویزیتور فقط خودش (درخواست دیگران ⇒ `403`)، سرپرست تیم خود، مدیر همه |
+
+**قواعد محاسبه** (پیاده‌سازی مرجع: `src/lib/commissions.ts`؛ سند کامل: `docs/COMMISSIONS.md`):
+
+1. فقط فروش **تأییدشده** (`approved`, `accounting_approved`, `warehouse_approved`, `processing`, `shipped`, `completed`) محاسبه می‌شود.
+2. ترتیب تشخیص گرید: **کالا → برند → دسته‌بندی**؛ در یک سطح، گریدی که ویزیتور را صریح نام برده بر گرید عمومی، سپس `priority` بالاتر، سپس `ratePct` بالاتر.
+3. بدون گرید ⇒ `baseRatePct` همان ویزیتور.
+4. `ratePct = 0` گرید معتبر است: در تارگت حساب می‌شود، پورسانت پرداخت نمی‌شود (`zeroRatedSales`).
+5. `commission = round(net × ratePct / 100)`؛ `net` پس از تخفیف سطری و بدون اقلام هدیه.
+6. ماهِ پورسانت = ماه **تأیید** سفارش (نه ثبت)؛ سفارش منتقل‌شده با `transferred: true` علامت می‌خورد و دو بار شمرده نمی‌شود.
+
 ### قواعد و هشدارهای خودکار — `/rules`
 
 | متد | مسیر | توضیح |

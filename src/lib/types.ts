@@ -530,7 +530,115 @@ export interface DemoDataset {
   reportTemplates: ReportTemplate[];
   /** Configurable access levels for Supervisor/Visitor (Settings → سطح دسترسی‌ها). */
   accessControl: AccessControlState;
+  /** «گرید پورسانت» — admin-defined commission grades for products/categories/brands */
+  commissionGrades: CommissionGrade[];
+  /** per-visitor base rate + plan bonus tiers */
+  visitorCompensation: VisitorCompensation[];
+  /** sales targets for visitors and shops */
+  salesTargets: SalesTarget[];
   seedVersion: number; generatedAt: string;
+}
+
+// ─── Sales compensation: commission grades, targets and plans ───
+// How a visitor's monthly commission is calculated. The *admin* decides which grade
+// (0% … high %) applies to a product, a product category or a brand, and the *server*
+// always recomputes the money — the UI only previews it.
+
+/**
+ * Assignment scope of a commission grade.
+ *  - `product`  : one SKU wins over everything else
+ *  - `category` : all products of that category
+ *  - `brand`    : all products of that brand
+ */
+export type CommissionScope = "product" | "category" | "brand";
+
+/**
+ * A commission grade — «گرید پورسانت».
+ * `ratePct` is a *percentage of the net line total* paid to the visitor.
+ * `ratePct = 0` is a legitimate, deliberate value: the goods count towards the
+ * sales target but earn the visitor nothing (e.g. loss-leader cable).
+ * `active=false` keeps the row for history without applying it.
+ */
+export interface CommissionGrade {
+  id: string;
+  scope: CommissionScope;
+  /** product id / category name / brand name depending on `scope` */
+  target: string;
+  /** display name resolved at build time (never stored twice) — filled by the API */
+  targetLabel?: string;
+  ratePct: number;
+  /** which visitors the grade applies to; empty = every visitor */
+  visitorIds: string[];
+  /** optional validity window (ISO); null = always */
+  startsAt: string | null;
+  endsAt: string | null;
+  /** priority breaks ties when two grades of the same scope overlap (higher wins) */
+  priority: number;
+  active: boolean;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+  demo?: true;
+}
+
+/** One commission line: what a single product of a single order earned. */
+export interface CommissionLine {
+  orderId: string; orderCode: string; customerId: string; customerName: string;
+  productId: string; productName: string; qty: number;
+  /** net line total after discount (Rials) */
+  net: number;
+  /** applied grade, or null when the product falls in no grade and the base rate applies */
+  gradeId: string | null;
+  gradeLabel: string;
+  /** human explanation: «گرید برند سیمند ۳٪» / «نرخ پایه ۲٪» */
+  source: string;
+  ratePct: number;
+  commission: number;
+  /** the accounting period this line belongs to, `YYYY-MM` in Tehran time */
+  periodKey: string;
+  /** the period the order was *booked* in (may differ when a transfer happened) */
+  originalPeriodKey: string;
+  transferred: boolean;
+}
+
+export type TargetPeriodType = "month";
+
+/**
+ * A sales target — «تارگت».
+ * Targets are measured on *confirmed* sales (approved → completed) inside the period,
+ * and are either assigned to a visitor (salesperson) or to a customer (shop).
+ */
+export interface SalesTarget {
+  id: string;
+  ownerType: "visitor" | "customer";
+  ownerId: string;
+  periodType: TargetPeriodType;
+  /** `YYYY-MM` — Tehran calendar month key */
+  periodKey: string;
+  /** amount target in Rials */
+  amount: number;
+  /** optional unit/quantity target */
+  qty: number | null;
+  /** optional visit target (visitor targets only) */
+  visitTarget: number | null;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string | null;
+}
+
+/** Extra per-visitor commission settings (base rate, monthly target amount…). */
+export interface VisitorCompensation {
+  visitorId: string;
+  /** fallback rate when a product matches no grade */
+  baseRatePct: number;
+  /** optional monthly target in Rials — duplicated here so payroll needs one lookup */
+  monthlyTargetAmount: number | null;
+  /** monthly «plan» bonus tiers, evaluated on the achieved commission */
+  bonusTiers: Array<{ minAchievedPct: number; bonusAmount: number; label: string }>;
+  active: boolean;
+  note: string;
+  updatedAt: string;
 }
 
 // ─── API envelope ───
