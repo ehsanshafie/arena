@@ -7,7 +7,14 @@ export type VisitorStatus =
   | "online" | "offline" | "moving" | "at_customer" | "on_break"
   | "not_started" | "shift_completed" | "gps_disabled";
 export type VisitStatus = "planned" | "assigned" | "in_progress" | "completed" | "missed" | "cancelled" | "rescheduled";
-export type OrderStatus = "draft" | "submitted" | "pending_approval" | "approved" | "rejected" | "processing" | "completed" | "cancelled";
+/**
+ * Lifecycle: draft → pending_approval → approved (sales) → accounting_approved (finance)
+ * → warehouse_approved (stock issued) → processing (pick/pack) → shipped (on the road)
+ * → completed (delivered & settled). «shipped» without delivery is a legal resting state.
+ */
+export type OrderStatus =
+  | "draft" | "submitted" | "pending_approval" | "approved" | "rejected"
+  | "accounting_approved" | "warehouse_approved" | "processing" | "shipped" | "completed" | "cancelled";
 export type TaskStatus = "open" | "in_progress" | "done" | "overdue";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type RouteStatus = "planned" | "assigned" | "in_progress" | "completed" | "cancelled";
@@ -91,6 +98,69 @@ export interface OrderStatusHistoryEntry {
   note?: string | null;
 }
 
+// ─── Fulfilment: shipping, payment documents, quotation hold ───
+export type ShippingMethod = "van" | "pickup" | "courier" | "freight" | "customer_pickup" | "other";
+export const SHIPPING_METHOD_LABELS: Record<ShippingMethod, string> = {
+  van: "ماشین شرکت / وانت", pickup: "پیک موتوری", courier: "پیک شهری", freight: "باربری",
+  customer_pickup: "تحویل حضوری در انبار", other: "سایر",
+};
+
+export type PaymentDocumentKind = "receipt" | "deposit" | "cheque";
+export const PAYMENT_DOCUMENT_LABELS: Record<PaymentDocumentKind, string> = {
+  receipt: "سند دریافت", deposit: "واریز بانکی", cheque: "چک",
+};
+
+export interface Shipment {
+  method: ShippingMethod;
+  /** plate / courier name / freight company — free text */
+  carrier: string;
+  vehiclePlate?: string | null;
+  trackingNo?: string | null;
+  driverPhone?: string | null;
+  /** where it is going (may differ from the registered address) */
+  destination: string;
+  cost?: number | null;
+  notes?: string;
+  /** «HH:mm» planned/origin dispatch time on `shippedAt` */
+  dispatchTime?: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  /** who/when signed for the delivery */
+  deliveredTo?: string | null;
+  shippedBy: string | null;
+  updatedAt: string;
+}
+
+export interface PaymentDocument {
+  id: string;
+  kind: PaymentDocumentKind;
+  /** amount in integer Rials */
+  amount: number;
+  /** ISO instant the money/doc was received */
+  receivedAt: string;
+  /** cheque only: maturity/due date (ISO date) */
+  dueDate?: string | null;
+  /** bank name, branch, tracking number… */
+  reference?: string | null;
+  notes?: string;
+  /** cheque documents stay «در جریان» until the due date passes */
+  status: "pending" | "cleared" | "bounced" | "cancelled";
+  registeredBy: string;
+  registeredAt: string;
+  /** set by finance while verifying */
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
+}
+
+export interface QuotationHold {
+  /** ISO instant the price/stock is locked until */
+  expiresAt: string;
+  days: number;
+  createdBy: string;
+  createdAt: string;
+  note?: string;
+}
+
 export interface Order {
   id: string; code: string; customerId: string; visitorId: string; visitId: string | null;
   items: OrderItem[]; total: number; status: OrderStatus; notes: string;
@@ -101,6 +171,21 @@ export interface Order {
   stockCommitted?: boolean;
   /** Append-only lifecycle history for submit/approve/prepare/deliver/cancel/reject actions. */
   statusHistory?: OrderStatusHistoryEntry[];
+  /** finance verification (accounting desk) */
+  accountingApprovedAt?: string | null;
+  accountingApprovedBy?: string | null;
+  accountingNote?: string | null;
+  /** stock issue (warehouse desk) */
+  warehouseApprovedAt?: string | null;
+  warehouseApprovedBy?: string | null;
+  warehouseNote?: string | null;
+  shipment?: Shipment | null;
+  /** received money/documents — merchantable total = sum of amounts (excluding bounced/cancelled) */
+  payments?: PaymentDocument[];
+  /** quotation mode: price/stock locked for N days, no stock commitment until approved */
+  quotation?: QuotationHold | null;
+  /** true when the order was created as a quotation */
+  isQuotation?: boolean;
   createdAt: string; approvedAt: string | null; rejectedReason: string | null;
 }
 
@@ -474,8 +559,30 @@ export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
 };
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  draft: "پیش‌نویس", submitted: "ثبت‌شده", pending_approval: "در انتظار تأیید", approved: "تأیید شده",
-  rejected: "رد شده", processing: "در حال آماده‌سازی", completed: "تحویل‌شده", cancelled: "لغو شده",
+  draft: "پیش‌نویس", submitted: "ثبت‌شده", pending_approval: "در انتظار تأیید", approved: "تأیید فروش",
+  rejected: "رد شده", accounting_approved: "تأیید حسابداری", warehouse_approved: "تأیید انبار",
+  processing: "در حال آماده‌سازی", shipped: "ارسال‌شده", completed: "تحویل‌شده", cancelled: "لغو شده",
+};
+
+/** Short labels for dense rows/chips. */
+export const ORDER_STATUS_SHORT: Record<OrderStatus, string> = {
+  draft: "پیش‌نویس", submitted: "ثبت", pending_approval: "منتظر تأیید", approved: "تأیید فروش",
+  rejected: "رد", accounting_approved: "تأیید مالی", warehouse_approved: "تأیید انبار",
+  processing: "آماده‌سازی", shipped: "ارسال", completed: "تحویل", cancelled: "لغو",
+};
+
+/** Badge tone per status — one place so every screen agrees. */
+export const ORDER_STATUS_TONE: Record<OrderStatus, "slate" | "amber" | "sky" | "violet" | "green" | "rose"> = {
+  draft: "slate", submitted: "sky", pending_approval: "amber", approved: "sky",
+  rejected: "rose", accounting_approved: "violet", warehouse_approved: "violet",
+  processing: "amber", shipped: "sky", completed: "green", cancelled: "rose",
+};
+
+/** Human-readable stage grouping used by lists, badges and the detail timeline. */
+export const ORDER_STATUS_STAGE: Record<OrderStatus, "sales" | "finance" | "warehouse" | "logistics" | "closed"> = {
+  draft: "sales", submitted: "sales", pending_approval: "sales", approved: "sales", rejected: "closed",
+  accounting_approved: "finance", warehouse_approved: "warehouse", processing: "warehouse",
+  shipped: "logistics", completed: "closed", cancelled: "closed",
 };
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -495,4 +602,7 @@ export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
   present: "حاضر", late: "تأخیر", early_departure: "خروج زودتر", absent: "غایب", on_break: "استراحت",
 };
 
-export const ORDER_STATUS_FLOW: OrderStatus[] = ["draft", "submitted", "pending_approval", "approved", "processing", "completed"];
+export const ORDER_STATUS_FLOW: OrderStatus[] = [
+  "draft", "submitted", "pending_approval", "approved", "accounting_approved",
+  "warehouse_approved", "processing", "shipped", "completed",
+];

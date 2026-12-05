@@ -2,8 +2,9 @@ import { expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/v1/visitors/[id]/route";
 import { demoStore } from "@/infrastructure/mock/store";
+import { CONFIRMED_SALE_STATUSES } from "@/lib/order-workflow";
 it("uses confirmed sales and actual linked orders for the visitor profile metrics",async()=>{
- const id="user-vis-01", ds=demoStore.data, visits=ds.visits.filter(v=>v.visitorId===id), orders=ds.orders.filter(o=>o.visitorId===id), sales=orders.filter(o=>["approved","processing","completed"].includes(o.status));
+ const id="user-vis-01", ds=demoStore.data, visits=ds.visits.filter(v=>v.visitorId===id), orders=ds.orders.filter(o=>o.visitorId===id), sales=orders.filter(o=>CONFIRMED_SALE_STATUSES.includes(o.status));
  const data=(await (await GET(new NextRequest(`http://localhost/api/v1/visitors/${id}`,{headers:{"x-demo-user-id":"user-gm-01"}}),{params:Promise.resolve({id})})).json()).data;
  const completed=visits.filter(v=>v.status==="completed");
  expect(data.stats.totalOrders).toBe(orders.length);

@@ -1,6 +1,7 @@
 import { ATTENDANCE_TIMEZONE, tehranDateKey } from "@/lib/attendance";
 import { detectStops, DEFAULT_MAX_GAP_MIN } from "@/lib/geo-intel";
 import { canPlanCustomer } from "@/lib/visit-planning";
+import { CONFIRMED_SALE_STATUSES } from "@/lib/order-workflow";
 import type { DemoDataset, User } from "@/lib/types";
 import type { ServerSession } from "@/lib/server-auth";
 
@@ -34,7 +35,7 @@ export function buildMap360(ds: DemoDataset, session: ServerSession, from: strin
   });
   const customerIds = new Set(customers.map(c => c.id));
   const visits = ds.visits.filter(v => ids.has(v.visitorId) && customerIds.has(v.customerId));
-  const orders = ds.orders.filter(o => ids.has(o.visitorId) && customerIds.has(o.customerId) && ["approved", "processing", "completed"].includes(o.status) && inRange(o.createdAt, from, to));
+  const orders = ds.orders.filter(o => ids.has(o.visitorId) && customerIds.has(o.customerId) && CONFIRMED_SALE_STATUSES.includes(o.status) && inRange(o.createdAt, from, to));
   const resultCustomers = customers.map(c => {
     const cv = visits.filter(v => v.customerId === c.id);
     const co = orders.filter(o => o.customerId === c.id);

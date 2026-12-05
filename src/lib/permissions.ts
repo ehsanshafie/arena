@@ -7,14 +7,14 @@ import { PERMISSION_ACCESS, allows, resolveLevel, type AccessControlState } from
 export type Permission =
   | "dashboard.view" | "map.view" | "visitors.view" | "visitors.manage"
   | "customers.view" | "customers.manage" | "visits.view" | "visits.manage"
-  | "orders.view" | "orders.create" | "orders.approve" | "orders.fulfill"
+  | "orders.view" | "orders.create" | "orders.approve" | "orders.accounting" | "orders.fulfill"
   | "products.manage" | "routes.view" | "routes.manage" | "territories.view" | "territories.manage"
   | "attendance.view" | "attendance.manage" | "tasks.view" | "tasks.manage"
   | "reports.view" | "notifications.view" | "settings.view" | "settings.manage" | "demo.reset";
 
 const ALL: Permission[] = [
   "dashboard.view","map.view","visitors.view","visitors.manage","customers.view","customers.manage",
-  "visits.view","visits.manage","orders.view","orders.create","orders.approve","orders.fulfill","products.manage","routes.view","routes.manage",
+  "visits.view","visits.manage","orders.view","orders.create","orders.approve","orders.accounting","orders.fulfill","products.manage","routes.view","routes.manage",
   "territories.view","territories.manage","attendance.view","attendance.manage","tasks.view","tasks.manage",
   "reports.view","notifications.view","settings.view","settings.manage","demo.reset",
 ];
@@ -23,7 +23,7 @@ export const PERMISSION_MATRIX: Record<Role, Permission[]> = {
   general_manager: ALL,
   sales_supervisor: [
     "dashboard.view","map.view","visitors.view","customers.view","customers.manage",
-    "visits.view","visits.manage","orders.view","orders.create","orders.approve","orders.fulfill",
+    "visits.view","visits.manage","orders.view","orders.create","orders.approve","orders.accounting","orders.fulfill",
     "routes.view","attendance.view","tasks.view","tasks.manage","reports.view","notifications.view","settings.view",
   ],
   operations_manager: [

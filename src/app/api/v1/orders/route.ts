@@ -55,6 +55,8 @@ const createSchema = z.object({
   items: z.array(itemSchema).min(1).max(100),
   notes: z.string().max(2000).optional().default(""),
   asDraft: z.boolean().optional(),
+  /** quotation mode: hold price/stock for N days (the order is created as a pre-invoice) */
+  quotationDays: z.number().int().min(1).max(90).optional(),
   gifts: z.array(giftSchema).max(20).optional().default([]),
   paymentMethod: z.enum(["cash", "card", "transfer", "cheque", "credit", "other"]).optional().default("transfer"),
   /** idempotency key from the client — replays the original order on duplicate submit */
@@ -217,6 +219,9 @@ export const POST = withErrors(async (req: NextRequest) => {
       }
       const createdAt = new Date().toISOString();
       const initialStatus = isDraft ? "draft" as const : "pending_approval" as const;
+      const quotation = d.quotationDays
+        ? { days: d.quotationDays, expiresAt: new Date(Date.now() + d.quotationDays * 86_400_000).toISOString(), createdBy: session.userId, createdAt: new Date().toISOString(), note: "پیش‌فاکتور: قیمت تا پایان مهلت معتبر است" }
+        : null;
       const o = {
         id: `order-${Date.now().toString(36)}`, code: `CH-${String(10000 + seq).padStart(5, "0")}`,
         customerId: d.customerId, visitorId, visitId: d.visitId ?? null,
@@ -226,8 +231,11 @@ export const POST = withErrors(async (req: NextRequest) => {
         clientRequestId: d.clientRequestId ?? null,
         stockCommitted,
         status: initialStatus,
-        statusHistory: [{ status: initialStatus, at: createdAt, userId: session.userId, userName: session.name }],
+        statusHistory: [{ status: initialStatus, at: createdAt, userId: session.userId, userName: session.name, note: quotation ? `پیش‌فاکتور با مهلت ${d.quotationDays} روز` : null }],
         createdAt, approvedAt: null, rejectedReason: null,
+        quotation,
+        isQuotation: !!quotation,
+        payments: [], shipment: null,
       };
       ds2.orders.push(o);
       if (o.visitId) { const v = ds2.visits.find(v => v.id === o.visitId); if (v) v.orderId = o.id; }

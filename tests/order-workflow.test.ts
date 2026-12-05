@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendOrderStatusHistory, canTransitionOrder } from "@/lib/order-workflow";
+import { appendOrderStatusHistory, canTransitionOrder, nextOrderStatus } from "@/lib/order-workflow";
 import type { Order } from "@/lib/types";
 
 const baseOrder: Pick<Order, "status" | "createdAt" | "visitorId" | "statusHistory"> = {
@@ -7,11 +7,25 @@ const baseOrder: Pick<Order, "status" | "createdAt" | "visitorId" | "statusHisto
 };
 
 describe("order lifecycle", () => {
-  it("allows the intended submit, approve, prepare and deliver sequence", () => {
+  it("walks submit → approve → finance → warehouse → prepare → ship → deliver", () => {
     expect(canTransitionOrder("draft", "pending_approval")).toBe(true);
     expect(canTransitionOrder("pending_approval", "approved")).toBe(true);
-    expect(canTransitionOrder("approved", "processing")).toBe(true);
-    expect(canTransitionOrder("processing", "completed")).toBe(true);
+    expect(canTransitionOrder("approved", "accounting_approved")).toBe(true);
+    expect(canTransitionOrder("accounting_approved", "warehouse_approved")).toBe(true);
+    expect(canTransitionOrder("warehouse_approved", "processing")).toBe(true);
+    expect(canTransitionOrder("warehouse_approved", "shipped")).toBe(true);
+    expect(canTransitionOrder("processing", "shipped")).toBe(true);
+    expect(canTransitionOrder("shipped", "completed")).toBe(true);
+    expect(nextOrderStatus("processing")).toBe("shipped");
+    expect(nextOrderStatus("completed")).toBeNull();
+  });
+
+  it("keeps the two desks non-skippable", () => {
+    expect(canTransitionOrder("approved", "warehouse_approved")).toBe(false);
+    expect(canTransitionOrder("approved", "processing")).toBe(false);
+    expect(canTransitionOrder("accounting_approved", "processing")).toBe(false);
+    expect(canTransitionOrder("processing", "completed")).toBe(false); // delivery follows shipping
+    expect(canTransitionOrder("shipped", "cancelled")).toBe(true); // goods can come back
   });
 
   it("does not allow skipping approval/fulfillment stages or reopening terminal orders", () => {

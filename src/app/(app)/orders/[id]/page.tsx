@@ -6,12 +6,14 @@ import { tehranDateKey } from "@/lib/attendance";
 import { RelatedDocuments } from "@/components/RelatedDocuments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowRight, ShoppingCart, CheckCircle2, XCircle, UserRound, Building2, Package, ClipboardCheck, Ban, Gift, CreditCard, PackageCheck, History,
+  ArrowRight, CheckCircle2, XCircle, UserRound, Building2, Package, ClipboardCheck, Gift, CreditCard, History,
 } from "lucide-react";
 import { api } from "@/infrastructure/api/client";
 import { Card, CardHeader, Badge, Button, Modal, Textarea, DemoBadge, Spinner, useToast } from "@/components/ui";
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
 import { ORDER_STATUS_LABELS, ORDER_PAYMENT_METHOD_LABELS, type Customer, type Order, type OrderGift, type OrderStatus, type Product, type Visit, type User } from "@/lib/types";
+import { OrderLifecycleStepper } from "@/components/orders/OrderLifecycleStepper";
+import { OrderFulfilmentPanel } from "@/components/orders/OrderFulfilmentPanel";
 import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
 import { can } from "@/lib/permissions";
@@ -22,6 +24,8 @@ type OrderDetail = Omit<Order, "items" | "gifts"> & {
   customer: Customer | null;
   visitor: User | null;
   visit: Visit | null;
+  accountingApprovedByName?: string | null;
+  warehouseApprovedByName?: string | null;
 };
 
 export default function OrderDetailPage() {
@@ -33,6 +37,7 @@ export default function OrderDetailPage() {
   const access = useAccess();
   const canApprove = can(user?.role, "orders.approve") && access.canEdit("order_approve");
   const canFulfill = can(user?.role, "orders.fulfill") && access.canEdit("order_fulfill");
+  const canAccounting = can(user?.role, "orders.accounting") && access.canEdit("order_accounting");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
@@ -57,12 +62,6 @@ export default function OrderDetailPage() {
     onSuccess: () => { toast("سفارش رد شد", "success"); setRejectOpen(false); qc.invalidateQueries({ queryKey: ["order", id] }); qc.invalidateQueries({ queryKey: ["orders-all"] }); qc.invalidateQueries({ queryKey: ["pending-approval-count"] }); },
     onError: (e) => toast(e instanceof Error ? e.message : "خطا در رد سفارش", "error"),
   });
-  const cancel = useMutation({
-    mutationFn: () => api.patch(`/orders/${id}`, { status: "cancelled" }),
-    onSuccess: () => { toast("سفارش لغو شد", "info"); qc.invalidateQueries({ queryKey: ["order", id] }); qc.invalidateQueries({ queryKey: ["orders-all"] }); },
-    onError: (error) => toast(error instanceof Error ? error.message : "لغو سفارش انجام نشد", "error"),
-  });
-
   if (isLoading) return <Spinner label="در حال بارگذاری سفارش…" />;
   if (isError || !o) return <Card className="p-8 text-center text-slate-500">سفارش یافت نشد.</Card>;
 
@@ -70,7 +69,6 @@ export default function OrderDetailPage() {
   const itemsTotal = o.items.reduce((s, it) => s + it.qty * it.unitPrice, 0);
   const discountTotal = itemsTotal - o.total;
   const isOwner = user?.id === o.visitorId;
-  const canCancelOrder = !["completed", "cancelled", "rejected"].includes(o.status) && (isOwner || canApprove || canFulfill);
   const statusEvents = o.statusHistory?.length ? o.statusHistory : [{
     status: o.status, at: o.approvedAt ?? o.createdAt, userId: o.visitorId,
     userName: o.visitor?.name ?? "ویزیتور", note: o.rejectedReason,
@@ -170,23 +168,28 @@ export default function OrderDetailPage() {
                 </div>
               ))}
             </div>
+            <div className="mt-2">
+              <OrderLifecycleStepper order={o} />
+            </div>
             {o.status === "draft" || o.status === "submitted" ? (
-              (isOwner || canApprove) && <Button className="mt-3 w-full" onClick={() => transition.mutate("pending_approval")} disabled={transition.isPending}><ClipboardCheck size={14} />ارسال برای تأیید</Button>
+              (isOwner || canApprove) && <Button className="mt-2 w-full" onClick={() => transition.mutate("pending_approval")} disabled={transition.isPending}><ClipboardCheck size={14} />ارسال برای تأیید</Button>
             ) : null}
             {canApprove && o.status === "pending_approval" && (
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <Button variant="success" onClick={() => approve.mutate()} disabled={approve.isPending}><CheckCircle2 size={15} />تأیید سفارش</Button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <Button variant="success" onClick={() => approve.mutate()} disabled={approve.isPending}><CheckCircle2 size={15} />تأیید فروش</Button>
                 <Button variant="danger" onClick={() => setRejectOpen(true)}><XCircle size={15} />رد سفارش</Button>
               </div>
             )}
-            {canFulfill && o.status === "approved" && <Button className="mt-3 w-full" onClick={() => transition.mutate("processing")} disabled={transition.isPending}><Package size={14} />شروع آماده‌سازی</Button>}
-            {canFulfill && o.status === "processing" && <Button variant="success" className="mt-3 w-full" onClick={() => transition.mutate("completed")} disabled={transition.isPending}><PackageCheck size={14} />ثبت تحویل به مشتری</Button>}
-            {canCancelOrder && <Button variant="ghost" size="sm" className="mt-2 w-full text-rose-500 hover:bg-rose-50" onClick={() => cancel.mutate()} disabled={cancel.isPending}><Ban size={13} />لغو سفارش</Button>}
             {o.status === "pending_approval" && !canApprove && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[10px] text-slate-500">تأیید این سفارش نیازمند مدیر یا سرپرست فروش است.</p>}
-            {o.status === "approved" && !canFulfill && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[10px] text-slate-500">ادامهٔ گردش سفارش توسط عملیات انجام می‌شود.</p>}
           </Card>
         </div>
       </div>
+
+      <OrderFulfilmentPanel
+        order={o}
+        permissions={{ canAccounting, canWarehouse: canFulfill, canApprove, canEdit: canAccounting || canFulfill || isOwner }}
+        onChange={() => { qc.invalidateQueries({ queryKey: ["order", id] }); }}
+      />
 
       <Link href={`/visit-planner?date=${tehranDateKey(new Date(o.createdAt))}`} className="inline-flex min-h-11 items-center text-xs font-bold text-brand-700 underline">مشاهدهٔ این روز در تقویم جامع</Link>
       <RelatedDocuments kind="order" id={id} />

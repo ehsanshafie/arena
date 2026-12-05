@@ -1,6 +1,7 @@
 // Dashboard analytics for the demo dataset. Business days use the configured attendance timezone.
 import type { DemoDataset, Order } from "@/lib/types";
 import { ATTENDANCE_TIMEZONE, tehranDateKey } from "@/lib/attendance";
+import { CONFIRMED_SALE_STATUSES } from "@/lib/order-workflow";
 import { formatJalaliDate } from "@/lib/jalali";
 
 export type RangeKey = "today" | "yesterday" | "7d" | "30d";
@@ -32,7 +33,7 @@ export const rangeBounds = (range: RangeKey, now: Date = new Date()): { from: Da
 };
 const inRange = (iso: string | null, from: Date, to: Date) => !!iso && new Date(iso).getTime() >= from.getTime() && new Date(iso).getTime() <= to.getTime();
 // Only approved and later stages count as confirmed sales; recorded by order creation date.
-const salesOrders = (orders: Order[]) => orders.filter(o => ["approved", "processing", "completed"].includes(o.status));
+const salesOrders = (orders: Order[]) => orders.filter(o => CONFIRMED_SALE_STATUSES.includes(o.status));
 
 export function computeDashboard(ds: DemoDataset, filters: DashboardFilters = {}, now: Date = new Date()) {
   const range = filters.range ?? "today";
@@ -63,7 +64,7 @@ export function computeDashboard(ds: DemoDataset, filters: DashboardFilters = {}
     const dayVisits = visits.filter(v => onDay(v.plannedAt, date));
     return { day: label(date), date, completed: dayVisits.filter(v => v.status === "completed").length, missed: dayVisits.filter(v => ["missed", "cancelled"].includes(v.status)).length, planned: dayVisits.filter(v => ["planned", "assigned"].includes(v.status)).length };
   });
-  const orderStatusDist = ["draft", "submitted", "pending_approval", "approved", "processing", "completed", "rejected", "cancelled"].map(status => ({ status, count: rangeOrders.filter(o => o.status === status).length })).filter(x => x.count);
+  const orderStatusDist = ["draft", "submitted", "pending_approval", "approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "completed", "rejected", "cancelled"].map(status => ({ status, count: rangeOrders.filter(o => o.status === status).length })).filter(x => x.count);
   const territoryPerformance = ds.territories.filter(t => !filters.territoryId || t.id === filters.territoryId).map(t => {
     const ids = new Set(ds.customers.filter(c => c.territoryId === t.id).map(c => c.id));
     return { id: t.id, name: t.name, color: t.color, customers: ids.size, sales: confirmedOrders.filter(o => ids.has(o.customerId)).reduce((sum, o) => sum + o.total, 0), visits: completedVisits.filter(v => ids.has(v.customerId)).length };

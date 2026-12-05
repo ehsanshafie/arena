@@ -7,6 +7,7 @@ import { Badge, Button, Card, Textarea } from "@/components/ui";
 import { CustomFieldsCard } from "@/components/customers/CustomFieldsCard";
 import { MarketBasketCard } from "@/components/customers/MarketBasketCard";
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
+import { CONFIRMED_SALE_STATUSES } from "@/lib/order-workflow";
 import { ORDER_STATUS_LABELS, TASK_STATUS_LABELS, VISIT_STATUS_LABELS, type Customer, type Order, type Task, type Visit } from "@/lib/types";
 
 type ProfileCustomer = Customer & { orders: Order[]; visits: Visit[]; tasks: Task[] };
@@ -18,7 +19,7 @@ export function VisitorCustomerProfile({ customer: c, visitorId, note, onNoteCha
   const orderHref = currentVisit && !currentVisit.orderId ? `/orders/new?customer=${encodeURIComponent(c.id)}&visit=${encodeURIComponent(currentVisit.id)}&visitor=${encodeURIComponent(visitorId)}` : `/orders/new?customer=${encodeURIComponent(c.id)}`;
   const lastVisit = c.visits.filter(v => v.status === "completed").sort((a, b) => (b.completedAt ?? b.plannedAt).localeCompare(a.completedAt ?? a.plannedAt))[0];
   const latestOrder = c.orders[0];
-  const confirmedTotal = c.orders.filter(order => ["approved", "processing", "completed"].includes(order.status)).reduce((sum, order) => sum + order.total, 0);
+  const confirmedTotal = c.orders.filter(order => CONFIRMED_SALE_STATUSES.includes(order.status)).reduce((sum, order) => sum + order.total, 0);
   const creditAvailable = Math.max(0, c.creditLimit - c.outstandingBalance);
   return <div className="mx-auto max-w-5xl space-y-4 pb-4">
     <div className="flex items-center justify-between"><Link href="/my-route" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-slate-600 hover:text-brand-700"><ArrowRight size={16} />مسیر امروز</Link><Badge tone="amber">دادهٔ نمایشی</Badge></div>

@@ -17,7 +17,7 @@ import {
 } from "./reference-data";
 import { defaultAccessControlState } from "@/lib/access-control";
 import { normalizeName } from "@/lib/catalog";
-import type { CatalogEntity, CustomerMarketLine } from "@/lib/types";
+import type { CatalogEntity, CustomerMarketLine, PaymentDocument } from "@/lib/types";
 const BRAND_POOL_SAFE = BRAND_POOL;
 
 const SEED = 20261202;
@@ -39,6 +39,9 @@ const districtTerritory: Record<string, string> = {
 };
 
 const AVATAR_COLORS = ["#276e54","#1d6fb8","#c97f10","#7c3aed","#be123d","#0e7490","#4d7c0f","#b45309","#0369a1","#a21caf","#166534","#9f1239"];
+
+/** Deterministic 5–9 digit suffix for plates/tracking numbers (seeded). */
+const fallbackDigits = (rnd: () => number) => String(10000 + Math.floor(rnd() * 89999)).slice(0, 5);
 
 const octagon = (cx: number, cy: number, rLng: number, rLat: number, rnd: () => number): [number, number][] => {
   const pts: [number, number][] = [];
@@ -354,6 +357,7 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
   const completedVisits = visits.filter(v => v.status === "completed");
   const orders: Order[] = [];
   let orderSeq = 0;
+  const SHIP_METHODS = ["van", "pickup", "courier", "freight", "customer_pickup"] as const;
   const mkOrder = (visitorId: string, customerId: string, visitId: string | null, daysBack: number, hour: number, status?: OrderStatus): Order => {
     orderSeq += 1;
     const itemCount = 2 + Math.floor(rnd() * 4);
@@ -366,30 +370,114 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
       const discountPct = rnd() < 0.3 ? (rnd() < 0.5 ? 2.5 : 5) : 0;
       return { productId: p.id, qty, unitPrice: p.price, discountPct };
     });
-    const total = items.reduce((s, it) => s + it.qty * it.unitPrice * (1 - it.discountPct / 100), 0);
+    const total = Math.round(items.reduce((s, it) => s + it.qty * it.unitPrice * (1 - it.discountPct / 100), 0));
     const created = daysAgo(now, daysBack, hour, Math.floor(rnd() * 60));
     const createdAt = iso(created);
     let st: OrderStatus = status ?? (daysBack === 0 ? "pending_approval" : "completed");
-    if (!status && daysBack > 0 && rnd() < 0.25) st = "approved";
+    if (!status && daysBack > 0) {
+      const roll = rnd();
+      // Older orders are mostly closed; some rest at each desk so every queue has work.
+      if (roll < 0.16) st = "approved";
+      else if (roll < 0.24) st = "accounting_approved";
+      else if (roll < 0.30) st = "warehouse_approved";
+      else if (roll < 0.36) st = "processing";
+      else if (roll < 0.46) st = "shipped";
+    }
     // Approvals happen during business hours, so a 22:30 visit doesn't produce a 23:30 order.
-    const approvalTime = Math.min(created.getTime() + 3600_000, daysAgo(now, daysBack, 18, 0).getTime());
-    const approvedAt = st === "approved" || st === "completed" ? iso(new Date(approvalTime)) : null;
+    const approvalTime = new Date(Math.min(created.getTime() + 3600_000, daysAgo(now, daysBack, 18, 0).getTime()));
+    const approvedAt = ["approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "completed"].includes(st) ? iso(approvalTime) : null;
     const firstStatus: OrderStatus = st === "submitted" ? "submitted" : "pending_approval";
     const statusHistory: OrderStatusHistoryEntry[] = [{ status: firstStatus, at: createdAt, userId: visitorId, userName: "ویزیتور" }];
-    if (approvedAt) statusHistory.push({ status: "approved", at: approvedAt, userId: "user-gm-01", userName: "مدیر عامل" });
+
+    let cursor = approvalTime.getTime();
+    const step = (status: OrderStatus, minutes: number, userId: string, userName: string, note?: string | null) => {
+      cursor += minutes * 60_000;
+      statusHistory.push({ status, at: iso(new Date(cursor)), userId, userName, note: note ?? null });
+    };
+    if (approvedAt) step("approved", 40, "user-gm-01", "مدیر عامل");
+    const financeDone = ["accounting_approved", "warehouse_approved", "processing", "shipped", "completed"].includes(st);
+    const warehouseDone = ["warehouse_approved", "processing", "shipped", "completed"].includes(st);
+    if (financeDone) step("accounting_approved", 60, "user-gm-01", "مدیر عامل", rnd() < 0.3 ? "چک تضمین شد" : null);
+    if (warehouseDone) step("warehouse_approved", 90, "user-ops-01", "مدیر عملیات");
+    const processingDone = ["processing", "shipped", "completed"].includes(st);
+    if (processingDone) step("processing", 30, "user-ops-01", "مدیر عملیات");
+    const shippedDone = ["shipped", "completed"].includes(st);
+    if (shippedDone) step("shipped", 120, "user-ops-01", "مدیر عملیات");
+    if (st === "completed") step("completed", 90 + Math.floor(rnd() * 900), "user-ops-01", "مدیر عملیات", "تحویل با امضای مشتری");
+
+    // Shipping instruction — every shipped order must carry one.
+    const shippedAt = statusHistory.find(entry => entry.status === "shipped")?.at ?? null;
+    const method = SHIP_METHODS[Math.floor(rnd() * SHIP_METHODS.length)];
+    const carrierByMethod: Record<string, string[]> = {
+      van: ["وانت شرکت — راننده محمدی", "وانت شرکت — راننده کاظمی", "ماشین شرکت ۳"],
+      pickup: ["پیک موتوری آریا", "پیک موتوری سپاهان", "پیک موتوری نور"],
+      courier: ["پیک شهری تیپاکس", "پیک شهری چابک"],
+      freight: ["باربری جی", "باربری سپاهانبار", "باربری امام‌رضا"],
+      customer_pickup: ["تحویل حضوری در انبار مرکزی"],
+    };
+    const shipment = shippedAt ? {
+      method,
+      carrier: pick(rnd, carrierByMethod[method]),
+      destination: customers.find(c => c.id === customerId)?.address ?? "اصفهان",
+      vehiclePlate: method === "van" ? `اصفهان ${fallbackDigits(rnd)}` : null,
+      trackingNo: method === "freight" ? `BP-${fallbackDigits(rnd)}` : method === "courier" ? `TR-${fallbackDigits(rnd)}` : null,
+      driverPhone: method === "van" || method === "pickup" ? `0913123${fallbackDigits(rnd).slice(0, 4)}` : null,
+      cost: ["van", "freight", "customer_pickup"].includes(method) ? 0 : 150_000 + Math.floor(rnd() * 10) * 30_000,
+      notes: "",
+      dispatchTime: `${pad(8 + Math.floor(rnd() * 9))}:${pick(rnd, ["00", "15", "30", "45"])}`,
+      shippedAt,
+      deliveredAt: st === "completed" ? statusHistory.find(entry => entry.status === "completed")?.at ?? null : null,
+      deliveredTo: st === "completed" ? pick(rnd, ["مسئول فروشگاه", "خود مشتری", "انباردار مشتری"]) : null,
+      shippedBy: "user-ops-01",
+      updatedAt: shippedAt,
+    } : null;
+
+    // Money documents: closed orders are settled, in-progress ones carry a cheque or a balance.
+    const payments: PaymentDocument[] = [];
+    const docAt = (offsetMinutes: number) => iso(new Date(cursor + offsetMinutes * 60_000));
     if (st === "completed") {
-      const processingAt = iso(new Date(new Date(approvedAt!).getTime() + 30 * 60_000));
-      statusHistory.push({ status: "processing", at: processingAt, userId: "user-ops-01", userName: "مدیر عملیات" });
-      statusHistory.push({ status: "completed", at: iso(new Date(new Date(processingAt).getTime() + 90 * 60_000)), userId: "user-ops-01", userName: "مدیر عملیات" });
+      if (rnd() < 0.42) {
+        payments.push({ id: `pay-${orderSeq}-cash`, kind: "receipt", amount: total, receivedAt: docAt(10), status: "cleared", reference: null, notes: "نقدی هنگام تحویل", dueDate: null, registeredBy: "user-ops-01", registeredAt: docAt(10), verifiedBy: "user-ops-01", verifiedAt: docAt(10) });
+      } else if (rnd() < 0.55) {
+        payments.push({ id: `pay-${orderSeq}-tr`, kind: "deposit", amount: total, receivedAt: docAt(30), status: "cleared", reference: `شبا ${fallbackDigits(rnd)}`, notes: "واریز به حساب شرکت", dueDate: null, registeredBy: "user-gm-01", registeredAt: docAt(30), verifiedBy: "user-gm-01", verifiedAt: docAt(45) });
+      } else {
+        const chequePart = Math.round(total * 0.6);
+        payments.push({ id: `pay-${orderSeq}-ch`, kind: "cheque", amount: chequePart, receivedAt: docAt(20), dueDate: iso(new Date(cursor + 21 * 86_400_000)), status: "cleared", reference: `چک بانک ملت ${fallbackDigits(rnd)}`, notes: "", registeredBy: "user-gm-01", registeredAt: docAt(20), verifiedBy: "user-gm-01", verifiedAt: docAt(60) });
+        payments.push({ id: `pay-${orderSeq}-rest`, kind: "receipt", amount: total - chequePart, receivedAt: docAt(25), status: "cleared", reference: null, notes: "مانده نقدی", dueDate: null, registeredBy: "user-ops-01", registeredAt: docAt(25), verifiedBy: "user-ops-01", verifiedAt: docAt(25) });
+      }
+    } else if (st === "shipped") {
+      if (rnd() < 0.6) {
+        const chequeAmount = Math.round(total * (0.4 + rnd() * 0.4));
+        payments.push({ id: `pay-${orderSeq}-ch`, kind: "cheque", amount: chequeAmount, receivedAt: docAt(15), dueDate: iso(new Date(cursor + (7 + Math.floor(rnd() * 20)) * 86_400_000)), status: "pending", reference: `چک بانک صادرات ${fallbackDigits(rnd)}`, notes: "", registeredBy: "user-gm-01", registeredAt: docAt(15), verifiedBy: null, verifiedAt: null });
+      }
+    } else if (["processing", "warehouse_approved", "accounting_approved"].includes(st) && rnd() < 0.45) {
+      payments.push({ id: `pay-${orderSeq}-dep`, kind: "deposit", amount: total, receivedAt: docAt(5), status: "pending", reference: `فیش واریزی ${fallbackDigits(rnd)}`, notes: "در انتظار تأیید مالی", dueDate: null, registeredBy: "user-gm-01", registeredAt: docAt(5), verifiedBy: null, verifiedAt: null });
     }
+
+    // Quotations: a few recent orders are pre-invoices with a hold window.
+    const quotation = st !== "completed" && daysBack <= 12 && rnd() < 0.35
+      ? { days: pick(rnd, [3, 5, 7, 7, 10, 14]), expiresAt: iso(new Date(approvalTime.getTime() + pick(rnd, [3, 5, 7, 10, 14]) * 86_400_000)), createdBy: visitorId, createdAt, note: "قیمت‌ها تا پایان مهلت ثابت است" }
+      : null;
+
     return {
       id: `order-${pad(orderSeq, 4)}`, code: `CH-${pad(10000 + orderSeq, 5)}`,
-      customerId, visitorId, visitId, items, total: Math.round(total), status: st,
-      notes: "", createdAt,
+      customerId, visitorId, visitId, items, total, status: st,
+      notes: "",
+      createdAt,
       gifts: [],
       paymentMethod: pick(rnd, ["cash", "card", "transfer", "credit", "transfer", "card"] as const),
       clientRequestId: null, statusHistory,
       approvedAt, rejectedReason: null,
+      accountingApprovedAt: financeDone ? statusHistory.find(entry => entry.status === "accounting_approved")?.at ?? null : null,
+      accountingApprovedBy: financeDone ? "user-gm-01" : null,
+      accountingNote: financeDone ? "بررسی مالی انجام شد" : null,
+      warehouseApprovedAt: warehouseDone ? statusHistory.find(entry => entry.status === "warehouse_approved")?.at ?? null : null,
+      warehouseApprovedBy: warehouseDone ? "user-ops-01" : null,
+      warehouseNote: null,
+      shipment,
+      payments,
+      quotation,
+      isQuotation: !!quotation,
     };
   };
   // Orders derived from completed visits across the whole history (~90 days) so that
@@ -401,12 +489,14 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     orders.push(mkOrder(v.visitorId, v.customerId, v.id, age, 10 + Math.floor(rnd() * 7), age > 30 && rnd() < 0.1 ? "rejected" : undefined));
     v.orderId = orders[orders.length - 1].id;
   }
-  for (let i = 0; i < 5; i++) {
-    const v = visitors[i * 2];
+  // Today's queue: one order parked at each desk so every screen has live work.
+  const deskStatuses: OrderStatus[] = ["pending_approval", "approved", "accounting_approved", "warehouse_approved", "processing", "shipped", "approved"];
+  deskStatuses.forEach((status, i) => {
+    const v = visitors[(i * 2) % visitors.length];
     const myCustomers = customers.filter(c => c.assignedVisitorId === v.id);
     const c = myCustomers[Math.floor(rnd() * myCustomers.length)] ?? customers[0];
-    orders.push(mkOrder(v.id, c.id, null, 0, 9 + Math.floor(rnd() * 8), i < 3 ? "pending_approval" : i === 3 ? "submitted" : "approved"));
-  }
+    orders.push(mkOrder(v.id, c.id, null, 0, 9 + Math.floor(rnd() * 8), status));
+  });
   // A couple of rejected/cancelled examples for the lifecycle timeline.
   if (orders.length > 6) {
     const rejected = orders[2];
@@ -423,19 +513,6 @@ export function generateDataset(now: Date = new Date()): DemoDataset {
     ];
   }
 
-  // Back-fill customer derived stats from orders
-  const totals = new Map<string, number>();
-  for (const o of orders) if (["approved", "processing", "completed"].includes(o.status)) totals.set(o.customerId, (totals.get(o.customerId) ?? 0) + o.total);
-  for (const c of customers) c.totalPurchases = totals.get(c.id) ?? 0;
-  for (const v of visits) {
-    const c = customers.find(c => c.id === v.customerId)!;
-    if (v.status === "completed") c.lastVisitAt = v.completedAt ?? v.plannedAt;
-    if ((v.status === "planned" || v.status === "assigned") && new Date(v.plannedAt) >= now) {
-      if (!c.nextVisitAt || new Date(v.plannedAt) < new Date(c.nextVisitAt)) c.nextVisitAt = v.plannedAt;
-    }
-  }
-
-  // ─── Routes (12 — one per visitor, today) ───
   const routes: SalesRoute[] = visitors.map((v, i) => {
     const myCustomers = customers.filter(c => c.assignedVisitorId === v.id && c.lat != null);
     const stops = myCustomers.slice(0, 6).map((c, j) => ({ customerId: c.id, sequence: j + 1, etaMinutes: (j + 1) * 45 }));

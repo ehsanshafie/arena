@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight, Search, ShoppingCart, Trash2, Minus, Plus, Save, Send, Building2, Package,
-  Gift, BadgePercent, CreditCard, AlertCircle, Info, XCircle, ShieldCheck,
+  Gift, BadgePercent, CreditCard, AlertCircle, Info, XCircle, ShieldCheck, Clock3,
 } from "lucide-react";
 import { api, ApiError } from "@/infrastructure/api/client";
 import { Button, Card, Badge, Input, Select, Textarea, DemoBadge, useToast, EmptyState } from "@/components/ui";
@@ -62,6 +62,7 @@ function NewOrderInner() {
   const [notes, setNotes] = useState("");
   const [orderError, setOrderError] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>("transfer");
+  const [quotationDays, setQuotationDays] = useState(0); // 0 = normal order
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -157,6 +158,7 @@ function NewOrderInner() {
   const buildPayload = (asDraft: boolean) => ({
     customerId, visitorId: effectiveVisitorId, visitId: visitId || null, notes, asDraft,
     paymentMethod, clientRequestId: clientRequestId.current,
+    ...(quotationDays ? { quotationDays } : {}),
     items: cart.map(l => ({ productId: l.product.id, qty: l.qty, unitPrice: effPrice(l.product), discountPct: l.discountPct })),
     gifts: allGifts.map(g => ({ ...g, promotionId: g.promotionId ?? null, promotionName: g.promotionName ?? null, manualReason: "manualReason" in g ? g.manualReason : null })),
   });
@@ -316,6 +318,18 @@ function NewOrderInner() {
                   ))}
                 </div>
                 {paymentMethod === "credit" && <p className="mt-1 text-xs leading-5 text-amber-700">نسیه ثبت می‌شود؛ سقف اعتبار و دیرکرد توسط مالی بررسی می‌شود.</p>}
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[10px] font-bold text-slate-500"><Clock3 size={11} />رزرو به‌عنوان پیش‌فاکتور</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[0, 3, 5, 7, 10, 14].map(days => (
+                    <button key={days} type="button" aria-pressed={quotationDays === days} onClick={() => setQuotationDays(days)}
+                      className={cn("min-h-11 rounded-full border px-3 py-1 text-xs font-bold transition-colors", quotationDays === days ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 text-slate-500 hover:border-brand-300")}>
+                      {days === 0 ? "سفارش عادی" : `${toFaDigits(days)} روز`}
+                    </button>
+                  ))}
+                </div>
+                {quotationDays > 0 && <p className="mt-1 text-xs leading-5 text-sky-700">این سفارش به‌عنوان پیش‌فاکتور با مهلت {toFaDigits(quotationDays)} روز ثبت می‌شود؛ قیمت‌ها تا پایان مهلت معتبرند و کالا برای مشتری رزرو می‌ماند. پس از مهلت، قیمت‌ها باید پیش از تأیید بازبینی شوند.</p>}
               </div>
             </div>
           </div>

@@ -1,7 +1,8 @@
+import { CONFIRMED_SALE_STATUSES } from "@/lib/order-workflow";
 import type { DemoDataset, Order } from "@/lib/types";
 import type { ServerSession } from "@/lib/server-auth";
 import { documentScope } from "@/lib/document-scope";
-export const isConfirmedSale = (o: Pick<Order,"status">) => ["approved","processing","completed"].includes(o.status);
+export const isConfirmedSale = (o: Pick<Order,"status">) => CONFIRMED_SALE_STATUSES.includes(o.status);
 /** Restrict report inputs, not just the resulting rows. */
 export function scopeReportData(ds:DemoDataset,session:ServerSession):DemoDataset {
   if (session.role !== "sales_supervisor") return ds;

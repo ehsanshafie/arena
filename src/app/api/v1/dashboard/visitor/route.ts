@@ -3,6 +3,7 @@ import { ok, withErrors, notFound, fail } from "@/lib/api-helpers";
 import { demoStore } from "@/infrastructure/mock/store";
 import { canPlanCustomer } from "@/lib/visit-planning";
 import { requireAuth } from "@/lib/server-auth";
+import { OPEN_STATUSES } from "@/lib/order-workflow";
 import {
   attendanceModeFor, getAttendanceShift, getAttendanceTarget, tehranDateKey,
   ATTENDANCE_GEOFENCE_RADIUS_M, ATTENDANCE_MAX_GPS_ACCURACY_M,
@@ -95,7 +96,7 @@ export const GET = withErrors(async (req: NextRequest) => {
     openTasks: ds.tasks.filter(task => task.visitorId === visitor.id && (!task.customerId || canSeeCustomer(task.customerId)) && task.status !== "done").length,
     overdueTasks: ds.tasks.filter(task => task.visitorId === visitor.id && (!task.customerId || canSeeCustomer(task.customerId)) && task.status !== "done" && task.dueDate < now.toISOString()).length,
     todayOrders: ownTodayOrders.length,
-    pendingOrders: ds.orders.filter(order => order.visitorId === visitor.id && canSeeCustomer(order.customerId) && ["pending_approval", "approved", "processing"].includes(order.status)).length,
+    pendingOrders: ds.orders.filter(order => order.visitorId === visitor.id && canSeeCustomer(order.customerId) && OPEN_STATUSES.includes(order.status) && order.status !== "draft" && order.status !== "submitted").length,
     todaySales: nonCancelledTodayOrders.reduce((total, order) => total + order.total, 0),
   };
 

@@ -3,6 +3,7 @@ import { notificationTarget } from "@/lib/document-links";
 import { notificationBelongsToVisitor } from "@/lib/notification-scope";
 import { can } from "@/lib/permissions";
 import { canPlanCustomer, isDateKey } from "@/lib/visit-planning";
+import { CONFIRMED_SALE_STATUSES } from "@/lib/order-workflow";
 import { ATTENDANCE_STATUS_LABELS, ORDER_STATUS_LABELS, ROUTE_STATUS_LABELS, TASK_STATUS_LABELS, VISIT_STATUS_LABELS, type DemoDataset, type User } from "@/lib/types";
 import type { ServerSession } from "@/lib/server-auth";
 
@@ -39,7 +40,7 @@ export function buildProjectCalendar(ds: DemoDataset, session: ServerSession, fr
   }
   for (const o of ds.orders) if (owner(o.visitorId) && customerAllowed(o.customerId)) {
     const common = { kind: "order" as const, actorId: o.visitorId, href: `/orders/${o.id}` };
-    emit({ ...common, id: `order-created-${o.id}`, at: o.createdAt, title: `ثبت سفارش ${o.code} · ${customerName(o.customerId)}`, detail: `وضعیت فعلی: ${ORDER_STATUS_LABELS[o.status]}`, amount: o.total, sale: ["approved", "processing", "completed"].includes(o.status) });
+    emit({ ...common, id: `order-created-${o.id}`, at: o.createdAt, title: `ثبت سفارش ${o.code} · ${customerName(o.customerId)}`, detail: `وضعیت فعلی: ${ORDER_STATUS_LABELS[o.status]}`, amount: o.total, sale: CONFIRMED_SALE_STATUSES.includes(o.status) });
     (o.statusHistory ?? []).forEach((h, i) => { if (i === 0 && h.at === o.createdAt) return; emit({ ...common, id: `order-status-${o.id}-${i}`, at: h.at, title: `وضعیت سفارش ${o.code} · ${customerName(o.customerId)}`, detail: ORDER_STATUS_LABELS[h.status] }); });
     if (o.approvedAt && !(o.statusHistory ?? []).some(h => h.status === "approved")) emit({ ...common, id: `order-approved-${o.id}`, at: o.approvedAt, title: `تأیید سفارش ${o.code} · ${customerName(o.customerId)}`, detail: "زمان ثبت‌شدهٔ تأیید سفارش" });
   }

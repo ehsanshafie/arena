@@ -8,8 +8,10 @@ import { ShoppingCart, Plus, CheckCircle2, XCircle, Clock3, FileDown } from "luc
 import { api } from "@/infrastructure/api/client";
 import { DataTable, SortableHeader } from "@/components/DataTable";
 import { Button, Card, CardHeader, Badge, Select, DemoBadge, useToast } from "@/components/ui";
+import { cn } from "@/lib/format";
 import { formatJalali, formatToman, toFaDigits } from "@/lib/format";
-import { ORDER_STATUS_LABELS, type Order, type Customer, type User } from "@/lib/types";
+import { ORDER_STATUS_LABELS, ORDER_STATUS_SHORT, ORDER_STATUS_TONE, type Order, type Customer, type User } from "@/lib/types";
+import { computeSettlement } from "@/lib/order-fulfilment";
 import { useAuth } from "@/lib/store/auth";
 import { useAccess } from "@/lib/use-access";
 import { ReadOnlyNotice } from "@/components/access/AccessGuard";
@@ -24,6 +26,8 @@ function OrdersPageInner() {
   const user = useAuth(s => s.user);
   const access = useAccess();
   const canApprove = can(user?.role, "orders.approve") && access.canEdit("order_approve");
+  const canAccounting = can(user?.role, "orders.accounting") && access.canEdit("order_accounting");
+  const canFulfill = can(user?.role, "orders.fulfill") && access.canEdit("order_fulfill");
   const canCreateOrder = access.canEdit("order_create");
   const isVisitor = user?.role === "visitor";
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
@@ -42,6 +46,17 @@ function OrdersPageInner() {
   }), [orders, status, visitorId]);
 
   const pendingCount = orders.filter(o => o.status === "pending_approval").length;
+  const queues = useMemo(() => {
+    const rows = [
+      { key: "pending_approval", label: "منتظر تأیید فروش", count: orders.filter(o => o.status === "pending_approval").length, show: canApprove, tone: "border-amber-200 bg-amber-50 text-amber-800" },
+      { key: "approved", label: "در صف حسابداری", count: orders.filter(o => o.status === "approved").length, show: canAccounting, tone: "border-violet-200 bg-violet-50 text-violet-800" },
+      { key: "accounting_approved", label: "منتظر صدور انبار", count: orders.filter(o => o.status === "accounting_approved" || o.status === "warehouse_approved").length, show: canFulfill, tone: "border-sky-200 bg-sky-50 text-sky-800" },
+      { key: "shipped", label: "در مسیر / در راه", count: orders.filter(o => o.status === "shipped").length, show: canFulfill, tone: "border-brand-200 bg-brand-50 text-brand-800" },
+      { key: "unsettled", label: "تسویه‌نشده", count: orders.filter(o => ["shipped", "completed"].includes(o.status) && !computeSettlement(o).settled).length, show: canAccounting, tone: "border-rose-200 bg-rose-50 text-rose-800" },
+    ];
+    return rows.filter(queue => queue.show && queue.count > 0);
+  }, [orders, canApprove, canAccounting, canFulfill]);
+
   const totals = useMemo(() => ({
     today: orders.filter(o => tehranDateKey(new Date(o.createdAt)) === tehranDateKey(new Date())).reduce((s, o) => s + (o.status !== "cancelled" && o.status !== "rejected" ? o.total : 0), 0),
     pending: pendingCount,
@@ -55,7 +70,7 @@ function OrdersPageInner() {
     onError: () => toast("خطا در تأیید سفارش", "error"),
   });
 
-  const statusChips: Array<[string, string]> = [["", "همه"], ...Object.entries(ORDER_STATUS_LABELS)];
+  const statusChips: Array<[string, string]> = [["", "همه"], ...Object.entries(ORDER_STATUS_LABELS).map(([key, label]) => [key, ORDER_STATUS_SHORT[key as keyof typeof ORDER_STATUS_SHORT] ?? label] as [string, string])];
 
   const columns: ColumnDef<Order>[] = useMemo(() => [
     { accessorKey: "code", header: ({ column }) => <SortableHeader label="کد سفارش" column={column} />,
@@ -66,7 +81,18 @@ function OrdersPageInner() {
     { id: "visitor", header: "ویزیتور", cell: ({ row }) => <span className="text-[11px] text-slate-600">{visitorName.get(row.original.visitorId)}</span> },
     { accessorKey: "total", header: ({ column }) => <SortableHeader label="مبلغ کل" column={column} />,
       cell: ({ row }) => <span className="flex items-center gap-1.5 font-num text-[11px] font-extrabold text-slate-800">{formatToman(row.original.total, true)}{(row.original.gifts?.length ?? 0) > 0 && <span title={`${row.original.gifts!.length} قلم هدیه`} className="rounded-md bg-amber-100 px-1 py-0.5 text-[9px]">هدیه ×{toFaDigits(row.original.gifts!.length)}</span>}</span> },
-    { accessorKey: "status", header: "وضعیت", cell: ({ row }) => <Badge tone={row.original.status === "pending_approval" ? "amber" : row.original.status === "rejected" || row.original.status === "cancelled" ? "rose" : row.original.status === "completed" || row.original.status === "approved" ? "green" : "sky"}>{ORDER_STATUS_LABELS[row.original.status]}</Badge> },
+    { accessorKey: "status", header: "وضعیت", cell: ({ row }) => (
+      <div className="flex flex-col items-start gap-1">
+        <Badge tone={ORDER_STATUS_TONE[row.original.status]}>{ORDER_STATUS_LABELS[row.original.status]}</Badge>
+        {(() => {
+          const settlement = computeSettlement(row.original);
+          if (["draft", "rejected", "cancelled"].includes(row.original.status) || settlement.settled) return null;
+          return <span className={cn("rounded px-1 text-[8.5px] font-bold", settlement.awaitingClearance ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700")}>
+            {settlement.awaitingClearance ? "سند در جریان" : `مانده ${formatToman(settlement.remaining, true)}`}
+          </span>;
+        })()}
+      </div>
+    ) },
     ...(canApprove ? [{
       id: "quickApprove", header: "تأیید سریع",
       cell: ({ row }: { row: { original: Order } }) => row.original.status === "pending_approval"
@@ -86,11 +112,19 @@ function OrdersPageInner() {
         {canCreateOrder && <Link href="/orders/new"><Button><Plus size={15} />سفارش جدید</Button></Link>}
       </div>
 
-      {canApprove && pendingCount > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl2 border border-amber-200 bg-amber-50 px-4 py-3">
-          <Clock3 size={18} className="text-amber-600" />
-          <p className="text-[12px] font-bold text-amber-800">{toFaDigits(pendingCount)} سفارش در انتظار تأیید مدیریت است</p>
-          <button onClick={() => setStatus("pending_approval")} className="mr-auto text-[11px] font-extrabold text-amber-900 underline underline-offset-2 hover:text-amber-700">نمایش سفارش‌های در انتظار</button>
+      {queues.length > 0 && (
+        <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-5">
+          {queues.map(queue => (
+            <button key={queue.key} type="button" onClick={() => setStatus(queue.key === "unsettled" ? "completed" : queue.key)}
+              className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-right transition-transform hover:-translate-y-0.5 ${queue.tone}`}>
+              <Clock3 size={15} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[10px] font-extrabold">{queue.label}</span>
+                <span className="text-[8.5px] opacity-80">برای اقدام</span>
+              </span>
+              <span className="font-num text-base font-black">{toFaDigits(queue.count)}</span>
+            </button>
+          ))}
         </div>
       )}
 
