@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, ClipboardCheck, LayoutDashboard, Map, Menu, ShoppingCart } from "lucide-react";
+import { BadgePercent, Building2, ClipboardCheck, LayoutDashboard, Map, Menu, ShoppingCart } from "lucide-react";
 import type { Role } from "@/lib/types";
 import { useAccess } from "@/lib/use-access";
 import { cn } from "@/lib/format";
@@ -19,6 +19,9 @@ const MANAGER_ITEMS = [
   { href: "/map", label: "نقشه", icon: Map, feature: "live_map" },
   { href: "/customers", label: "مشتریان", icon: Building2, feature: "customers_list" },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, feature: "orders" },
+  // The manager works from a phone: commission grades must be one tap away, not three
+  // (drawer → «تحلیل و مدیریت» → «گرید کالا»).
+  { href: "/commission-grades", label: "گرید کالا", icon: BadgePercent, feature: "commissions" },
 ];
 
 export function MobileNavigation({ role, onOpenMenu }: { role: Role; onOpenMenu: () => void }) {
