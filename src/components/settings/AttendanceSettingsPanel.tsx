@@ -16,7 +16,6 @@ import { Badge, Button, Card, CardHeader, Input, Select, Skeleton, Textarea, use
 import { BusinessTimeInput } from "@/components/ui/BusinessTimeInput";
 import { LocationPickerMap } from "@/components/settings/LocationPickerMap";
 import { cn, toFaDigits } from "@/lib/format";
-import { WEEKDAY_LABELS } from "@/lib/attendance";
 import type { AttendanceSettings, AttendanceShiftRule, WorkLocation } from "@/lib/types";
 
 type Visitor = { id: string; name: string; initials: string; avatarColor: string };
@@ -26,7 +25,13 @@ const MODES = [
   { key: "route_visitor" as const, label: "ویزیتور میدانی" },
   { key: "fixed_staff" as const, label: "پرسنل ثابت / دفتر" },
 ];
-const WEEKDAYS = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"];
+const WEEKDAYS = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"] as const;
+// Local on purpose: the week must still render even if a shared module fails to expose a
+// name (that is exactly how this card once crashed with `reading 'Sat'` of undefined).
+const DAY_LABEL: Record<string, string> = {
+  Sat: "شنبه", Sun: "یکشنبه", Mon: "دوشنبه", Tue: "سه‌شنبه",
+  Wed: "چهارشنبه", Thu: "پنجشنبه", Fri: "جمعه",
+};
 
 const RADIUS_FIELDS = [
   { key: "visitRadiusM" as const, label: "شعاع مجاز ثبت در فروشگاه", hint: "فاصلهٔ مجاز ویزیتور از درِ فروشگاه", max: 3000 },
@@ -105,11 +110,13 @@ export function AttendanceSettingsPanel() {
     setDraft({ ...settings, shifts: { ...base, [mode]: { ...base[mode], ...next } } });
   };
   const toggleWeekend = (day: string) => {
-    const current = settings.weekendDays ?? ["Fri"];
+    const current = Array.isArray(settings.weekendDays) ? settings.weekendDays : ["Fri"];
     patchSetting("weekendDays", current.includes(day) ? current.filter(item => item !== day) : [...current, day]);
   };
   const dirty = !!draft;
-  const activeLocations = data.locations.filter(location => location.active).length;
+  const locations = Array.isArray(data.locations) ? data.locations : [];
+  const weekendDays = Array.isArray(settings.weekendDays) ? settings.weekendDays : ["Fri"];
+  const activeLocations = locations.filter(location => location.active).length;
 
   const startNewLocation = () => setEditingLocation({
     name: "", address: "", lat: 32.6721, lng: 51.7005, radiusM: settings.officeRadiusM,
@@ -147,7 +154,7 @@ export function AttendanceSettingsPanel() {
         </div>
 
         <div className="mt-2 space-y-1.5">
-          {data.locations.map(location => (
+          {locations.map(location => (
             <div key={location.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold text-slate-800">
@@ -177,7 +184,7 @@ export function AttendanceSettingsPanel() {
               </div>
             </div>
           ))}
-          {data.locations.length === 0 && (
+          {locations.length === 0 && (
             <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 px-3 py-4 text-center">
               <p className="text-[11px] font-bold text-amber-900">هنوز هیچ مکانی تعریف نشده است.</p>
               <p className="mt-0.5 text-[9.5px] text-amber-800">بدون مکان، پرسنل ثابت نمی‌توانند ورود/خروج ثبت کنند. با «افزودن مکان» دفتر را روی نقشه مشخص کنید.</p>
@@ -326,14 +333,14 @@ export function AttendanceSettingsPanel() {
           <p className="mt-0.5 text-[9px] text-slate-400">روزهای انتخاب‌شده جزو روزهای کاری گزارش و ساعت موظفی حساب نمی‌شوند؛ ثبت در آن‌ها هم لازم نیست.</p>
           <div className="mt-1.5 flex flex-wrap gap-1">
             {WEEKDAYS.map(day => {
-              const selected = (settings.weekendDays ?? ["Fri"]).includes(day);
+              const selected = weekendDays.includes(day);
               return (
                 <button key={day} type="button" disabled={!canManage} onClick={() => toggleWeekend(day)}
                   aria-pressed={selected}
                   className={cn("rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors",
                     selected ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-500 hover:bg-slate-50",
                     !canManage && "opacity-60")}>
-                  {WEEKDAY_LABELS[day]} {selected ? "— تعطیل" : ""}
+                  {DAY_LABEL[day] ?? day} {selected ? "— تعطیل" : ""}
                 </button>
               );
             })}

@@ -8,3 +8,5 @@ next-env.d.ts
 coverage/
 data/demo-store.json.corrupt-*
 data/*.tmp-*
+
+.next-build/

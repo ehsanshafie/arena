@@ -19,6 +19,7 @@ import { can } from "@/lib/permissions";
 import { useAccess } from "@/lib/use-access";
 import { AccessLevelsManager } from "@/components/settings/AccessLevelsManager";
 import { NoAccessPanel, ReadOnlyNotice } from "@/components/access/AccessGuard";
+import { PanelBoundary } from "@/components/settings/PanelBoundary";
 import type { AccessLevel } from "@/lib/access-control";
 
 const SECTIONS = [
@@ -246,7 +247,10 @@ export default function SettingsPage() {
             </Card>
           )}
 
-          {activeSection?.key === "attendance" && <AttendanceSettingsPanel />}
+          {/* Each block is isolated: one broken card must not blank the whole page. */}
+          {activeSection?.key === "attendance" && (
+            <PanelBoundary title="حضور و غیاب و مکان‌های ثبت"><AttendanceSettingsPanel /></PanelBoundary>
+          )}
 
           {activeSection?.key === "profile" && user && (
             <Card className="p-5">
